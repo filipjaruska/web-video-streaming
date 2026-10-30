@@ -12,7 +12,6 @@ import {
   HEIGHTS,
   LADDERS,
   PROFILES,
-  TOLERANCE,
   type Chapter5Report,
   type FirstSegment,
   type LadderFigures,
@@ -24,7 +23,7 @@ import {
 import { fixed, mbps, multiple, pair, percent, signed, small } from "@/lib/results/format";
 
 import { LadderDeliveryFigure } from "./ladder-delivery-figure";
-import { Delta, ScoredCell, VideoLink } from "./results-cells";
+import { Delta, VideoLink } from "./results-cells";
 import { SavingsChart, SiTiPlaneChart, SteadyStateChart, TuningByCrfChart } from "./results-charts";
 
 export const RESULT_SECTIONS = [
@@ -106,19 +105,10 @@ function SummarySection({ report }: { report: Chapter5Report }) {
     <Section
       id="summary"
       title="Summary"
-      description="Each video's three ladders side by side: what they cost at equal quality, what their top rung measures, what viewers receive on constrained and variable networks, and what they take to produce. Each row marks its best value, so a ladder's strengths can be read down its column."
+      description="Each video's three ladders side by side: what they cost at equal quality, what their top rung measures, what viewers receive on constrained and variable networks, and what they take to produce. Every value is absolute, and each row says which direction is better."
       actions={csv(
         "summary",
-        [
-          "video",
-          "group",
-          "metric",
-          "better",
-          "static",
-          "content_adaptive",
-          "animation_optimised",
-          "best",
-        ],
+        ["video", "group", "metric", "better", "static", "content_adaptive", "animation_optimised"],
         report.scorecards.flatMap((card) =>
           card.rows.map((row) => [
             card.title,
@@ -128,7 +118,6 @@ function SummarySection({ report }: { report: Chapter5Report }) {
             row.values.static,
             row.values.dynamic,
             row.values.animation,
-            row.best.join("+"),
           ]),
         ),
       )}
@@ -173,12 +162,9 @@ function SummarySection({ report }: { report: Chapter5Report }) {
                       </span>
                     </DataCell>
                     {LADDERS.map((ladder) => (
-                      <ScoredCell
-                        key={ladder}
-                        scored={row}
-                        ladder={ladder}
-                        format={SCORE_METRICS[row.metric].format}
-                      />
+                      <DataCell key={ladder} numeric>
+                        {SCORE_METRICS[row.metric].format(row.values[ladder])}
+                      </DataCell>
                     ))}
                   </DataRow>
                 </Fragment>
@@ -188,14 +174,10 @@ function SummarySection({ report }: { report: Chapter5Report }) {
         ))}
       </div>
       <p className="text-xs leading-relaxed text-muted-foreground">
-        Values within {TOLERANCE.vmaf} VMAF, {TOLERANCE.bitrateShare * 100} % bitrate,{" "}
-        {TOLERANCE.stallSec} s stalled or {TOLERANCE.cambi} CAMBI of the best count as tied, and all
-        tied values are marked; for BD-rate the 5 % applies to the bitrate it implies. Processing
-        cost has no tolerance. Top rungs are measured on the packaged rung; the 4G and 3G bitrates
-        are time-weighted over the whole session, the steady-state VMAF leaves out the first 6 s
-        segment. Content-adaptive cost is its own grid, derivation, encode and package;
-        animation-optimised is the production path. Both protocols and all repetitions averaged. A
-        dash means not measured.
+        Top rungs are measured on the packaged rung; the 4G and 3G bitrates are time-weighted over
+        the whole session, the steady-state VMAF leaves out the first 6 s segment. Content-adaptive
+        cost is its own grid, derivation, encode and package; animation-optimised is the production
+        path. Both protocols and all repetitions averaged. A dash means not measured.
       </p>
     </Section>
   );
@@ -703,8 +685,8 @@ function PlaybackSection({ report }: { report: Chapter5Report }) {
             ]),
             ...RULES.flatMap((rule) =>
               LADDERS.flatMap((ladder) => [
-                report.ladderDelivery[index].byRule[rule].steadyVmaf.values[ladder],
-                report.ladderDelivery[index].byRule[rule].streamedBps.values[ladder],
+                report.ladderDelivery[index].byRule[rule].steadyVmaf[ladder],
+                report.ladderDelivery[index].byRule[rule].streamedBps[ladder],
               ]),
             ),
           ]),

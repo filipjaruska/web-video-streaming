@@ -75,41 +75,6 @@ function perLadder(read: (ladder: Ladder) => Num): LadderValues {
   return { static: read("static"), dynamic: read("dynamic"), animation: read("animation") };
 }
 
-/** How far a value may lie from the best and still count as tied with it. */
-export const TOLERANCE = { vmaf: 0.5, bitrateShare: 0.05, stallSec: 0.5, cambi: 0.5 } as const;
-
-type Within = (value: number, best: number) => boolean;
-
-const SLACK = 1e-9;
-const within =
-  (tolerance: number): Within =>
-  (value, best) =>
-    Math.abs(value - best) <= tolerance + SLACK;
-
-const WITHIN_VMAF = within(TOLERANCE.vmaf);
-const WITHIN_STALL = within(TOLERANCE.stallSec);
-const WITHIN_CAMBI = within(TOLERANCE.cambi);
-const EXACTLY = within(0);
-const WITHIN_BITRATE: Within = (value, best) =>
-  within(TOLERANCE.bitrateShare * Math.abs(best))(value, best);
-/** A BD-rate is a change of bitrate, so the tolerance applies to the bitrate it implies. */
-const WITHIN_BD_RATE: Within = (value, best) => WITHIN_BITRATE(100 + value, 100 + best);
-
-/** The ladders whose value is best or tied with it; none with fewer than two values to compare. */
-export function bestLadders(values: LadderValues, better: Better, tied: Within): Ladder[] {
-  const present = LADDERS.filter((ladder) => values[ladder] !== null);
-  if (present.length < 2) {
-    return [];
-  }
-  const numbers = present.map((ladder) => values[ladder] as number);
-  const best = better === "higher" ? Math.max(...numbers) : Math.min(...numbers);
-  return present.filter((ladder) => tied(values[ladder] as number, best));
-}
-
-function scored(values: LadderValues, better: Better, tied: Within): Scored {
-  return { values, best: bestLadders(values, better, tied) };
-}
-
 // —— 5.1.1 Content characteristics ————————————————————————————————————————
 
 export interface ContentRow {
@@ -581,18 +546,11 @@ export function steadyStatePoints(videos: VideoData[]): SteadyStatePoint[] {
   });
 }
 
-/** One value per ladder, and which of them are best. */
-export interface Scored {
-  values: LadderValues;
-  /** Empty with fewer than two values: nothing was compared. */
-  best: Ladder[];
-}
-
 export interface LadderDeliveryRow {
   profile: NetworkProfile;
   routeId: string;
   title: string;
-  byRule: Record<Rule, { steadyVmaf: Scored; streamedBps: Scored }>;
+  byRule: Record<Rule, { steadyVmaf: LadderValues; streamedBps: LadderValues }>;
 }
 
 /** Every ladder's delivered quality and streamed bitrate in absolute terms, per network and rule. */
@@ -600,16 +558,8 @@ export function ladderDeliveryRows(videos: VideoData[]): LadderDeliveryRow[] {
   return STEADY_PROFILES.flatMap((profile) =>
     videos.map((video) => {
       const figures = (rule: Rule) => ({
-        steadyVmaf: scored(
-          perLadder((ladder) => steadyState(video, profile, ladder, rule)),
-          "higher",
-          WITHIN_VMAF,
-        ),
-        streamedBps: scored(
-          perLadder((ladder) => streamedBps(video, profile, ladder, rule)),
-          "lower",
-          WITHIN_BITRATE,
-        ),
+        steadyVmaf: perLadder((ladder) => steadyState(video, profile, ladder, rule)),
+        streamedBps: perLadder((ladder) => streamedBps(video, profile, ladder, rule)),
       });
       return {
         profile,
@@ -752,10 +702,11 @@ export const SCORE_GROUPS = [
 export type ScoreGroup = (typeof SCORE_GROUPS)[number];
 export type ScoreMetric = "bdRate" | "bitrate" | "vmaf" | "cambi" | "stall" | "cost";
 
-export interface ScoreRow extends Scored {
+export interface ScoreRow {
   group: ScoreGroup;
   metric: ScoreMetric;
   better: Better;
+  values: LadderValues;
 }
 
 export interface Scorecard {
@@ -812,8 +763,8 @@ function topRung(target: AnalysisTarget | undefined): TopRung {
 }
 
 /**
- * One card of the summary: every figure absolute, per ladder, with the best marked. A figure that
- * has two values, such as a top rung's bitrate and quality, is two rows, so each has one best.
+ * One card of the summary: every figure absolute, per ladder. A figure that has two values, such as
+ * a top rung's bitrate and quality, is two rows, so each says which way is better.
  */
 export function scorecards(videos: VideoData[]): Scorecard[] {
   const ladders = ladderRows(videos);
@@ -823,9 +774,8 @@ export function scorecards(videos: VideoData[]): Scorecard[] {
       group: ScoreGroup,
       metric: ScoreMetric,
       better: Better,
-      tied: Within,
       read: (ladder: Ladder) => Num,
-    ): ScoreRow => ({ group, metric, better, ...scored(perLadder(read), better, tied) });
+    ): ScoreRow => ({ group, metric, better, values: perLadder(read) });
 
     const { rungs, ladders: comparison } = ladders[index];
     const tops = Object.fromEntries(
@@ -842,38 +792,38 @@ export function scorecards(videos: VideoData[]): Scorecard[] {
       routeId: video.routeId,
       title: video.title,
       rows: [
-        row("equalQuality", "bdRate", "lower", WITHIN_BD_RATE, (ladder) =>
+        row("equalQuality", "bdRate", "lower", (ladder) =>
           ladder === "static"
             ? rungs.static === null
               ? null
               : 0
             : (comparison[ladder]?.bdRate ?? null),
         ),
-        row("topRung", "bitrate", "lower", WITHIN_BITRATE, (ladder) => tops[ladder].bitrateBps),
-        row("topRung", "vmaf", "higher", WITHIN_VMAF, (ladder) => tops[ladder].vmaf),
-        row("topRung", "cambi", "lower", WITHIN_CAMBI, (ladder) => tops[ladder].cambi),
-        row("fourG", "vmaf", "higher", WITHIN_VMAF, (ladder) =>
+        row("topRung", "bitrate", "lower", (ladder) => tops[ladder].bitrateBps),
+        row("topRung", "vmaf", "higher", (ladder) => tops[ladder].vmaf),
+        row("topRung", "cambi", "lower", (ladder) => tops[ladder].cambi),
+        row("fourG", "vmaf", "higher", (ladder) =>
           steadyState(video, "fourG", ladder, "throughput"),
         ),
-        row("fourG", "bitrate", "lower", WITHIN_BITRATE, (ladder) =>
+        row("fourG", "bitrate", "lower", (ladder) =>
           streamedBps(video, "fourG", ladder, "throughput"),
         ),
-        row("threeG", "vmaf", "higher", WITHIN_VMAF, (ladder) =>
+        row("threeG", "vmaf", "higher", (ladder) =>
           sessionVmaf(video, "threeG", ladder, "throughput"),
         ),
-        row("threeG", "bitrate", "lower", WITHIN_BITRATE, (ladder) =>
+        row("threeG", "bitrate", "lower", (ladder) =>
           streamedBps(video, "threeG", ladder, "throughput"),
         ),
-        row("variable", "stall", "lower", WITHIN_STALL, (ladder) =>
+        row("variable", "stall", "lower", (ladder) =>
           bothProtocols((protocol) => {
             const aggregate = cell(video, "variable", ladder, protocol, "throughput");
             return aggregate ? aggregate.rebufferMsMean / 1000 : null;
           }),
         ),
-        row("variable", "vmaf", "higher", WITHIN_VMAF, (ladder) =>
+        row("variable", "vmaf", "higher", (ladder) =>
           sessionVmaf(video, "variable", ladder, "throughput"),
         ),
-        row("cost", "cost", "lower", EXACTLY, (ladder) => costs[ladder]),
+        row("cost", "cost", "lower", (ladder) => costs[ladder]),
       ],
     };
   });

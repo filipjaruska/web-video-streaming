@@ -10,7 +10,7 @@ import { NETWORK_PROFILE_SHORT } from "@/lib/benchmark/types";
 import type { Ladder, LadderDeliveryRow, Rule } from "@/lib/results/chapter5";
 import { fixed, mbps } from "@/lib/results/format";
 
-import { ScoredCell, VideoLink } from "./results-cells";
+import { VideoLink } from "./results-cells";
 
 const LADDERS: Ladder[] = ["static", "dynamic", "animation"];
 const RULES: Array<{ rule: Rule; label: string }> = [
@@ -33,8 +33,8 @@ export function LadderDeliveryFigure({
   return (
     <Figure
       title="Delivered quality and bitrate per ladder"
-      description="What each ladder delivered during playback on each steady network: the quality after the first segment, and the bitrate streamed to get it. The best value in each row is marked."
-      note="VMAF is time-weighted harmonic VMAF in steady state, leaving out the first 6 s segment; higher is better. Mb/s is the time-weighted bitrate over the whole session; lower is better. Values within 0.5 VMAF or 5 % bitrate of the best count as tied. Both protocols and all repetitions averaged."
+      description="What each ladder delivered during playback on each steady network: the quality after the first segment, and the bitrate streamed to get it."
+      note="VMAF is time-weighted harmonic VMAF in steady state, leaving out the first 6 s segment; higher is better. Mb/s is the time-weighted bitrate over the whole session; lower is better. Both protocols and all repetitions averaged."
       actions={actions}
     >
       <ToggleGroup
@@ -88,18 +88,12 @@ export function LadderDeliveryFigure({
                 <VideoLink routeId={row.routeId} title={row.title} />
               </DataCell>
               {LADDERS.flatMap((ladder) => [
-                <ScoredCell
-                  key={`${ladder}-vmaf`}
-                  scored={row.byRule[rule].steadyVmaf}
-                  ladder={ladder}
-                  format={(value) => fixed(value)}
-                />,
-                <ScoredCell
-                  key={`${ladder}-rate`}
-                  scored={row.byRule[rule].streamedBps}
-                  ladder={ladder}
-                  format={mbps}
-                />,
+                <DataCell key={`-vmaf`} numeric>
+                  {fixed(row.byRule[rule].steadyVmaf[ladder])}
+                </DataCell>,
+                <DataCell key={`-rate`} numeric>
+                  {mbps(row.byRule[rule].streamedBps[ladder])}
+                </DataCell>,
               ])}
             </DataRow>
           ));

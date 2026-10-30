@@ -1,7 +1,6 @@
 import Link from "next/link";
 
-import { DataCell } from "@/components/ui/data-table";
-import type { Better, Ladder, Scored } from "@/lib/results/chapter5";
+import type { Better } from "@/lib/results/chapter5";
 import { deltaTone, signed } from "@/lib/results/format";
 
 export function VideoLink({ routeId, title }: { routeId: string; title: string }) {
@@ -12,29 +11,6 @@ export function VideoLink({ routeId, title }: { routeId: string; title: string }
     >
       {title}
     </Link>
-  );
-}
-
-/** One ladder's value; the best in its row is bold and says so, for readers who cannot see colour. */
-export function ScoredCell({
-  scored,
-  ladder,
-  format,
-}: {
-  scored: Scored;
-  ladder: Ladder;
-  format: (value: number | null) => string;
-}) {
-  const best = scored.best.includes(ladder);
-  return (
-    <DataCell numeric className={best ? "font-semibold" : undefined}>
-      {format(scored.values[ladder])}
-      {best && (
-        <span className="block font-sans text-[10px] leading-3 font-medium text-primary-ink">
-          best
-        </span>
-      )}
-    </DataCell>
   );
 }
 
