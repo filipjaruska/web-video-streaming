@@ -7,7 +7,7 @@ export default function Loading() {
     <PageShell title={RESULTS_COPY.title} description={RESULTS_COPY.description}>
       <div className="grid grid-cols-[minmax(0,1fr)] gap-10 xl:grid-cols-[15rem_minmax(0,1fr)]">
         <div className="hidden space-y-3 xl:block">
-          {Array.from({ length: 6 }).map((_, index) => (
+          {Array.from({ length: 7 }).map((_, index) => (
             <Skeleton key={index} className="h-4 w-40" />
           ))}
         </div>

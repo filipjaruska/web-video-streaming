@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { Fragment } from "react";
 
 import { EmptyState } from "@/components/empty-state";
 import { ErrorBanner } from "@/components/error-banner";
@@ -10,18 +10,25 @@ import { ladderLabel } from "@/lib/analysisFormat";
 import { NETWORK_PROFILE_CSV_IDS, NETWORK_PROFILE_SHORT } from "@/lib/benchmark/types";
 import {
   HEIGHTS,
+  LADDERS,
   PROFILES,
-  STEADY_PROFILES,
+  TOLERANCE,
   type Chapter5Report,
+  type FirstSegment,
   type LadderFigures,
   type PerProtocol,
   type Rule,
+  type ScoreGroup,
+  type ScoreMetric,
 } from "@/lib/results/chapter5";
-import { fixed, multiple, pair, percent, signed, small } from "@/lib/results/format";
+import { fixed, mbps, multiple, pair, percent, signed, small } from "@/lib/results/format";
 
+import { LadderDeliveryFigure } from "./ladder-delivery-figure";
+import { Delta, ScoredCell, VideoLink } from "./results-cells";
 import { SavingsChart, SiTiPlaneChart, SteadyStateChart, TuningByCrfChart } from "./results-charts";
 
 export const RESULT_SECTIONS = [
+  { id: "summary", title: "Summary" },
   { id: "content", title: "Content characteristics" },
   { id: "ladders", title: "Ladder design and comparison" },
   { id: "tuning", title: "Codec tuning for animation" },
@@ -29,17 +36,6 @@ export const RESULT_SECTIONS = [
   { id: "playback", title: "Protocols and ABR" },
   { id: "variable", title: "Variable network" },
 ] as const;
-
-function VideoLink({ routeId, title }: { routeId: string; title: string }) {
-  return (
-    <Link
-      href={`/${routeId}/results`}
-      className="font-medium underline-offset-4 hover:text-primary-ink hover:underline"
-    >
-      {title}
-    </Link>
-  );
-}
 
 function csv(label: string, headers: string[], rows: Array<Array<string | number | null>>) {
   return (
@@ -73,6 +69,7 @@ export function Chapter5View({ report }: { report: Chapter5Report }) {
             .join(" · ")}
         />
       )}
+      <SummarySection report={report} />
       <ContentSection report={report} />
       <LadderSection report={report} />
       <TuningSection report={report} />
@@ -82,6 +79,128 @@ export function Chapter5View({ report }: { report: Chapter5Report }) {
     </div>
   );
 }
+
+const SCORE_GROUP_LABELS: Record<ScoreGroup, string> = {
+  equalQuality: "Bitrate at equal quality",
+  topRung: "Top rung, as packaged",
+  fourG: "4G, throughput rule, steady state",
+  threeG: "3G, throughput rule, whole session",
+  variable: "Variable network, throughput rule",
+  cost: "Processing cost",
+};
+
+const SCORE_METRICS: Record<
+  ScoreMetric,
+  { label: string; format: (value: number | null) => string }
+> = {
+  bdRate: { label: "BD-rate against static (%)", format: (value) => signed(value) },
+  bitrate: { label: "Bitrate (Mb/s)", format: mbps },
+  vmaf: { label: "VMAF", format: (value) => fixed(value) },
+  cambi: { label: "CAMBI", format: (value) => fixed(value) },
+  stall: { label: "Stalled (s)", format: (value) => fixed(value, 1) },
+  cost: { label: "Multiple of the static encode and package", format: multiple },
+};
+
+function SummarySection({ report }: { report: Chapter5Report }) {
+  return (
+    <Section
+      id="summary"
+      title="Summary"
+      description="Each video's three ladders side by side: what they cost at equal quality, what their top rung measures, what viewers receive on constrained and variable networks, and what they take to produce. Each row marks its best value, so a ladder's strengths can be read down its column."
+      actions={csv(
+        "summary",
+        [
+          "video",
+          "group",
+          "metric",
+          "better",
+          "static",
+          "content_adaptive",
+          "animation_optimised",
+          "best",
+        ],
+        report.scorecards.flatMap((card) =>
+          card.rows.map((row) => [
+            card.title,
+            row.group,
+            row.metric,
+            row.better,
+            row.values.static,
+            row.values.dynamic,
+            row.values.animation,
+            row.best.join("+"),
+          ]),
+        ),
+      )}
+    >
+      <div className="grid gap-4 lg:grid-cols-2">
+        {report.scorecards.map((card) => (
+          <Figure
+            key={card.routeId}
+            title={<VideoLink routeId={card.routeId} title={card.title} />}
+            className="rounded-md border p-4"
+          >
+            <DataTable
+              head={
+                <tr className="border-b border-foreground/20">
+                  <DataHead />
+                  {LADDERS.map((ladder) => (
+                    <DataHead key={ladder} numeric className="whitespace-normal">
+                      {ladderLabel(ladder)}
+                    </DataHead>
+                  ))}
+                </tr>
+              }
+            >
+              {card.rows.map((row, index) => (
+                <Fragment key={`${row.group}-${row.metric}`}>
+                  {row.group !== card.rows[index - 1]?.group && (
+                    <tr>
+                      <th
+                        colSpan={LADDERS.length + 1}
+                        scope="colgroup"
+                        className="pt-3 pb-1 text-left text-xs font-medium"
+                      >
+                        {SCORE_GROUP_LABELS[row.group]}
+                      </th>
+                    </tr>
+                  )}
+                  <DataRow>
+                    <DataCell mono={false} className="text-xs">
+                      {SCORE_METRICS[row.metric].label}
+                      <span className="block text-[11px] leading-3 text-muted-foreground">
+                        {row.better === "higher" ? "higher is better" : "lower is better"}
+                      </span>
+                    </DataCell>
+                    {LADDERS.map((ladder) => (
+                      <ScoredCell
+                        key={ladder}
+                        scored={row}
+                        ladder={ladder}
+                        format={SCORE_METRICS[row.metric].format}
+                      />
+                    ))}
+                  </DataRow>
+                </Fragment>
+              ))}
+            </DataTable>
+          </Figure>
+        ))}
+      </div>
+      <p className="text-xs leading-relaxed text-muted-foreground">
+        Values within {TOLERANCE.vmaf} VMAF, {TOLERANCE.bitrateShare * 100} % bitrate,{" "}
+        {TOLERANCE.stallSec} s stalled or {TOLERANCE.cambi} CAMBI of the best count as tied, and all
+        tied values are marked; for BD-rate the 5 % applies to the bitrate it implies. Processing
+        cost has no tolerance. Top rungs are measured on the packaged rung; the 4G and 3G bitrates
+        are time-weighted over the whole session, the steady-state VMAF leaves out the first 6 s
+        segment. Content-adaptive cost is its own grid, derivation, encode and package;
+        animation-optimised is the production path. Both protocols and all repetitions averaged. A
+        dash means not measured.
+      </p>
+    </Section>
+  );
+}
+
 function ContentSection({ report }: { report: Chapter5Report }) {
   return (
     <Section id="content" title="Content characteristics">
@@ -210,9 +329,15 @@ function ladderCells(figures: LadderFigures | null) {
   }
   return (
     <>
-      <DataCell numeric>{signed(figures?.bdRate)}</DataCell>
-      <DataCell numeric>{signed(figures?.bdRateHighBand)}</DataCell>
-      <DataCell numeric>{signed(figures?.bdVmaf)}</DataCell>
+      <DataCell numeric>
+        <Delta value={figures?.bdRate} better="lower" />
+      </DataCell>
+      <DataCell numeric>
+        <Delta value={figures?.bdRateHighBand} better="lower" />
+      </DataCell>
+      <DataCell numeric>
+        <Delta value={figures?.bdVmaf} better="higher" />
+      </DataCell>
     </>
   );
 }
@@ -223,7 +348,7 @@ function LadderSection({ report }: { report: Chapter5Report }) {
       <Figure
         title="Derived ladders against the static ladder"
         description="How much each derived ladder saves against the static one. BD-rate is the average bitrate difference at equal quality over the range both ladders cover; the VMAF ≥ 60 column limits that to the qualities viewers are normally served. BD-VMAF is the average quality difference at equal bitrate."
-        note="Rungs: static / content-adaptive / animation-optimised. Negative BD-rate is a saving at equal quality, positive BD-VMAF more quality at equal bitrate. Akima interpolation, PCHIP where Akima is not monotone."
+        note="Rungs: static / content-adaptive / animation-optimised. Each figure is the derived ladder against static. BD-rate: negative is better, a saving at equal quality. BD-VMAF: positive is better, more quality at equal bitrate. Green favours the derived ladder, red the static one. Akima interpolation, PCHIP where Akima is not monotone."
         actions={csv(
           "ladders",
           [
@@ -261,22 +386,22 @@ function LadderSection({ report }: { report: Chapter5Report }) {
                   Rungs
                 </DataHead>
                 <DataHead colSpan={3} className="border-b text-center">
-                  {ladderLabel("dynamic")}
+                  {ladderLabel("dynamic")} − static
                 </DataHead>
                 <DataHead colSpan={3} className="border-b text-center">
-                  {ladderLabel("animation")}
+                  {ladderLabel("animation")} − static
                 </DataHead>
               </tr>
               <tr className="border-b border-foreground/20">
                 {["dynamic", "animation"].flatMap((ladder) => [
-                  <DataHead key={`${ladder}-full`} numeric>
-                    BD-rate (%)
+                  <DataHead key={`${ladder}-full`} numeric className="whitespace-normal">
+                    BD-rate (%), negative is better
                   </DataHead>,
-                  <DataHead key={`${ladder}-60`} numeric>
-                    BD-rate, VMAF ≥ 60
+                  <DataHead key={`${ladder}-60`} numeric className="whitespace-normal">
+                    BD-rate, VMAF ≥ 60, negative is better
                   </DataHead>,
-                  <DataHead key={`${ladder}-vmaf`} numeric>
-                    BD-VMAF
+                  <DataHead key={`${ladder}-vmaf`} numeric className="whitespace-normal">
+                    BD-VMAF, positive is better
                   </DataHead>,
                 ])}
               </tr>
@@ -303,7 +428,7 @@ function LadderSection({ report }: { report: Chapter5Report }) {
       <Figure
         title="Bitrate saving of the derived ladders against temporal complexity"
         description="Each derived ladder's bitrate saving plotted against the video's mean TI, to show how the saving relates to the amount of motion."
-        note="Saving is the full-range BD-rate with the sign flipped."
+        note="Saving is the full-range BD-rate against static with the sign flipped: positive is better."
       >
         <SavingsChart points={report.savings} />
       </Figure>
@@ -317,7 +442,7 @@ function TuningSection({ report }: { report: Chapter5Report }) {
       <Figure
         title="Effect of -tune animation over paired encode-grid samples"
         description="What x264's -tune animation changes when nothing else does: pairs of encodes at the same resolution and CRF, default against tuned. ΔVMAF and ΔCAMBI are the average differences in quality and banding; BD-rate compares the two settings' rate–quality curves."
-        note="n is the number of pairs at the same resolution and CRF; ΔVMAF (mean over frames) and ΔCAMBI are means over them, a positive ΔCAMBI is more banding. BD-rate is fitted per resolution over both grids' curves (Akima); the mean is over resolutions."
+        note="n is the number of pairs at the same resolution and CRF; ΔVMAF (mean over frames) and ΔCAMBI are means over them. Green favours tuning, red the default setting. BD-rate is tuned against default, fitted per resolution over both grids' curves (Akima); the mean is over resolutions."
         actions={csv(
           "tuning",
           [
@@ -346,14 +471,14 @@ function TuningSection({ report }: { report: Chapter5Report }) {
                 <DataHead rowSpan={2} numeric>
                   n
                 </DataHead>
-                <DataHead rowSpan={2} numeric>
-                  ΔVMAF
+                <DataHead rowSpan={2} numeric className="whitespace-normal">
+                  ΔVMAF, tuned − default, higher is better
                 </DataHead>
-                <DataHead rowSpan={2} numeric>
-                  ΔCAMBI
+                <DataHead rowSpan={2} numeric className="whitespace-normal">
+                  ΔCAMBI, tuned − default, lower is better
                 </DataHead>
                 <DataHead colSpan={HEIGHTS.length + 1} className="border-b text-center">
-                  BD-rate (%)
+                  BD-rate (%), tuned against default, negative is better
                 </DataHead>
               </tr>
               <tr className="border-b border-foreground/20">
@@ -373,15 +498,19 @@ function TuningSection({ report }: { report: Chapter5Report }) {
                 <VideoLink routeId={row.routeId} title={row.title} />
               </DataCell>
               <DataCell numeric>{row.pairs ?? "—"}</DataCell>
-              <DataCell numeric>{signed(row.vmafDelta, 3)}</DataCell>
-              <DataCell numeric>{signed(row.cambiDelta, 3)}</DataCell>
+              <DataCell numeric>
+                <Delta value={row.vmafDelta} better="higher" digits={3} />
+              </DataCell>
+              <DataCell numeric>
+                <Delta value={row.cambiDelta} better="lower" digits={3} />
+              </DataCell>
               {HEIGHTS.map((height) => (
                 <DataCell key={height} numeric>
-                  {signed(row.bdRateByHeight[height])}
+                  <Delta value={row.bdRateByHeight[height]} better="lower" />
                 </DataCell>
               ))}
               <DataCell numeric className="font-semibold">
-                {signed(row.bdRateMean)}
+                <Delta value={row.bdRateMean} better="lower" />
               </DataCell>
             </DataRow>
           ))}
@@ -392,14 +521,14 @@ function TuningSection({ report }: { report: Chapter5Report }) {
         <Figure
           title="Change in VMAF from tuning against CRF"
           description="The quality change from tuning at each CRF, averaged over the resolutions. Above zero, the tuned encode scores higher."
-          note="Mean over the resolutions, at the CRFs where both grids encoded every resolution."
+          note="Tuned − default, higher is better. Mean over the resolutions, at the CRFs where both grids encoded every resolution."
         >
           <TuningByCrfChart series={report.tuningByCrf} metric="vmafDelta" />
         </Figure>
         <Figure
           title="Change in CAMBI from tuning against CRF"
           description="The banding change from tuning at each CRF, averaged over the resolutions. Above zero, the tuned encode bands more."
-          note="Positive means more banding with tuning."
+          note="Tuned − default, lower is better: positive means more banding with tuning."
         >
           <TuningByCrfChart series={report.tuningByCrf} metric="cambiDelta" />
         </Figure>
@@ -473,6 +602,12 @@ function OverheadSection({ report }: { report: Chapter5Report }) {
 
 const RULES: Rule[] = ["throughput", "hybrid", "buffer"];
 
+function firstSegmentText(segment: FirstSegment | null): string {
+  return segment
+    ? pair(segment.heights.map((height) => `${height}p`).join(", "), fixed(segment.vmaf))
+    : "—";
+}
+
 function PlaybackSection({ report }: { report: Chapter5Report }) {
   return (
     <Section
@@ -500,15 +635,22 @@ function PlaybackSection({ report }: { report: Chapter5Report }) {
       >
         <DataTable
           head={
-            <tr className="border-b border-foreground/20">
-              <DataHead>Video</DataHead>
-              <DataHead>Ladder</DataHead>
-              {PROFILES.map((profile) => (
-                <DataHead key={profile} numeric>
-                  {NETWORK_PROFILE_SHORT[profile]}
+            <>
+              <tr>
+                <DataHead rowSpan={2}>Video</DataHead>
+                <DataHead rowSpan={2}>Ladder</DataHead>
+                <DataHead colSpan={PROFILES.length} className="border-b text-center">
+                  HLS − DASH (throughput / hybrid), positive favours HLS
                 </DataHead>
-              ))}
-            </tr>
+              </tr>
+              <tr className="border-b border-foreground/20">
+                {PROFILES.map((profile) => (
+                  <DataHead key={profile} numeric>
+                    {NETWORK_PROFILE_SHORT[profile]}
+                  </DataHead>
+                ))}
+              </tr>
+            </>
           }
         >
           {report.protocols.map((row) => (
@@ -532,10 +674,8 @@ function PlaybackSection({ report }: { report: Chapter5Report }) {
         </DataTable>
       </Figure>
 
-      <Figure
-        title="Delivered quality and bitrate, animation-optimised against static"
-        description="The animation-optimised ladder against the static one during playback, per network and ABR rule: the change in delivered quality over the whole session and in steady state, after the first segment, and how much less bitrate was streamed."
-        note="ΔVMAF is animation-optimised − static in points of time-weighted harmonic VMAF; steady state leaves out the first 6 s segment. Saving is the relative reduction of time-weighted bitrate, negative means more bits. Both protocols and all repetitions averaged."
+      <LadderDeliveryFigure
+        rows={report.ladderDelivery}
         actions={csv(
           "ladder-playback",
           [
@@ -546,8 +686,14 @@ function PlaybackSection({ report }: { report: Chapter5Report }) {
               `${rule}_vmaf_delta_steady`,
               `${rule}_bitrate_saving`,
             ]),
+            ...RULES.flatMap((rule) =>
+              LADDERS.flatMap((ladder) => [
+                `${rule}_${ladder}_vmaf_steady`,
+                `${rule}_${ladder}_bitrate_bps`,
+              ]),
+            ),
           ],
-          report.ladderPlayback.map((row) => [
+          report.ladderPlayback.map((row, index) => [
             NETWORK_PROFILE_CSV_IDS[row.profile],
             row.title,
             ...RULES.flatMap((rule) => [
@@ -555,79 +701,63 @@ function PlaybackSection({ report }: { report: Chapter5Report }) {
               row.byRule[rule].steadyDelta,
               row.byRule[rule].saving,
             ]),
+            ...RULES.flatMap((rule) =>
+              LADDERS.flatMap((ladder) => [
+                report.ladderDelivery[index].byRule[rule].steadyVmaf.values[ladder],
+                report.ladderDelivery[index].byRule[rule].streamedBps.values[ladder],
+              ]),
+            ),
+          ]),
+        )}
+      />
+
+      <Figure
+        title="First segment by ladder"
+        description="The rung each ladder starts on, with its measured quality, on 4G with the throughput rule. This first segment is what separates the whole-session figures from the steady-state ones."
+        note="Height / measured harmonic VMAF of the rung, both protocols averaged; two heights mean the protocols or repetitions opened on different rungs. Players start from the default 2 Mb/s estimate and a rung must declare at most 90 % of it, so a ladder whose low rungs have high peaks starts its first segment lower. That is why whole-session and steady-state differences can disagree, as on Gurren Lagann."
+        actions={csv(
+          "first-segment",
+          ["video", ...LADDERS.flatMap((ladder) => [`${ladder}_height`, `${ladder}_vmaf`])],
+          report.firstSegment.map((row) => [
+            row.title,
+            ...LADDERS.flatMap((ladder) => [
+              row.ladders[ladder]?.heights.join("/") ?? null,
+              row.ladders[ladder]?.vmaf ?? null,
+            ]),
           ]),
         )}
       >
         <DataTable
           head={
-            <>
-              <tr>
-                <DataHead rowSpan={2}>Network</DataHead>
-                <DataHead rowSpan={2}>Video</DataHead>
-                <DataHead colSpan={3} className="border-b text-center">
-                  Throughput
+            <tr className="border-b border-foreground/20">
+              <DataHead>Video</DataHead>
+              {LADDERS.map((ladder) => (
+                <DataHead key={ladder} numeric>
+                  {ladderLabel(ladder)}
                 </DataHead>
-                <DataHead colSpan={3} className="border-b text-center">
-                  Hybrid
-                </DataHead>
-                <DataHead colSpan={2} className="border-b text-center">
-                  Buffer
-                </DataHead>
-              </tr>
-              <tr className="border-b border-foreground/20">
-                {["throughput", "hybrid"].flatMap((rule) => [
-                  <DataHead key={`${rule}-s`} numeric>
-                    ΔVMAF session
-                  </DataHead>,
-                  <DataHead key={`${rule}-ss`} numeric>
-                    ΔVMAF steady
-                  </DataHead>,
-                  <DataHead key={`${rule}-b`} numeric>
-                    Saving (%)
-                  </DataHead>,
-                ])}
-                <DataHead numeric>ΔVMAF session</DataHead>
-                <DataHead numeric>Saving (%)</DataHead>
-              </tr>
-            </>
+              ))}
+            </tr>
           }
         >
-          {STEADY_PROFILES.flatMap((profile) => {
-            const rows = report.ladderPlayback.filter((row) => row.profile === profile);
-            return rows.map((row, index) => (
-              <DataRow
-                key={`${profile}-${row.routeId}`}
-                className={index === rows.length - 1 ? "border-b-foreground/20" : undefined}
-              >
-                <DataCell mono={false} className="font-medium">
-                  {index === 0 ? NETWORK_PROFILE_SHORT[profile] : ""}
+          {report.firstSegment.map((row) => (
+            <DataRow key={row.routeId}>
+              <DataCell mono={false}>
+                <VideoLink routeId={row.routeId} title={row.title} />
+              </DataCell>
+              {LADDERS.map((ladder) => (
+                <DataCell key={ladder} numeric>
+                  {firstSegmentText(row.ladders[ladder])}
                 </DataCell>
-                <DataCell mono={false}>
-                  <VideoLink routeId={row.routeId} title={row.title} />
-                </DataCell>
-                {(["throughput", "hybrid"] as const).flatMap((rule) => [
-                  <DataCell key={`${rule}-s`} numeric>
-                    {signed(row.byRule[rule].wholeDelta)}
-                  </DataCell>,
-                  <DataCell key={`${rule}-ss`} numeric>
-                    {signed(row.byRule[rule].steadyDelta)}
-                  </DataCell>,
-                  <DataCell key={`${rule}-b`} numeric>
-                    {fixed(row.byRule[rule].saving, 1)}
-                  </DataCell>,
-                ])}
-                <DataCell numeric>{signed(row.byRule.buffer.wholeDelta)}</DataCell>
-                <DataCell numeric>{fixed(row.byRule.buffer.saving, 1)}</DataCell>
-              </DataRow>
-            ));
-          })}
+              ))}
+            </DataRow>
+          ))}
         </DataTable>
       </Figure>
 
       <Figure
-        title="Animation-optimised against static, whole session and steady state"
-        description="The same comparison on 4G with the throughput rule, per video. A difference between the two bars comes from the first segment, which the player often fetches at a lower rung."
-        note="Throughput rule, 4G profile, points of time-weighted harmonic VMAF."
+        title="Derived ladders against static, whole session and steady state"
+        description="Each derived ladder minus static on 4G with the throughput rule, per video. A difference between a ladder's two bars comes from the first segment, which the player often fetches at a lower rung."
+        note="Derived ladder − static in points of time-weighted harmonic VMAF, higher is better. Throughput rule, 4G profile. Steady state leaves out the first 6 s segment."
       >
         <SteadyStateChart points={report.steadyState} />
       </Figure>

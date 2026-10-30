@@ -260,40 +260,73 @@ export function TuningByCrfChart({
   );
 }
 
-/** Graph 5: animation-optimised minus static, whole session against steady state. */
+/** Legend text in the page's colour: a pale bar's own colour is hard to read on the background. */
+function legendText(value: string) {
+  return <span className="text-foreground">{value}</span>;
+}
+
+/** A ladder's whole-session bar: its colour, paler than the steady-state bar beside it. */
+function wholeSessionColor(ladder: "dynamic" | "animation"): string {
+  return `color-mix(in oklab, ${ladderColor(ladder)} 50%, transparent)`;
+}
+
+const STEADY_STATE_BARS = [
+  {
+    key: "dynamicWhole",
+    name: "Content-adaptive, whole session",
+    fill: wholeSessionColor("dynamic"),
+  },
+  { key: "dynamicSteady", name: "Content-adaptive, steady state", fill: ladderColor("dynamic") },
+  {
+    key: "whole",
+    name: "Animation-optimised, whole session",
+    fill: wholeSessionColor("animation"),
+  },
+  { key: "steady", name: "Animation-optimised, steady state", fill: ladderColor("animation") },
+] as const;
+
+/** Graph 5: each derived ladder minus static, whole session against steady state. */
 export function SteadyStateChart({ points }: { points: SteadyStatePoint[] }) {
-  const data = points.map((point) => ({
-    title: point.title,
-    whole: point.whole,
-    steady: point.steady,
-  }));
-  const config: ChartConfig = {
-    whole: { label: "Whole session", color: "var(--chart-2)" },
-    steady: { label: "Steady state", color: "var(--ladder-animation)" },
-  };
+  const config: ChartConfig = Object.fromEntries(
+    STEADY_STATE_BARS.map((bar) => [bar.key, { label: bar.name, color: bar.fill }]),
+  );
   return (
-    <ChartContainer config={config} className="aspect-auto h-72 w-full">
-      <BarChart data={data} margin={{ top: 12, right: 16, bottom: 8, left: 4 }}>
+    <ChartContainer config={config} className="aspect-auto h-80 w-full">
+      <BarChart data={points} margin={{ top: 12, right: 16, bottom: 8, left: 12 }}>
         <CartesianGrid strokeDasharray="3 3" vertical={false} />
         <XAxis dataKey="title" {...AXIS} />
-        <YAxis width={44} {...AXIS} tickFormatter={(value: number) => signed(value, 0)} />
+        <YAxis
+          width={52}
+          {...AXIS}
+          tickFormatter={(value: number) => signed(value, 0)}
+          label={{
+            value: "ΔVMAF against static, higher is better",
+            angle: -90,
+            position: "insideLeft",
+            offset: 0,
+            fontSize: 12,
+            style: { textAnchor: "middle" },
+          }}
+        />
         <ReferenceLine y={0} stroke="var(--foreground)" strokeOpacity={0.4} />
         <ChartTooltip cursor={{ fill: "var(--muted)", fillOpacity: 0.4 }} content={DeltaTooltip} />
-        <Legend verticalAlign="top" height={28} iconType="square" wrapperStyle={{ fontSize: 12 }} />
-        <Bar
-          dataKey="whole"
-          name="Whole session"
-          fill="var(--color-whole)"
-          radius={[2, 2, 0, 0]}
-          isAnimationActive={false}
+        <Legend
+          verticalAlign="top"
+          iconType="square"
+          itemSorter={null}
+          wrapperStyle={{ fontSize: 12 }}
+          formatter={legendText}
         />
-        <Bar
-          dataKey="steady"
-          name="Steady state"
-          fill="var(--color-steady)"
-          radius={[2, 2, 0, 0]}
-          isAnimationActive={false}
-        />
+        {STEADY_STATE_BARS.map((bar) => (
+          <Bar
+            key={bar.key}
+            dataKey={bar.key}
+            name={bar.name}
+            fill={bar.fill}
+            radius={[2, 2, 0, 0]}
+            isAnimationActive={false}
+          />
+        ))}
       </BarChart>
     </ChartContainer>
   );

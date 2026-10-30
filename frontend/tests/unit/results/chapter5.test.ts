@@ -2,18 +2,26 @@ import { describe, expect, it } from "vite-plus/test";
 
 import type { BenchmarkSample } from "@/lib/benchmark/types";
 import {
+  bestLadders,
   buildChapter5,
   contentRows,
+  firstSegmentRows,
+  ladderDeliveryRows,
   ladderPlaybackRows,
   ladderRows,
   overheadRows,
   populationStdDev,
   progressiveRows,
   protocolRows,
+  scorecards,
+  steadyStatePoints,
   tuningByCrf,
   variableRows,
+  type ScoreGroup,
+  type ScoreMetric,
   type VideoData,
 } from "@/lib/results/chapter5";
+import { deltaTone } from "@/lib/results/format";
 import type { AnalysisTarget, VideoAnalysisResponse } from "@/lib/videoAnalysisApi";
 import type {
   BenchmarkAggregateDto,
@@ -386,6 +394,319 @@ describe("protocols and ladders in playback", () => {
     const row = variableRows([data]).find((item) => item.ladder === "dynamic");
     expect(row?.throughput.stallSec).toEqual({ hls: null, dash: 8.8 });
     expect(row?.throughput.bufferingPercent.dash).toBeCloseTo(22.3, 9);
+  });
+});
+
+describe("which ladder wins where", () => {
+  const rung = (
+    label: string,
+    height: number,
+    harmonicMean: number,
+    cambi: number,
+    rate: number,
+  ) => ({
+    [label]: {
+      scores: [],
+      summary: {
+        mean: harmonicMean,
+        harmonicMean,
+        min: 0,
+        max: 100,
+        height,
+        bitrateBps: rate,
+        cambi,
+      },
+    },
+  });
+  // Each ladder opens on 432p and tops out on 1080p.
+  const rungs = (top: number, cambi: number, rate: number) => ({
+    ...rung("432p", 432, top - 30, cambi + 2, rate / 10),
+    ...rung("1080p", 1080, top, cambi, rate),
+  });
+
+  const firstSegment = (height: number) => ({
+    atMs: 1000,
+    playbackSec: 0,
+    bufferSec: 6,
+    bandwidthBps: 1,
+    bitrateBps: 1,
+    rungIndex: 0,
+    height,
+    droppedFrames: 0,
+    totalFrames: 1,
+  });
+  const steadySegment = (playbackSec: number): BenchmarkSample => ({
+    ...firstSegment(1080),
+    atMs: 1000 + playbackSec * 1000,
+    playbackSec,
+    rungIndex: 1,
+  });
+
+  const run = (
+    ladder: string,
+    protocol: string,
+    opening: number,
+    networkProfile = "FourG",
+  ): BenchmarkTraceDto => ({
+    id: `${ladder}-${protocol}`,
+    transcodeId: `${ladder}-id`,
+    networkProfile,
+    ladderKind: ladder,
+    protocol,
+    abrAlgorithm: "throughput",
+    repetition: 1,
+    failed: false,
+    trace: {
+      samples: [firstSegment(opening), steadySegment(6), steadySegment(12), steadySegment(18)],
+      events: [{ kind: "startup", atMs: 1000 }],
+      durationMs: 25_000,
+    },
+  });
+
+  const both = (overrides: Partial<BenchmarkAggregateDto>) => [
+    aggregate({ ...overrides, protocol: "hls" }),
+    aggregate({ ...overrides, protocol: "dash" }),
+  ];
+
+  const measured = video({
+    analysis: analysis([
+      source({
+        stageTimings: {
+          StaticEncode: { durationMs: 900 },
+          StaticPackage: { durationMs: 100 },
+          EncodeGrid: { durationMs: 20_000 },
+          DeriveLadder: { durationMs: 0 },
+          DynamicEncode: { durationMs: 900 },
+          DynamicPackage: { durationMs: 100 },
+          AnimationGrid: { durationMs: 20_000 },
+          AnimationDeriveLadder: { durationMs: 0 },
+          AnimationEncode: { durationMs: 900 },
+          AnimationPackage: { durationMs: 100 },
+        },
+      }),
+      transcode("static", {
+        vmafByFormat: { hls: rungs(96, 3, 8e6), dash: rungs(98, 5, 8e6) },
+        ladderComparison: {
+          staticPoints: [],
+          ladders: [
+            {
+              ladderKind: "dynamic",
+              label: "d",
+              bdRatePercent: -26.4,
+              overlapLowVmaf: 0,
+              overlapHighVmaf: 0,
+              points: [],
+            },
+            {
+              ladderKind: "animation",
+              label: "a",
+              bdRatePercent: -30.7,
+              overlapLowVmaf: 0,
+              overlapHighVmaf: 0,
+              points: [],
+            },
+          ],
+        },
+      }),
+      transcode("dynamic", { vmafByFormat: { hls: rungs(94, 3.6, 4e6) } }),
+      transcode("animation", { vmafByFormat: { hls: rungs(92, 4.5, 2e6) } }),
+    ]),
+    benchmarks: benchmarks([
+      ...both({
+        networkProfile: "FourG",
+        timeWeightedVmafMean: 90,
+        timeWeightedBitrateBpsMean: 4e6,
+      }),
+      ...both({
+        networkProfile: "FourG",
+        ladderKind: "dynamic",
+        timeWeightedVmafMean: 88,
+        timeWeightedBitrateBpsMean: 3.9e6,
+      }),
+      ...both({
+        networkProfile: "FourG",
+        ladderKind: "animation",
+        timeWeightedVmafMean: 86,
+        timeWeightedBitrateBpsMean: 2e6,
+      }),
+      ...both({ networkProfile: "Variable", rebufferMsMean: 8000, timeWeightedVmafMean: 70 }),
+      ...both({
+        networkProfile: "Variable",
+        ladderKind: "dynamic",
+        rebufferMsMean: 1000,
+        timeWeightedVmafMean: 80,
+      }),
+      ...both({
+        networkProfile: "Variable",
+        ladderKind: "animation",
+        rebufferMsMean: 500,
+        timeWeightedVmafMean: 79.8,
+      }),
+    ]),
+    traces: {
+      routeId: "r",
+      schemaVersion: 1,
+      runs: [
+        run("static", "hls", 432),
+        run("static", "dash", 432),
+        run("dynamic", "hls", 432),
+        run("dynamic", "dash", 1080),
+        run("animation", "hls", 1080),
+        run("animation", "dash", 1080),
+      ],
+    },
+  });
+
+  const [card] = scorecards([measured]);
+  const row = (group: ScoreGroup, metric: ScoreMetric) =>
+    card.rows.find((item) => item.group === group && item.metric === metric);
+
+  describe("marking the best value", () => {
+    const tied = (value: number, best: number) => Math.abs(value - best) <= 0.5;
+
+    it("marks every value within the tolerance of the best", () => {
+      const values = { static: 90, dynamic: 89.5, animation: 89.4 };
+      expect(bestLadders(values, "higher", tied)).toEqual(["static", "dynamic"]);
+    });
+
+    it("takes the lowest as best when lower is better", () => {
+      const values = { static: 8, dynamic: 1, animation: 0.6 };
+      expect(bestLadders(values, "lower", tied)).toEqual(["dynamic", "animation"]);
+    });
+
+    it("marks nothing without two values to compare", () => {
+      expect(bestLadders({ static: null, dynamic: 89, animation: null }, "higher", tied)).toEqual(
+        [],
+      );
+    });
+  });
+
+  describe("scorecard", () => {
+    it("is absolute, with static at 0 % BD-rate and 1× cost", () => {
+      expect(row("equalQuality", "bdRate")?.values).toEqual({
+        static: 0,
+        dynamic: -26.4,
+        animation: -30.7,
+      });
+      const cost = row("cost", "cost")?.values;
+      expect(cost?.static).toBeCloseTo(1, 9);
+      expect(cost?.dynamic).toBeCloseTo(21, 9);
+      expect(cost?.animation).toBeCloseTo(41, 9);
+      expect(row("cost", "cost")?.best).toEqual(["static"]);
+    });
+
+    it("applies the bitrate tolerance to the bitrate a BD-rate implies", () => {
+      // 73.6 against 69.3 is 6.2 % more bitrate, although only 4.3 percentage points.
+      expect(row("equalQuality", "bdRate")?.best).toEqual(["animation"]);
+    });
+
+    it("reads the top rung as packaged, averaging the formats that have it", () => {
+      const vmaf = row("topRung", "vmaf");
+      expect(vmaf?.values).toEqual({ static: 97, dynamic: 94, animation: 92 });
+      expect(vmaf?.best).toEqual(["static"]);
+      expect(row("topRung", "bitrate")?.values.static).toBe(8e6);
+      // 4 and 3.6 lie within 0.5 CAMBI of each other, 4.5 does not.
+      expect(row("topRung", "cambi")?.values.static).toBe(4);
+      expect(row("topRung", "cambi")?.best).toEqual(["static", "dynamic"]);
+    });
+
+    it("measures 4G after the first segment and treats near-equal bitrates as tied", () => {
+      expect(row("fourG", "vmaf")?.values).toEqual({ static: 96, dynamic: 94, animation: 92 });
+      expect(row("fourG", "bitrate")?.best).toEqual(["animation"]);
+      expect(row("fourG", "bitrate")?.values.dynamic).toBe(3.9e6);
+    });
+
+    it("ties the variable network within 0.5 s and 0.5 VMAF", () => {
+      expect(row("variable", "stall")?.values).toEqual({ static: 8, dynamic: 1, animation: 0.5 });
+      expect(row("variable", "stall")?.best).toEqual(["dynamic", "animation"]);
+      expect(row("variable", "vmaf")?.best).toEqual(["dynamic", "animation"]);
+    });
+
+    it("shows a dash, and marks nothing, where a network has no data", () => {
+      expect(row("threeG", "vmaf")?.values).toEqual({
+        static: null,
+        dynamic: null,
+        animation: null,
+      });
+      expect(row("threeG", "vmaf")?.best).toEqual([]);
+    });
+
+    it("is empty for a video with no measurements yet", () => {
+      const [empty] = scorecards([video({})]);
+      expect(empty.rows.every((item) => item.best.length === 0)).toBe(true);
+      expect(
+        empty.rows.every((item) => Object.values(item.values).every((value) => value === null)),
+      ).toBe(true);
+    });
+  });
+
+  describe("per-ladder delivery", () => {
+    const fourG = ladderDeliveryRows([measured]).find((item) => item.profile === "fourG");
+
+    it("reports every ladder in absolute terms, per rule", () => {
+      expect(fourG?.byRule.throughput.steadyVmaf.values).toEqual({
+        static: 96,
+        dynamic: 94,
+        animation: 92,
+      });
+      expect(fourG?.byRule.throughput.steadyVmaf.best).toEqual(["static"]);
+      expect(fourG?.byRule.hybrid.steadyVmaf.values.static).toBeNull();
+    });
+
+    it("ties bitrates within 5 % of the lowest", () => {
+      const rates = { static: 2e6, dynamic: 2.1e6, animation: 2.2e6 };
+      expect(fourG).toBeDefined();
+      const delivered = ladderDeliveryRows([
+        video({
+          benchmarks: benchmarks(
+            (["static", "dynamic", "animation"] as const).flatMap((ladderKind) =>
+              both({
+                networkProfile: "FourG",
+                ladderKind,
+                timeWeightedBitrateBpsMean: rates[ladderKind],
+              }),
+            ),
+          ),
+        }),
+      ]).find((item) => item.profile === "fourG");
+      expect(delivered?.byRule.throughput.streamedBps.best).toEqual(["static", "dynamic"]);
+    });
+  });
+
+  describe("first segment", () => {
+    const [segments] = firstSegmentRows([measured]);
+
+    it("reads the opening rung and its measured quality from the traces", () => {
+      expect(segments.ladders.static).toEqual({ heights: [432], vmaf: 66 });
+      expect(segments.ladders.animation).toEqual({ heights: [1080], vmaf: 92 });
+    });
+
+    it("lists both heights when runs opened on different rungs, averaging the protocols", () => {
+      expect(segments.ladders.dynamic).toEqual({ heights: [1080, 432], vmaf: (64 + 94) / 2 });
+    });
+
+    it("is empty without traces", () => {
+      expect(firstSegmentRows([video({})])[0].ladders.static).toBeNull();
+    });
+  });
+
+  it("charts both derived ladders against static", () => {
+    const [point] = steadyStatePoints([measured]);
+    expect(point).toMatchObject({ whole: -4, steady: -4, dynamicWhole: -2, dynamicSteady: -2 });
+  });
+});
+
+describe("sign conventions", () => {
+  it("colours a difference by the direction that favours the derived ladder", () => {
+    expect(deltaTone(-26.4, "lower")).toBe("better");
+    expect(deltaTone(3, "lower")).toBe("worse");
+    expect(deltaTone(1.5, "higher")).toBe("better");
+    expect(deltaTone(-1.5, "higher")).toBe("worse");
+  });
+
+  it("leaves no change and missing values uncoloured", () => {
+    expect(deltaTone(0.004, "higher")).toBeNull();
+    expect(deltaTone(null, "lower")).toBeNull();
   });
 });
 

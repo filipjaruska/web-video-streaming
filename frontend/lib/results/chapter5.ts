@@ -1,12 +1,20 @@
-import { pickSourceTarget, pickStaticTranscode } from "@/lib/analysisTargets";
+import {
+  collectVmafEntries,
+  pickAnimationTranscode,
+  pickDynamicTranscode,
+  pickSourceTarget,
+  pickStaticTranscode,
+  type VmafEntry,
+} from "@/lib/analysisTargets";
 import { ladderQualityForTranscode } from "@/lib/benchmark/ladderQuality";
-import { steadyStateVmaf } from "@/lib/benchmark/metrics";
+import { rungOf, steadyStateVmaf } from "@/lib/benchmark/metrics";
 import type { NetworkProfile } from "@/lib/benchmark/types";
 import { SEGMENT_SEC } from "@/lib/streamingConfig";
-import type { StageTiming, VideoAnalysisResponse } from "@/lib/videoAnalysisApi";
+import type { AnalysisTarget, StageTiming, VideoAnalysisResponse } from "@/lib/videoAnalysisApi";
 import {
   profileOf,
   type BenchmarkAggregateDto,
+  type BenchmarkTraceDto,
   type VideoBenchmarkTracesResponse,
   type VideoBenchmarksResponse,
 } from "@/lib/videoBenchmarksApi";
@@ -30,7 +38,11 @@ export interface VideoData {
 export type Protocol = "hls" | "dash";
 export type Rule = "throughput" | "hybrid" | "buffer";
 export type DerivedLadder = "dynamic" | "animation";
+export type Ladder = "static" | DerivedLadder;
+export type Better = "higher" | "lower";
 
+export const LADDERS: Ladder[] = ["static", "dynamic", "animation"];
+const PROTOCOLS: Protocol[] = ["hls", "dash"];
 export const PROFILES: NetworkProfile[] = ["standard", "fourG", "threeG", "variable"];
 /** The steady profiles of Table 10; the variable one has its own table. */
 export const STEADY_PROFILES: NetworkProfile[] = ["standard", "fourG", "threeG"];
@@ -55,6 +67,47 @@ export function populationStdDev(values: readonly number[]): Num {
 
 function difference(a: Num, b: Num): Num {
   return a === null || b === null ? null : a - b;
+}
+
+export type LadderValues = Record<Ladder, Num>;
+
+function perLadder(read: (ladder: Ladder) => Num): LadderValues {
+  return { static: read("static"), dynamic: read("dynamic"), animation: read("animation") };
+}
+
+/** How far a value may lie from the best and still count as tied with it. */
+export const TOLERANCE = { vmaf: 0.5, bitrateShare: 0.05, stallSec: 0.5, cambi: 0.5 } as const;
+
+type Within = (value: number, best: number) => boolean;
+
+const SLACK = 1e-9;
+const within =
+  (tolerance: number): Within =>
+  (value, best) =>
+    Math.abs(value - best) <= tolerance + SLACK;
+
+const WITHIN_VMAF = within(TOLERANCE.vmaf);
+const WITHIN_STALL = within(TOLERANCE.stallSec);
+const WITHIN_CAMBI = within(TOLERANCE.cambi);
+const EXACTLY = within(0);
+const WITHIN_BITRATE: Within = (value, best) =>
+  within(TOLERANCE.bitrateShare * Math.abs(best))(value, best);
+/** A BD-rate is a change of bitrate, so the tolerance applies to the bitrate it implies. */
+const WITHIN_BD_RATE: Within = (value, best) => WITHIN_BITRATE(100 + value, 100 + best);
+
+/** The ladders whose value is best or tied with it; none with fewer than two values to compare. */
+export function bestLadders(values: LadderValues, better: Better, tied: Within): Ladder[] {
+  const present = LADDERS.filter((ladder) => values[ladder] !== null);
+  if (present.length < 2) {
+    return [];
+  }
+  const numbers = present.map((ladder) => values[ladder] as number);
+  const best = better === "higher" ? Math.max(...numbers) : Math.min(...numbers);
+  return present.filter((ladder) => tied(values[ladder] as number, best));
+}
+
+function scored(values: LadderValues, better: Better, tied: Within): Scored {
+  return { values, best: bestLadders(values, better, tied) };
 }
 
 // —— 5.1.1 Content characteristics ————————————————————————————————————————
@@ -291,6 +344,10 @@ export interface OverheadRow {
   defaultGrid: Num;
   tunedGrid: Num;
   ladderEncode: Num;
+  /** Encoding and packaging the static ladder: 1 where it was timed. */
+  staticPath: Num;
+  /** The default grid, its derivation and encoding plus packaging the content-adaptive ladder. */
+  contentAdaptivePath: Num;
   productionPath: Num;
 }
 
@@ -320,6 +377,13 @@ export function overheadRows(videos: VideoData[]): OverheadRow[] {
       defaultGrid: multiple("EncodeGrid"),
       tunedGrid: multiple("AnimationGrid"),
       ladderEncode: multiple("AnimationEncode", "AnimationPackage"),
+      staticPath: multiple("StaticEncode", "StaticPackage"),
+      contentAdaptivePath: multiple(
+        "EncodeGrid",
+        "DeriveLadder",
+        "DynamicEncode",
+        "DynamicPackage",
+      ),
       productionPath: multiple(
         "EncodeGrid",
         "AnimationGrid",
@@ -434,28 +498,41 @@ export interface LadderPlaybackRow {
   byRule: Record<Rule, LadderPlaybackFigures>;
 }
 
+/** Time-weighted VMAF over the whole session, both protocols averaged. */
+function sessionVmaf(video: VideoData, profile: NetworkProfile, ladder: string, rule: Rule): Num {
+  return bothProtocols(
+    (protocol) => cell(video, profile, ladder, protocol, rule)?.timeWeightedVmafMean ?? null,
+  );
+}
+
+/** Time-weighted VMAF after the first segment, both protocols averaged. */
+function steadyState(video: VideoData, profile: NetworkProfile, ladder: string, rule: Rule): Num {
+  return bothProtocols((protocol) => steadyVmaf(video, profile, ladder, protocol, rule));
+}
+
+/** Time-weighted bitrate over the whole session, both protocols averaged. */
+function streamedBps(video: VideoData, profile: NetworkProfile, ladder: string, rule: Rule): Num {
+  return bothProtocols(
+    (protocol) => cell(video, profile, ladder, protocol, rule)?.timeWeightedBitrateBpsMean ?? null,
+  );
+}
+
 /** Table 10: the animation-optimised ladder against the static one, both protocols averaged. */
 export function ladderPlaybackRows(videos: VideoData[]): LadderPlaybackRow[] {
   return STEADY_PROFILES.flatMap((profile) =>
     videos.map((video) => {
       const figures = (rule: Rule): LadderPlaybackFigures => {
-        const vmaf = (ladder: string) =>
-          bothProtocols(
-            (protocol) =>
-              cell(video, profile, ladder, protocol, rule)?.timeWeightedVmafMean ?? null,
-          );
-        const steady = (ladder: string) =>
-          bothProtocols((protocol) => steadyVmaf(video, profile, ladder, protocol, rule));
-        const bitrate = (ladder: string) =>
-          bothProtocols(
-            (protocol) =>
-              cell(video, profile, ladder, protocol, rule)?.timeWeightedBitrateBpsMean ?? null,
-          );
-        const staticRate = bitrate("static");
-        const animationRate = bitrate("animation");
+        const staticRate = streamedBps(video, profile, "static", rule);
+        const animationRate = streamedBps(video, profile, "animation", rule);
         return {
-          wholeDelta: difference(vmaf("animation"), vmaf("static")),
-          steadyDelta: difference(steady("animation"), steady("static")),
+          wholeDelta: difference(
+            sessionVmaf(video, profile, "animation", rule),
+            sessionVmaf(video, profile, "static", rule),
+          ),
+          steadyDelta: difference(
+            steadyState(video, profile, "animation", rule),
+            steadyState(video, profile, "static", rule),
+          ),
           saving:
             staticRate && animationRate !== null ? (1 - animationRate / staticRate) * 100 : null,
         };
@@ -477,20 +554,148 @@ export function ladderPlaybackRows(videos: VideoData[]): LadderPlaybackRow[] {
 export interface SteadyStatePoint {
   routeId: string;
   title: string;
+  /** Animation-optimised − static. */
   whole: Num;
   steady: Num;
+  /** Content-adaptive − static. */
+  dynamicWhole: Num;
+  dynamicSteady: Num;
 }
 
-/** Graph 5: whole session against steady state, throughput rule, 4G. */
+/** Graph 5: whole session against steady state, each derived ladder, throughput rule, 4G. */
 export function steadyStatePoints(videos: VideoData[]): SteadyStatePoint[] {
-  return ladderPlaybackRows(videos)
-    .filter((row) => row.profile === "fourG")
-    .map((row) => ({
-      routeId: row.routeId,
-      title: row.title,
-      whole: row.byRule.throughput.wholeDelta,
-      steady: row.byRule.throughput.steadyDelta,
-    }));
+  return videos.map((video) => {
+    const delta = (read: typeof sessionVmaf, ladder: DerivedLadder) =>
+      difference(
+        read(video, "fourG", ladder, "throughput"),
+        read(video, "fourG", "static", "throughput"),
+      );
+    return {
+      routeId: video.routeId,
+      title: video.title,
+      whole: delta(sessionVmaf, "animation"),
+      steady: delta(steadyState, "animation"),
+      dynamicWhole: delta(sessionVmaf, "dynamic"),
+      dynamicSteady: delta(steadyState, "dynamic"),
+    };
+  });
+}
+
+/** One value per ladder, and which of them are best. */
+export interface Scored {
+  values: LadderValues;
+  /** Empty with fewer than two values: nothing was compared. */
+  best: Ladder[];
+}
+
+export interface LadderDeliveryRow {
+  profile: NetworkProfile;
+  routeId: string;
+  title: string;
+  byRule: Record<Rule, { steadyVmaf: Scored; streamedBps: Scored }>;
+}
+
+/** Every ladder's delivered quality and streamed bitrate in absolute terms, per network and rule. */
+export function ladderDeliveryRows(videos: VideoData[]): LadderDeliveryRow[] {
+  return STEADY_PROFILES.flatMap((profile) =>
+    videos.map((video) => {
+      const figures = (rule: Rule) => ({
+        steadyVmaf: scored(
+          perLadder((ladder) => steadyState(video, profile, ladder, rule)),
+          "higher",
+          WITHIN_VMAF,
+        ),
+        streamedBps: scored(
+          perLadder((ladder) => streamedBps(video, profile, ladder, rule)),
+          "lower",
+          WITHIN_BITRATE,
+        ),
+      });
+      return {
+        profile,
+        routeId: video.routeId,
+        title: video.title,
+        byRule: {
+          throughput: figures("throughput"),
+          hybrid: figures("hybrid"),
+          buffer: figures("buffer"),
+        },
+      };
+    }),
+  );
+}
+
+export interface FirstSegment {
+  /** The rungs' heights, one when every run opened on the same resolution. */
+  heights: number[];
+  /** Measured harmonic VMAF of the rung, both protocols averaged. */
+  vmaf: Num;
+}
+
+export interface FirstSegmentRow {
+  routeId: string;
+  title: string;
+  ladders: Record<Ladder, FirstSegment | null>;
+}
+
+/** The rung one run opened on: the first one on screen once playback started. */
+function openingRung(
+  video: VideoData,
+  run: BenchmarkTraceDto,
+): { height: number; vmaf: Num } | null {
+  const startup = run.trace?.events.find((event) => event.kind === "startup");
+  const sample = run.trace?.samples.find(
+    (item) => startup && item.atMs >= startup.atMs && item.height,
+  );
+  if (!sample?.height) {
+    return null;
+  }
+  const quality = video.analysis
+    ? (ladderQualityForTranscode(video.analysis.targets, run.transcodeId) ?? undefined)
+    : undefined;
+  return {
+    height: sample.height,
+    vmaf: rungOf(sample, quality)?.vmaf ?? quality?.vmafByHeight[sample.height] ?? null,
+  };
+}
+
+/** The rung each ladder starts on, read from the traces: 4G, throughput rule. */
+export function firstSegmentRows(videos: VideoData[]): FirstSegmentRow[] {
+  return videos.map((video) => {
+    const first = (ladder: Ladder): FirstSegment | null => {
+      const opened = (protocol: Protocol) =>
+        (video.traces?.runs ?? []).flatMap((run) => {
+          const rung =
+            !run.failed &&
+            profileOf(run) === "fourG" &&
+            run.ladderKind === ladder &&
+            run.protocol === protocol &&
+            run.abrAlgorithm === "throughput"
+              ? openingRung(video, run)
+              : null;
+          return rung ? [rung] : [];
+        });
+      const heights = [...new Set(PROTOCOLS.flatMap(opened).map((rung) => rung.height))];
+      if (heights.length === 0) {
+        return null;
+      }
+      return {
+        heights: heights.toSorted((a, b) => b - a),
+        vmaf: bothProtocols((protocol) =>
+          mean(opened(protocol).flatMap((rung) => (rung.vmaf === null ? [] : [rung.vmaf]))),
+        ),
+      };
+    };
+    return {
+      routeId: video.routeId,
+      title: video.title,
+      ladders: {
+        static: first("static"),
+        dynamic: first("dynamic"),
+        animation: first("animation"),
+      },
+    };
+  });
 }
 
 // —— 5.1.6 Variable network ———————————————————————————————————————————————
@@ -534,6 +739,146 @@ export function variableRows(videos: VideoData[]): VariableRow[] {
   );
 }
 
+// —— Summary ——————————————————————————————————————————————————————————————
+
+export const SCORE_GROUPS = [
+  "equalQuality",
+  "topRung",
+  "fourG",
+  "threeG",
+  "variable",
+  "cost",
+] as const;
+export type ScoreGroup = (typeof SCORE_GROUPS)[number];
+export type ScoreMetric = "bdRate" | "bitrate" | "vmaf" | "cambi" | "stall" | "cost";
+
+export interface ScoreRow extends Scored {
+  group: ScoreGroup;
+  metric: ScoreMetric;
+  better: Better;
+}
+
+export interface Scorecard {
+  routeId: string;
+  title: string;
+  rows: ScoreRow[];
+}
+
+interface TopRung {
+  bitrateBps: Num;
+  vmaf: Num;
+  cambi: Num;
+}
+
+function ladderTarget(video: VideoData, ladder: Ladder): AnalysisTarget | undefined {
+  const targets = video.analysis?.targets ?? [];
+  switch (ladder) {
+    case "static":
+      return pickStaticTranscode(targets);
+    case "dynamic":
+      return pickDynamicTranscode(targets);
+    case "animation":
+      return pickAnimationTranscode(targets);
+  }
+}
+
+function heightOf({ label, data }: VmafEntry): number {
+  return data.summary.height ?? Number.parseInt(label, 10);
+}
+
+/** The highest rung of a packaging run as measured, both formats averaged. */
+function topRung(target: AnalysisTarget | undefined): TopRung {
+  const tops = PROTOCOLS.flatMap((protocol) => {
+    const rungs = collectVmafEntries(target?.series.vmafByFormat).filter(
+      (entry) => entry.format === protocol,
+    );
+    const top = rungs.reduce<VmafEntry | undefined>(
+      (best, rung) =>
+        !best ||
+        heightOf(rung) > heightOf(best) ||
+        (heightOf(rung) === heightOf(best) &&
+          (rung.data.summary.bitrateBps ?? 0) > (best.data.summary.bitrateBps ?? 0))
+          ? rung
+          : best,
+      undefined,
+    );
+    return top ? [top.data.summary] : [];
+  });
+  return {
+    bitrateBps: mean(tops.flatMap(({ bitrateBps }) => (bitrateBps == null ? [] : [bitrateBps]))),
+    vmaf: mean(tops.map(({ harmonicMean }) => harmonicMean)),
+    cambi: mean(tops.flatMap(({ cambi }) => (cambi == null ? [] : [cambi]))),
+  };
+}
+
+/**
+ * One card of the summary: every figure absolute, per ladder, with the best marked. A figure that
+ * has two values, such as a top rung's bitrate and quality, is two rows, so each has one best.
+ */
+export function scorecards(videos: VideoData[]): Scorecard[] {
+  const ladders = ladderRows(videos);
+  const overhead = overheadRows(videos);
+  return videos.map((video, index) => {
+    const row = (
+      group: ScoreGroup,
+      metric: ScoreMetric,
+      better: Better,
+      tied: Within,
+      read: (ladder: Ladder) => Num,
+    ): ScoreRow => ({ group, metric, better, ...scored(perLadder(read), better, tied) });
+
+    const { rungs, ladders: comparison } = ladders[index];
+    const tops = Object.fromEntries(
+      LADDERS.map((ladder) => [ladder, topRung(ladderTarget(video, ladder))]),
+    ) as Record<Ladder, TopRung>;
+    const cost = overhead[index];
+    const costs: LadderValues = {
+      static: cost.staticPath,
+      dynamic: cost.contentAdaptivePath,
+      animation: cost.productionPath,
+    };
+
+    return {
+      routeId: video.routeId,
+      title: video.title,
+      rows: [
+        row("equalQuality", "bdRate", "lower", WITHIN_BD_RATE, (ladder) =>
+          ladder === "static"
+            ? rungs.static === null
+              ? null
+              : 0
+            : (comparison[ladder]?.bdRate ?? null),
+        ),
+        row("topRung", "bitrate", "lower", WITHIN_BITRATE, (ladder) => tops[ladder].bitrateBps),
+        row("topRung", "vmaf", "higher", WITHIN_VMAF, (ladder) => tops[ladder].vmaf),
+        row("topRung", "cambi", "lower", WITHIN_CAMBI, (ladder) => tops[ladder].cambi),
+        row("fourG", "vmaf", "higher", WITHIN_VMAF, (ladder) =>
+          steadyState(video, "fourG", ladder, "throughput"),
+        ),
+        row("fourG", "bitrate", "lower", WITHIN_BITRATE, (ladder) =>
+          streamedBps(video, "fourG", ladder, "throughput"),
+        ),
+        row("threeG", "vmaf", "higher", WITHIN_VMAF, (ladder) =>
+          sessionVmaf(video, "threeG", ladder, "throughput"),
+        ),
+        row("threeG", "bitrate", "lower", WITHIN_BITRATE, (ladder) =>
+          streamedBps(video, "threeG", ladder, "throughput"),
+        ),
+        row("variable", "stall", "lower", WITHIN_STALL, (ladder) =>
+          bothProtocols((protocol) => {
+            const aggregate = cell(video, "variable", ladder, protocol, "throughput");
+            return aggregate ? aggregate.rebufferMsMean / 1000 : null;
+          }),
+        ),
+        row("variable", "vmaf", "higher", WITHIN_VMAF, (ladder) =>
+          sessionVmaf(video, "variable", ladder, "throughput"),
+        ),
+        row("cost", "cost", "lower", EXACTLY, (ladder) => costs[ladder]),
+      ],
+    };
+  });
+}
+
 // —— The whole chapter ————————————————————————————————————————————————————
 
 export interface RunCounts {
@@ -544,6 +889,7 @@ export interface RunCounts {
 export interface Chapter5Report {
   videos: Array<{ routeId: string; title: string; complete: boolean; errors: string[] }>;
   runs: RunCounts;
+  scorecards: Scorecard[];
   content: ContentRow[];
   progressive: ProgressiveRow[];
   ladders: LadderRow[];
@@ -553,6 +899,8 @@ export interface Chapter5Report {
   overhead: OverheadRow[];
   protocols: ProtocolRow[];
   ladderPlayback: LadderPlaybackRow[];
+  ladderDelivery: LadderDeliveryRow[];
+  firstSegment: FirstSegmentRow[];
   steadyState: SteadyStatePoint[];
   variable: VariableRow[];
 }
@@ -570,6 +918,7 @@ export function buildChapter5(videos: VideoData[]): Chapter5Report {
       errors: video.errors ?? [],
     })),
     runs: { total: runs.length, failed: runs.filter((run) => run.failed).length },
+    scorecards: scorecards(ordered),
     content: contentRows(ordered),
     progressive: progressiveRows(ordered),
     ladders: ladderRows(ordered),
@@ -579,6 +928,8 @@ export function buildChapter5(videos: VideoData[]): Chapter5Report {
     overhead: overheadRows(ordered),
     protocols: protocolRows(ordered),
     ladderPlayback: ladderPlaybackRows(ordered),
+    ladderDelivery: ladderDeliveryRows(ordered),
+    firstSegment: firstSegmentRows(ordered),
     steadyState: steadyStatePoints(ordered),
     variable: variableRows(ordered),
   };
