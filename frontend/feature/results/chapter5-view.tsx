@@ -84,7 +84,7 @@ const SCORE_GROUP_LABELS: Record<ScoreGroup, string> = {
   topRung: "Top rung, as packaged",
   fourG: "4G, throughput rule, steady state",
   threeG: "3G, throughput rule, whole session",
-  variable: "Variable network, throughput rule",
+  variable: "Variable network, hybrid rule",
   cost: "Processing cost",
 };
 
@@ -747,13 +747,19 @@ function PlaybackSection({ report }: { report: Chapter5Report }) {
   );
 }
 
+const VARIABLE_RULES: Array<{ rule: Rule; label: string }> = [
+  { rule: "hybrid", label: "Hybrid rule" },
+  { rule: "throughput", label: "Throughput rule" },
+  { rule: "buffer", label: "Buffer rule" },
+];
+
 function VariableSection({ report }: { report: Chapter5Report }) {
   return (
     <Section id="variable" title="Variable network">
       <Figure
-        title="Playback over 4G, 3G and back to 4G"
-        description="Each ladder on a connection that drops from 4G to 3G and recovers: the share of time spent buffering, seconds stalled and delivered quality, over HLS and DASH."
-        note="Values as HLS / DASH, mean over the repetitions. Target buffer 8 s; VMAF is time-weighted harmonic over the session."
+        title="Hybrid against throughput and buffer over 4G, 3G and back to 4G"
+        description="Each ladder on a connection that drops from 4G to 3G and recovers, under the hybrid rule and the two rules it is built from. Hybrid follows the throughput estimate while the buffer is short and hands over to the buffer rule once it is healthy, so each rule decides where it is strong."
+        note="Values as HLS / DASH, mean over the repetitions. Target buffer 8 s; hybrid hands over to the buffer rule once the buffer is half full and takes control back below a quarter. Buffering and stalled time: lower is better. VMAF is time-weighted harmonic over the session: higher is better."
         actions={csv(
           "variable",
           [
@@ -767,6 +773,16 @@ function VariableSection({ report }: { report: Chapter5Report }) {
             "throughput_vmaf_dash",
             "buffer_vmaf_hls",
             "buffer_vmaf_dash",
+            "buffer_buffering_hls",
+            "buffer_buffering_dash",
+            "buffer_stall_s_hls",
+            "buffer_stall_s_dash",
+            "hybrid_buffering_hls",
+            "hybrid_buffering_dash",
+            "hybrid_stall_s_hls",
+            "hybrid_stall_s_dash",
+            "hybrid_vmaf_hls",
+            "hybrid_vmaf_dash",
           ],
           report.variable.map((row) => [
             row.title,
@@ -779,25 +795,44 @@ function VariableSection({ report }: { report: Chapter5Report }) {
             row.throughput.vmaf.dash,
             row.buffer.vmaf.hls,
             row.buffer.vmaf.dash,
+            row.buffer.bufferingPercent.hls,
+            row.buffer.bufferingPercent.dash,
+            row.buffer.stallSec.hls,
+            row.buffer.stallSec.dash,
+            row.hybrid.bufferingPercent.hls,
+            row.hybrid.bufferingPercent.dash,
+            row.hybrid.stallSec.hls,
+            row.hybrid.stallSec.dash,
+            row.hybrid.vmaf.hls,
+            row.hybrid.vmaf.dash,
           ]),
         )}
       >
         <DataTable
+          className="[&_td]:px-2 [&_td:first-child]:pl-0 [&_td:last-child]:pr-0 [&_th]:px-2 [&_th:first-child]:pl-0 [&_th:last-child]:pr-0"
           head={
             <>
               <tr>
                 <DataHead rowSpan={2}>Video</DataHead>
                 <DataHead rowSpan={2}>Ladder</DataHead>
-                <DataHead colSpan={3} className="border-b text-center">
-                  Throughput rule
-                </DataHead>
-                <DataHead className="border-b text-center">Buffer rule</DataHead>
+                {VARIABLE_RULES.map(({ rule, label }) => (
+                  <DataHead key={rule} colSpan={3} className="border-b text-center">
+                    {label}
+                  </DataHead>
+                ))}
               </tr>
               <tr className="border-b border-foreground/20">
-                <DataHead numeric>Buffering (%)</DataHead>
-                <DataHead numeric>Stalled (s)</DataHead>
-                <DataHead numeric>VMAF</DataHead>
-                <DataHead numeric>VMAF</DataHead>
+                {VARIABLE_RULES.flatMap(({ rule }) => [
+                  <DataHead key={`${rule}-buffering`} numeric>
+                    Buffering (%)
+                  </DataHead>,
+                  <DataHead key={`${rule}-stall`} numeric>
+                    Stalled (s)
+                  </DataHead>,
+                  <DataHead key={`${rule}-vmaf`} numeric>
+                    VMAF
+                  </DataHead>,
+                ])}
               </tr>
             </>
           }
@@ -810,16 +845,17 @@ function VariableSection({ report }: { report: Chapter5Report }) {
               <DataCell mono={false} className="text-muted-foreground">
                 {ladderLabel(row.ladder)}
               </DataCell>
-              <DataCell numeric>
-                {perProtocol(row.throughput.bufferingPercent, (value) => fixed(value, 1))}
-              </DataCell>
-              <DataCell numeric>
-                {perProtocol(row.throughput.stallSec, (value) => fixed(value, 1))}
-              </DataCell>
-              <DataCell numeric>
-                {perProtocol(row.throughput.vmaf, (value) => fixed(value))}
-              </DataCell>
-              <DataCell numeric>{perProtocol(row.buffer.vmaf, (value) => fixed(value))}</DataCell>
+              {VARIABLE_RULES.flatMap(({ rule }) => [
+                <DataCell key={`${rule}-buffering`} numeric>
+                  {perProtocol(row[rule].bufferingPercent, (value) => fixed(value, 1))}
+                </DataCell>,
+                <DataCell key={`${rule}-stall`} numeric>
+                  {perProtocol(row[rule].stallSec, (value) => fixed(value, 1))}
+                </DataCell>,
+                <DataCell key={`${rule}-vmaf`} numeric>
+                  {perProtocol(row[rule].vmaf, (value) => fixed(value))}
+                </DataCell>,
+              ])}
             </DataRow>
           ))}
         </DataTable>

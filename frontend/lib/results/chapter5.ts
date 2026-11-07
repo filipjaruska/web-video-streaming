@@ -652,15 +652,19 @@ export function firstSegmentRows(videos: VideoData[]): FirstSegmentRow[] {
 
 export type PerProtocol = Record<Protocol, Num>;
 
-export interface VariableRow {
+export interface VariableFigures {
+  bufferingPercent: PerProtocol;
+  stallSec: PerProtocol;
+  vmaf: PerProtocol;
+}
+
+export interface VariableRow extends Record<Rule, VariableFigures> {
   routeId: string;
   title: string;
   ladder: "static" | "dynamic" | "animation";
-  throughput: { bufferingPercent: PerProtocol; stallSec: PerProtocol; vmaf: PerProtocol };
-  buffer: { vmaf: PerProtocol };
 }
 
-/** Table 11: the 4G → 3G → 4G schedule, HLS and DASH side by side. */
+/** Table 11: the 4G → 3G → 4G schedule per rule, HLS and DASH side by side. */
 export function variableRows(videos: VideoData[]): VariableRow[] {
   return videos.flatMap((video) =>
     (["static", "dynamic", "animation"] as const).map((ladder) => {
@@ -674,16 +678,18 @@ export function variableRows(videos: VideoData[]): VariableRow[] {
           return aggregate ? pick(aggregate) : null;
         })(),
       });
+      const figures = (rule: Rule): VariableFigures => ({
+        bufferingPercent: per(rule, (aggregate) => aggregate.bufferingRatioMean * 100),
+        stallSec: per(rule, (aggregate) => aggregate.rebufferMsMean / 1000),
+        vmaf: per(rule, (aggregate) => aggregate.timeWeightedVmafMean ?? null),
+      });
       return {
         routeId: video.routeId,
         title: video.title,
         ladder,
-        throughput: {
-          bufferingPercent: per("throughput", (aggregate) => aggregate.bufferingRatioMean * 100),
-          stallSec: per("throughput", (aggregate) => aggregate.rebufferMsMean / 1000),
-          vmaf: per("throughput", (aggregate) => aggregate.timeWeightedVmafMean ?? null),
-        },
-        buffer: { vmaf: per("buffer", (aggregate) => aggregate.timeWeightedVmafMean ?? null) },
+        throughput: figures("throughput"),
+        buffer: figures("buffer"),
+        hybrid: figures("hybrid"),
       };
     }),
   );
@@ -816,12 +822,12 @@ export function scorecards(videos: VideoData[]): Scorecard[] {
         ),
         row("variable", "stall", "lower", (ladder) =>
           bothProtocols((protocol) => {
-            const aggregate = cell(video, "variable", ladder, protocol, "throughput");
+            const aggregate = cell(video, "variable", ladder, protocol, "hybrid");
             return aggregate ? aggregate.rebufferMsMean / 1000 : null;
           }),
         ),
         row("variable", "vmaf", "higher", (ladder) =>
-          sessionVmaf(video, "variable", ladder, "throughput"),
+          sessionVmaf(video, "variable", ladder, "hybrid"),
         ),
         row("cost", "cost", "lower", (ladder) => costs[ladder]),
       ],

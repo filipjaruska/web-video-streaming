@@ -528,15 +528,22 @@ describe("which ladder wins where", () => {
         timeWeightedVmafMean: 86,
         timeWeightedBitrateBpsMean: 2e6,
       }),
-      ...both({ networkProfile: "Variable", rebufferMsMean: 8000, timeWeightedVmafMean: 70 }),
       ...both({
         networkProfile: "Variable",
+        abrAlgorithm: "hybrid",
+        rebufferMsMean: 8000,
+        timeWeightedVmafMean: 70,
+      }),
+      ...both({
+        networkProfile: "Variable",
+        abrAlgorithm: "hybrid",
         ladderKind: "dynamic",
         rebufferMsMean: 1000,
         timeWeightedVmafMean: 80,
       }),
       ...both({
         networkProfile: "Variable",
+        abrAlgorithm: "hybrid",
         ladderKind: "animation",
         rebufferMsMean: 500,
         timeWeightedVmafMean: 79.8,
@@ -584,8 +591,9 @@ describe("which ladder wins where", () => {
       expect(row("fourG", "bitrate")?.values.dynamic).toBe(3.9e6);
     });
 
-    it("reports the variable network in seconds stalled, both protocols averaged", () => {
+    it("reads the variable network from the hybrid rule, both protocols averaged", () => {
       expect(row("variable", "stall")?.values).toEqual({ static: 8, dynamic: 1, animation: 0.5 });
+      expect(row("variable", "vmaf")?.values).toEqual({ static: 70, dynamic: 80, animation: 79.8 });
     });
 
     it("has no values where a network has no data", () => {
@@ -634,6 +642,30 @@ describe("which ladder wins where", () => {
     });
   });
 
+  it("sets hybrid beside throughput and buffer on the variable network", () => {
+    const rows = variableRows([
+      video({
+        benchmarks: benchmarks(
+          (["throughput", "buffer", "hybrid"] as const).flatMap((abrAlgorithm, index) =>
+            both({
+              networkProfile: "Variable",
+              abrAlgorithm,
+              rebufferMsMean: (index + 1) * 1000,
+              bufferingRatioMean: (index + 1) / 100,
+              timeWeightedVmafMean: 80 + index,
+            }),
+          ),
+        ),
+      }),
+    ]);
+    const staticRow = rows.find((item) => item.ladder === "static");
+    expect(staticRow?.throughput.stallSec).toEqual({ hls: 1, dash: 1 });
+    expect(staticRow?.buffer.stallSec).toEqual({ hls: 2, dash: 2 });
+    expect(staticRow?.buffer.vmaf).toEqual({ hls: 81, dash: 81 });
+    expect(staticRow?.hybrid.stallSec).toEqual({ hls: 3, dash: 3 });
+    expect(staticRow?.hybrid.vmaf).toEqual({ hls: 82, dash: 82 });
+    expect(staticRow?.hybrid.bufferingPercent.hls).toBeCloseTo(3, 9);
+  });
   it("charts both derived ladders against static", () => {
     const [point] = steadyStatePoints([measured]);
     expect(point).toMatchObject({ whole: -4, steady: -4, dynamicWhole: -2, dynamicSteady: -2 });
