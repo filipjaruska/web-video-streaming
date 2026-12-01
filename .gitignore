@@ -19,6 +19,9 @@ node_modules/
 # API golden snapshots: local measurement data, recorded against a local database
 frontend/tests/__golden__/
 
+# Inputs, snapshots and command logs of checks/: measurement data that only has to live through a refactor
+checks/data/
+
 # Build outputs
 dist/
 dist-ssr/

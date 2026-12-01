@@ -1,0 +1,187 @@
+// Record-and-compare checks for the backend refactor: same inputs, same outputs as before.
+// Nothing here asserts what the right answer is. Each case prints what the code computes today and
+// the run fails when that text changes.
+//
+//   dotnet run --project checks -- freeze <apiUrl>   copy every video's analysis document from a
+//                                                    running backend into data/inputs/ (once)
+//   dotnet run --project checks                      compare every case with data/snapshots/
+//   dotnet run --project checks -- --update          accept the current output as the new snapshot
+//
+// `vp run checks` is the same as the second line. Everything under checks/data/ is measurement data
+// and stays out of git. The inputs are frozen on purpose: re-recording the API goldens must never
+// move what these checks compute from.
+
+using System.Globalization;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using WebWVideoStreamingAPI.Analysis;
+using WebWVideoStreamingAPI.Core;
+using WebWVideoStreamingAPI.Data;
+
+var data = Path.Combine(RepoRoot(), "checks", "data");
+var inputs = Path.Combine(data, "inputs");
+var snapshots = Path.Combine(data, "snapshots");
+
+var dump = new JsonSerializerOptions(AnalysisSchema.Json) {
+    WriteIndented = true,
+    NumberHandling = JsonNumberHandling.AllowNamedFloatingPointLiterals
+};
+
+if (args is ["freeze", var apiUrl]) {
+    return await Freeze(apiUrl.TrimEnd('/'));
+}
+
+var update = args.Contains("--update");
+var videos = LoadVideos();
+if (videos.Count == 0) {
+    Console.Error.WriteLine($"No inputs in {inputs}. Run `freeze <apiUrl>` against a backend first.");
+    return 2;
+}
+
+Directory.CreateDirectory(snapshots);
+int passed = 0, changed = 0, recorded = 0;
+foreach (var (name, run) in Cases()) {
+    var text = run();
+    var path = Path.Combine(snapshots, name + ".txt");
+    var actual = Path.Combine(snapshots, name + ".actual.txt");
+
+    if (!File.Exists(path) || update) {
+        var same = File.Exists(path) && File.ReadAllText(path) == text;
+        File.WriteAllText(path, text);
+        File.Delete(actual);
+        if (!same) {
+            recorded++;
+            Console.WriteLine($"RECORDED {name}");
+        } else {
+            passed++;
+        }
+        continue;
+    }
+
+    if (File.ReadAllText(path) == text) {
+        File.Delete(actual);
+        passed++;
+    } else {
+        File.WriteAllText(actual, text);
+        changed++;
+        Console.WriteLine($"CHANGED  {name}  (diff {name}.txt {name}.actual.txt)");
+    }
+}
+
+Console.WriteLine($"{passed} same, {changed} changed, {recorded} recorded — {snapshots}");
+return changed == 0 ? 0 : 1;
+
+// ---- Cases ---------------------------------------------------------------------------------
+
+IEnumerable<(string Name, Func<string> Run)> Cases() {
+    yield return ("args.keyframes", () => Transcoder.KeyframeArgs(6) + "\n" + Transcoder.KeyframeArgs(2) + "\n");
+
+    var profiles = new (string Name, TranscodeProfile Profile, string? RungTune)[] {
+        ("default", TranscodeProfile.Default, null),
+        ("profileTune", WithProfile(tune: "animation", decimate: false), null),
+        ("rungTune", TranscodeProfile.Default, "animation"),
+        ("decimate", WithProfile(tune: null, decimate: true), null)
+    };
+    foreach (var (profileName, profile, rungTune) in profiles) {
+        yield return ($"args.rendition.{profileName}", () => string.Join("\n", profile.Variants.Select(variant =>
+            Transcoder.RenditionArguments("in.mp4", rungTune == null ? variant : variant with { Tune = rungTune }, profile))) + "\n");
+    }
+
+    foreach (var (id, series, source) in videos) {
+        var grid = series.EncodeGrid ?? [];
+        var animation = series.EncodeGridAnimation ?? [];
+        var pooled = LadderDerivation.Pool(animation, grid, LadderDerivationOptions.Animation.CambiPenaltyWeight);
+
+        // Dynamic runs with the limit off; prod's animation pass takes LadderDerivation:CambiLimit = TopRung.
+        yield return ($"{id}.plan.dynamic", () => Dump(LadderDerivation.Plan(grid, cambiLimit: CambiLimitMode.Off)));
+        foreach (var weight in LadderDerivation.SensitivityWeights) {
+            yield return ($"{id}.plan.animation.w{weight.ToString(CultureInfo.InvariantCulture)}", () => Dump(
+                LadderDerivation.Plan(LadderDerivation.Pool(animation, grid, weight), cambiLimit: CambiLimitMode.TopRung)));
+        }
+
+        yield return ($"{id}.sensitivity", () => Dump(LadderDerivation.Sensitivity(pooled, CambiLimitMode.TopRung)));
+
+        yield return ($"{id}.nextTargets.dynamic", () => Dump(EncodeGrid.NextTargets(
+            grid, LadderDerivation.Plan(grid), TranscodeProfile.Default.Variants)));
+        yield return ($"{id}.nextTargets.animation", () => Dump(EncodeGrid.NextTargets(
+            pooled, LadderDerivation.Plan(pooled, cambiLimit: CambiLimitMode.TopRung), TranscodeProfile.Default.Variants)));
+
+        yield return ($"{id}.tuning", () => Dump(TuningComparison.Build(grid, animation, EncodeRecipe.Animation)));
+
+        if (series.LadderComparison is { } comparison) {
+            yield return ($"{id}.ladderComparison", () => Dump(comparison.Ladders
+                .Select(entry => LadderComparison.BuildEntry(KindOf(entry.LadderKind), comparison.StaticPoints, entry.Points))
+                .ToList()));
+        }
+
+        if (source.Siti is { } siti) {
+            yield return ($"{id}.duplicateFrameShare", () => Dump(SitiAnalyzer.DuplicateFrameShare(siti)));
+        }
+    }
+}
+
+// ---- Inputs --------------------------------------------------------------------------------
+
+async Task<int> Freeze(string apiUrl) {
+    using var http = new HttpClient { Timeout = TimeSpan.FromMinutes(5) };
+    using var catalogue = JsonDocument.Parse(await http.GetStringAsync($"{apiUrl}/api/videos"));
+    var routeIds = catalogue.RootElement.GetProperty("videos").EnumerateArray()
+        .Select(video => video.GetProperty("routeId").GetString()!)
+        .ToList();
+
+    foreach (var routeId in routeIds) {
+        var dir = Path.Combine(inputs, routeId);
+        Directory.CreateDirectory(dir);
+        var body = await http.GetStringAsync($"{apiUrl}/api/videos/{routeId}/analysis");
+        await File.WriteAllTextAsync(Path.Combine(dir, "analysis.json"), body);
+        Console.WriteLine($"froze {routeId} ({body.Length:N0} chars)");
+    }
+
+    return routeIds.Count > 0 ? 0 : 1;
+}
+
+List<(string Id, AnalysisSeriesDocument Series, AnalysisSeriesDocument Source)> LoadVideos() {
+    if (!Directory.Exists(inputs)) {
+        return [];
+    }
+
+    return Directory.GetDirectories(inputs)
+        .Order(StringComparer.Ordinal)
+        .Select(dir => (Id: Path.GetFileName(dir), File: Path.Combine(dir, "analysis.json")))
+        .Where(item => File.Exists(item.File))
+        .Select(item => {
+            var response = JsonSerializer.Deserialize<VideoAnalysisResponse>(File.ReadAllText(item.File), AnalysisSchema.Json)!;
+            // The grids, ladders and comparisons are stored on the static packaging run, SI/TI on the source.
+            var packaged = response.Targets.Single(target => target is { Kind: "transcode", LadderKind: "static" });
+            var source = response.Targets.Single(target => target.Kind == "source");
+            return (item.Id, packaged.Series, source.Series);
+        })
+        .ToList();
+}
+
+// ---- Helpers -------------------------------------------------------------------------------
+
+string Dump(object? value) => JsonSerializer.Serialize(value, dump) + "\n";
+
+static TranscodeProfile WithProfile(string? tune, bool decimate) => new() {
+    Name = "checks",
+    Variants = TranscodeProfile.Default.Variants,
+    Tune = tune,
+    Decimate = decimate
+};
+
+static LadderKind KindOf(string token) => token switch {
+    "dynamic" => LadderKind.Dynamic,
+    "animation" => LadderKind.AnimationTuned,
+    _ => throw new InvalidOperationException($"Unknown ladder kind '{token}'")
+};
+
+static string RepoRoot() {
+    for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir != null; dir = dir.Parent) {
+        if (File.Exists(Path.Combine(dir.FullName, "web-video-streaming.sln"))) {
+            return dir.FullName;
+        }
+    }
+
+    throw new InvalidOperationException("Run from inside the repository: web-video-streaming.sln not found above the build output.");
+}
