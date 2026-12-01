@@ -32,7 +32,6 @@ public sealed class ProcessingPipeline {
     private readonly TranscodeAnalysisCollector _collector;
     private readonly EncodeGrid _encodeGrid;
     private readonly LadderDerivation _ladderDerivation;
-    private readonly TuningComparison _tuningComparison;
     private readonly LadderDerivationSettings _ladderSettings;
     private readonly ILogger<ProcessingPipeline> _logger;
 
@@ -48,7 +47,6 @@ public sealed class ProcessingPipeline {
         TranscodeAnalysisCollector collector,
         EncodeGrid encodeGrid,
         LadderDerivation ladderDerivation,
-        TuningComparison tuningComparison,
         IOptions<LadderDerivationSettings> ladderSettings,
         ILogger<ProcessingPipeline> logger) {
         _dbContext = dbContext;
@@ -59,7 +57,6 @@ public sealed class ProcessingPipeline {
         _collector = collector;
         _encodeGrid = encodeGrid;
         _ladderDerivation = ladderDerivation;
-        _tuningComparison = tuningComparison;
         _ladderSettings = ladderSettings.Value;
         _logger = logger;
     }
@@ -656,7 +653,8 @@ public sealed class ProcessingPipeline {
 
             if (baseGrid != null && tunedGrid != null) {
                 await ReportAsync(video, PipelineStep.TuningComparison, cancellationToken);
-                await _tuningComparison.CompareAsync(
+                await TuningComparison.CompareAsync(
+                    _job,
                     staticTranscodeId, baseGrid, tunedGrid, AnimationPass.Options.Recipe, cancellationToken);
             }
 
@@ -946,7 +944,8 @@ public sealed class ProcessingPipeline {
         }
 
         if (context.Series.EncodeGrid is { Count: > 0 } baseGrid && context.Series.EncodeGridAnimation is { Count: > 0 } tunedGrid) {
-            await _tuningComparison.CompareAsync(
+            await TuningComparison.CompareAsync(
+                _job,
                 context.StaticTranscode.Id, baseGrid, tunedGrid, AnimationPass.Options.Recipe, cancellationToken);
         }
 

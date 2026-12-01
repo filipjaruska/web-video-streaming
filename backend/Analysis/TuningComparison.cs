@@ -14,16 +14,11 @@ namespace WebWVideoStreamingAPI.Analysis;
 /// the rung constant while varying the tune is impossible there. Both grids share one coarse CRF
 /// range so that every coarse sample has a partner.
 /// </remarks>
-public sealed class TuningComparison {
-    private readonly AnalysisStore _store;
-    private readonly ILogger<TuningComparison> _logger;
+public static class TuningComparison {
+    private static ILogger Log(Job job) => job.Logger(typeof(TuningComparison));
 
-    public TuningComparison(AnalysisStore store, ILogger<TuningComparison> logger) {
-        _store = store;
-        _logger = logger;
-    }
-
-    public async Task<TuningComparisonDocument?> CompareAsync(
+    public static async Task<TuningComparisonDocument?> CompareAsync(
+        Job job,
         Guid staticTranscodeId,
         IReadOnlyList<EncodeGridPoint> baseGrid,
         IReadOnlyList<EncodeGridPoint> tunedGrid,
@@ -32,20 +27,20 @@ public sealed class TuningComparison {
         try {
             var document = Build(baseGrid, tunedGrid, recipe);
 
-            await _store.MergeSeriesAsync(
+            await job.Store.MergeSeriesAsync(
                 AnalysisOwner.Transcode,
                 staticTranscodeId,
                 new AnalysisSeriesDocument { TuningComparison = document },
                 cancellationToken);
 
-            await _store.UpsertSectionAsync(
+            await job.Store.UpsertSectionAsync(
                 AnalysisOwner.Transcode,
                 staticTranscodeId,
                 BuildSection(document),
                 cancellationToken);
 
             if (document.Error == null) {
-                _logger.LogInformation(
+                Log(job).LogInformation(
                     "Tuning comparison over {Pairs} matched samples: ΔVMAF={Vmaf:0.###}, ΔCAMBI={Cambi:0.###}, BD-rate={BdRate:0.##}% (mean of {Resolutions} resolutions)",
                     document.Pairs.Count,
                     document.MeanVmafDelta,
@@ -53,12 +48,12 @@ public sealed class TuningComparison {
                     document.BdRatePercent,
                     document.BdRateByResolution?.Count ?? 0);
             } else {
-                _logger.LogWarning("Tuning comparison unavailable: {Error}", document.Error);
+                Log(job).LogWarning("Tuning comparison unavailable: {Error}", document.Error);
             }
 
             return document;
         } catch (Exception ex) {
-            _logger.LogWarning(ex, "Tuning comparison failed for {TranscodeId}", staticTranscodeId);
+            Log(job).LogWarning(ex, "Tuning comparison failed for {TranscodeId}", staticTranscodeId);
             return null;
         }
     }
