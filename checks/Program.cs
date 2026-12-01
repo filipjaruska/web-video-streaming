@@ -13,6 +13,7 @@
 
 using System.Globalization;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using WebWVideoStreamingAPI.Analysis;
 using WebWVideoStreamingAPI.Core;
@@ -117,6 +118,93 @@ IEnumerable<(string Name, Func<string> Run)> Cases() {
         if (source.Siti is { } siti) {
             yield return ($"{id}.duplicateFrameShare", () => Dump(SitiAnalyzer.DuplicateFrameShare(siti)));
         }
+    }
+
+    yield return ("reproduction", Reproduction);
+}
+
+// ---- Reproduction --------------------------------------------------------------------------
+
+// Recomputes what the pipeline stored from the stored grids and compares the two. The thesis claims
+// the ladders follow from the measured grids; a DIFF on untouched code means the code has drifted
+// from the measured data. The report is a snapshot like any other: it does not fail by itself, but a
+// refactor that moves a line from MATCH to DIFF (or the reverse) shows up as a change.
+string Reproduction() {
+    var lines = new List<string>();
+
+    foreach (var (id, series, source) in videos) {
+        var grid = series.EncodeGrid ?? [];
+        var animation = series.EncodeGridAnimation ?? [];
+        var pooled = LadderDerivation.Pool(animation, grid, LadderDerivationOptions.Animation.CambiPenaltyWeight);
+
+        void Compare(string item, object? computed, object? stored) {
+            var difference = FirstDifference(
+                JsonSerializer.SerializeToNode(computed, dump),
+                JsonSerializer.SerializeToNode(stored, dump),
+                "$");
+            lines.Add(difference == null ? $"MATCH  {id} {item}" : $"DIFF   {id} {item}  at {difference}");
+        }
+
+        // The weight-0 entry of a sweep over the dynamic grid is the dynamic ladder itself.
+        var dynamic = LadderDerivation.Sensitivity(grid, CambiLimitMode.Off).Single(entry => entry.Weight == 0);
+        Compare("derivedLadder.lambda", dynamic.Lambda, series.DerivedLadder?.Lambda);
+        Compare("derivedLadder.variants", dynamic.Variants, series.DerivedLadder?.Variants.Where(variant => variant.Fallback != true));
+
+        var sweep = LadderDerivation.Sensitivity(pooled, CambiLimitMode.TopRung);
+        var chosen = sweep.Single(entry => entry.Weight == LadderDerivationOptions.Animation.CambiPenaltyWeight);
+        Compare("animationLadder.lambda", chosen.Lambda, series.AnimationLadder?.Lambda);
+        Compare("animationLadder.variants", chosen.Variants, series.AnimationLadder?.Variants.Where(variant => variant.Fallback != true));
+        Compare("animationLadderSensitivity", sweep, series.AnimationLadderSensitivity);
+
+        Compare("tuningComparison", TuningComparison.Build(grid, animation, EncodeRecipe.Animation), series.TuningComparison);
+
+        foreach (var entry in series.LadderComparison?.Ladders ?? []) {
+            Compare(
+                $"ladderComparison.{entry.LadderKind}",
+                LadderComparison.BuildEntry(KindOf(entry.LadderKind), series.LadderComparison!.StaticPoints, entry.Points),
+                entry);
+        }
+
+        if (source.Siti is { } siti) {
+            Compare("duplicateFrameShare", SitiAnalyzer.DuplicateFrameShare(siti), source.DuplicateFrameShare);
+        }
+    }
+
+    var differ = lines.Count(line => line.StartsWith("DIFF", StringComparison.Ordinal));
+    Console.WriteLine($"reproduction: {lines.Count - differ} match, {differ} differ (snapshots/reproduction.txt)");
+    return string.Join("\n", lines) + "\n";
+}
+
+static string? FirstDifference(JsonNode? computed, JsonNode? stored, string path) {
+    if (JsonNode.DeepEquals(computed, stored)) {
+        return null;
+    }
+
+    if (computed is JsonObject a && stored is JsonObject b) {
+        foreach (var key in a.Select(pair => pair.Key).Union(b.Select(pair => pair.Key))) {
+            if (FirstDifference(a[key], b[key], $"{path}.{key}") is { } found) {
+                return found;
+            }
+        }
+    }
+
+    if (computed is JsonArray left && stored is JsonArray right) {
+        if (left.Count != right.Count) {
+            return $"{path}: {left.Count} items, stored {right.Count}";
+        }
+
+        for (var i = 0; i < left.Count; i++) {
+            if (FirstDifference(left[i], right[i], $"{path}[{i}]") is { } found) {
+                return found;
+            }
+        }
+    }
+
+    return $"{path}: computed {Short(computed)}, stored {Short(stored)}";
+
+    static string Short(JsonNode? node) {
+        var text = node?.ToJsonString() ?? "absent";
+        return text.Length <= 120 ? text : text[..117] + "...";
     }
 }
 
