@@ -25,7 +25,7 @@ public sealed class EncodeGridResult {
 /// The earlier refinement bisected towards a fixed VMAF 85–95 band, which 480p and below never
 /// reach — their extra samples all landed below VMAF 40, where no rung is ever chosen.
 /// </remarks>
-public sealed class EncodeGrid {
+public static class EncodeGrid {
     internal const int MaxSamplesPerResolution = 10;
 
     /// <summary>
@@ -42,20 +42,10 @@ public sealed class EncodeGrid {
     /// <summary>Relative slack when matching a rung's shipped, rounded rate to the grid sample it was placed on.</summary>
     private const double VertexRateTolerance = 0.01;
 
-    private readonly Media _media;
-    private readonly AnalysisStore _store;
-    private readonly ILogger<EncodeGrid> _logger;
+    private static ILogger Log(Job job) => job.Logger(typeof(EncodeGrid));
 
-    public EncodeGrid(
-        Media media,
-        AnalysisStore store,
-        ILogger<EncodeGrid> logger) {
-        _media = media;
-        _store = store;
-        _logger = logger;
-    }
-
-    public async Task<EncodeGridResult> RunAsync(
+    public static async Task<EncodeGridResult> RunAsync(
+        Job job,
         string routeId,
         Guid staticTranscodeId,
         string sourcePath,
@@ -72,7 +62,7 @@ public sealed class EncodeGrid {
         var tempRoot = NewTempDir("encode-grid");
 
         try {
-            var reference = await ResolveReferenceResolutionAsync(sourcePath, cancellationToken);
+            var reference = await ResolveReferenceResolutionAsync(job, sourcePath, cancellationToken);
             if (reference == null) {
                 return new EncodeGridResult {
                     Success = false,
@@ -105,6 +95,7 @@ public sealed class EncodeGrid {
                     }
 
                     points.Add(await SampleAsync(
+                        job,
                         sourcePath, tempRoot, variant, crf, reference.Value, recipe, cambiPenaltyWeight, cancellationToken));
                     await ReportAsync(onProgress, ++done, total, cancellationToken);
                 }
@@ -134,7 +125,7 @@ public sealed class EncodeGrid {
                 var sampleRecipe = underDefault ? EncodeRecipe.Default : recipe;
 
                 cancellationToken.ThrowIfCancellationRequested();
-                _logger.LogInformation(
+                Log(job).LogInformation(
                     "Encode grid refinement{Suffix}: {Label} CRF{Crf}{Setting} — {Reason}",
                     recipe.Tune == null ? "" : $" [{recipe.Tune}]",
                     next.Variant.Label,
@@ -143,6 +134,7 @@ public sealed class EncodeGrid {
                     next.Reason);
 
                 var point = await SampleAsync(
+                    job,
                     sourcePath, tempRoot, next.Variant, next.Crf, reference.Value, sampleRecipe, cambiPenaltyWeight, cancellationToken);
                 point.Setting = underDefault ? EncodeSettings.Default : null;
                 points.Add(point);
@@ -159,7 +151,7 @@ public sealed class EncodeGrid {
             var succeeded = points.Any(point => string.IsNullOrEmpty(point.Error) && point.BitrateBps > 0);
 
             var animation = sectionId != "encodeGrid";
-            await _store.MergeSeriesAsync(
+            await job.Store.MergeSeriesAsync(
                 AnalysisOwner.Transcode,
                 staticTranscodeId,
                 animation
@@ -167,7 +159,7 @@ public sealed class EncodeGrid {
                     : new AnalysisSeriesDocument { EncodeGrid = points },
                 cancellationToken);
 
-            await _store.UpsertSectionAsync(
+            await job.Store.UpsertSectionAsync(
                 AnalysisOwner.Transcode,
                 staticTranscodeId,
                 BuildSection(points, recipe, sectionId),
@@ -179,14 +171,14 @@ public sealed class EncodeGrid {
                 Points = points
             };
         } catch (Exception ex) {
-            _logger.LogWarning(ex, "Encode grid failed for {RouteId}", routeId);
+            Log(job).LogWarning(ex, "Encode grid failed for {RouteId}", routeId);
             return new EncodeGridResult {
                 Success = false,
                 ErrorMessage = ex.Message,
                 Points = points
             };
         } finally {
-            TryDeleteDirectory(tempRoot, _logger);
+            TryDeleteDirectory(tempRoot, Log(job));
         }
     }
 
@@ -470,7 +462,8 @@ public sealed class EncodeGrid {
         CancellationToken cancellationToken) =>
         onProgress?.Invoke(done, Math.Max(done, total), cancellationToken) ?? Task.CompletedTask;
 
-    private async Task<EncodeGridPoint> SampleAsync(
+    private static async Task<EncodeGridPoint> SampleAsync(
+        Job job,
         string sourcePath,
         string tempRoot,
         TranscodeVariant variant,
@@ -493,7 +486,7 @@ public sealed class EncodeGrid {
         try {
             var outPath = Path.Combine(tempRoot, $"{variant.Label}_crf{crf}.mp4");
             var encode = await Transcoder.EncodeCrfAsync(
-                _media,
+                job.Media,
                 sourcePath,
                 outPath,
                 variant.Resolution,
@@ -506,7 +499,7 @@ public sealed class EncodeGrid {
                 return point;
             }
 
-            var bitrateBps = await MeasureVideoBitrateBpsAsync(_media, outPath, cancellationToken);
+            var bitrateBps = await MeasureVideoBitrateBpsAsync(job.Media, outPath, cancellationToken);
             if (bitrateBps <= 0) {
                 point.Error = "Could not measure encoded bitrate";
                 return point;
@@ -515,7 +508,7 @@ public sealed class EncodeGrid {
             point.BitrateBps = bitrateBps;
 
             var vmaf = await VmafAnalyzer.AnalyzeAsync(
-                _media,
+                job.Media,
                 new VmafRequest {
                     ReferencePath = sourcePath,
                     DistortedPath = outPath,
@@ -542,7 +535,7 @@ public sealed class EncodeGrid {
                 point.VmafNegHarmonicMean = neg.HarmonicMean;
             }
 
-            _logger.LogInformation(
+            Log(job).LogInformation(
                 "Encode grid{Suffix} {Label} CRF{Crf}: bitrate={Bitrate} vmaf={Vmaf:0.##} hvmaf={Harmonic:0.##} cambi={Cambi:0.##}",
                 recipe.Tune == null ? "" : $" [{recipe.Tune}]",
                 point.Label,
@@ -558,10 +551,11 @@ public sealed class EncodeGrid {
         }
     }
 
-    private async Task<(int Width, int Height)?> ResolveReferenceResolutionAsync(
+    private static async Task<(int Width, int Height)?> ResolveReferenceResolutionAsync(
+        Job job,
         string sourcePath,
         CancellationToken cancellationToken) {
-        var probe = await MediaProbe.ProbeAsync(_media, sourcePath, cancellationToken);
+        var probe = await MediaProbe.ProbeAsync(job.Media, sourcePath, cancellationToken);
         if (!probe.Success || probe.ProbeData == null) {
             return null;
         }

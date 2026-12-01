@@ -30,7 +30,6 @@ public sealed class ProcessingPipeline {
     private readonly Job _job;
     private readonly AnalysisStore _analysis;
     private readonly TranscodeAnalysisCollector _collector;
-    private readonly EncodeGrid _encodeGrid;
     private readonly LadderDerivationSettings _ladderSettings;
     private readonly ILogger<ProcessingPipeline> _logger;
 
@@ -44,7 +43,6 @@ public sealed class ProcessingPipeline {
         Job job,
         AnalysisStore analysis,
         TranscodeAnalysisCollector collector,
-        EncodeGrid encodeGrid,
         IOptions<LadderDerivationSettings> ladderSettings,
         ILogger<ProcessingPipeline> logger) {
         _dbContext = dbContext;
@@ -53,7 +51,6 @@ public sealed class ProcessingPipeline {
         _job = job;
         _analysis = analysis;
         _collector = collector;
-        _encodeGrid = encodeGrid;
         _ladderSettings = ladderSettings.Value;
         _logger = logger;
     }
@@ -701,7 +698,8 @@ public sealed class ProcessingPipeline {
         CancellationToken cancellationToken) {
         await ReportAsync(video, pass.GridStep, cancellationToken);
 
-        var grid = await _encodeGrid.RunAsync(
+        var grid = await EncodeGrid.RunAsync(
+            _job,
             video.RouteId,
             staticTranscodeId,
             sourcePath,
@@ -828,7 +826,8 @@ public sealed class ProcessingPipeline {
             return new ProcessingResult { Success = false, ErrorMessage = "No stored coarse samples to refine from" };
         }
 
-        var grid = await _encodeGrid.RunAsync(
+        var grid = await EncodeGrid.RunAsync(
+            _job,
             context.Video.RouteId,
             context.StaticTranscode.Id,
             context.SourcePath,
