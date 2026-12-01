@@ -17,4 +17,7 @@ public sealed record Media(ProcessRunner Run, MediaPaths Paths, ILoggerFactory L
 /// analysis store. One instance per DI scope — it holds the scope's <see cref="AppDbContext"/>, so it
 /// must never be kept beyond that scope.
 /// </summary>
-public sealed record Job(Media Media, AppDbContext Db, Analysis.AnalysisStore Store);
+public sealed record Job(Media Media, AppDbContext Db, Analysis.AnalysisStore Store) {
+    /// <inheritdoc cref="Core.Media.Logger"/>
+    public ILogger Logger(Type module) => Media.Logger(module);
+}

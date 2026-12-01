@@ -27,11 +27,11 @@ public sealed class ProcessingPipeline {
     private readonly AppDbContext _dbContext;
     private readonly MediaPaths _paths;
     private readonly Media _media;
+    private readonly Job _job;
     private readonly AnalysisStore _analysis;
     private readonly TranscodeAnalysisCollector _collector;
     private readonly EncodeGrid _encodeGrid;
     private readonly LadderDerivation _ladderDerivation;
-    private readonly LadderComparison _ladderComparison;
     private readonly TuningComparison _tuningComparison;
     private readonly LadderDerivationSettings _ladderSettings;
     private readonly ILogger<ProcessingPipeline> _logger;
@@ -43,22 +43,22 @@ public sealed class ProcessingPipeline {
         AppDbContext dbContext,
         MediaPaths paths,
         Media media,
+        Job job,
         AnalysisStore analysis,
         TranscodeAnalysisCollector collector,
         EncodeGrid encodeGrid,
         LadderDerivation ladderDerivation,
-        LadderComparison ladderComparison,
         TuningComparison tuningComparison,
         IOptions<LadderDerivationSettings> ladderSettings,
         ILogger<ProcessingPipeline> logger) {
         _dbContext = dbContext;
         _paths = paths;
         _media = media;
+        _job = job;
         _analysis = analysis;
         _collector = collector;
         _encodeGrid = encodeGrid;
         _ladderDerivation = ladderDerivation;
-        _ladderComparison = ladderComparison;
         _tuningComparison = tuningComparison;
         _ladderSettings = ladderSettings.Value;
         _logger = logger;
@@ -681,7 +681,7 @@ public sealed class ProcessingPipeline {
 
             if (candidates.Count > 0) {
                 await ReportAsync(video, PipelineStep.LadderComparison, cancellationToken);
-                await _ladderComparison.CompareAsync(staticTranscodeId, candidates, cancellationToken);
+                await LadderComparison.CompareAsync(_job, staticTranscodeId, candidates, cancellationToken);
             }
 
             return new DerivedLadderOutcome(dynamicId, animationId);
@@ -916,7 +916,7 @@ public sealed class ProcessingPipeline {
             }
         }
 
-        await _ladderComparison.CompareAsync(context.StaticTranscode.Id, candidates, cancellationToken);
+        await LadderComparison.CompareAsync(_job, context.StaticTranscode.Id, candidates, cancellationToken);
 
         _logger.LogInformation(
             "Re-derived the {Ladder} ladder for {RouteId}: {New} replaces {Old}",
@@ -958,7 +958,7 @@ public sealed class ProcessingPipeline {
         }
 
         var comparison = candidates.Count > 0
-            ? await _ladderComparison.CompareAsync(context.StaticTranscode.Id, candidates, cancellationToken)
+            ? await LadderComparison.CompareAsync(_job, context.StaticTranscode.Id, candidates, cancellationToken)
             : null;
 
         return new ProcessingResult {
