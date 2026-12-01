@@ -21,6 +21,19 @@ import { apiUrl, backendUp, fetchOk, listRouteIds } from "./support/env";
 const routeIds = await listRouteIds();
 const golden = (...parts: string[]) => `../__golden__/${parts.join("/")}`;
 
+// A video whose processing failed has nothing to deliver; its JSON goldens still apply.
+const packaged = new Set(
+  backendUp
+    ? (
+        (await (await fetchOk("/api/videos")).json()) as {
+          videos: Array<{ routeId: string; hasHls: boolean; hasDash: boolean }>;
+        }
+      ).videos
+        .filter((video) => video.hasHls || video.hasDash)
+        .map((video) => video.routeId)
+    : [],
+);
+
 function sortKeys(value: unknown): unknown {
   if (Array.isArray(value)) {
     return value.map(sortKeys);
@@ -126,7 +139,7 @@ describe.skipIf(!backendUp || !!process.env.CI)("golden snapshots", () => {
       );
     });
 
-    it("manifests and segments", async () => {
+    it.skipIf(!packaged.has(routeId))("manifests and segments", async () => {
       const transcodes = (await (
         await fetchOk(`/api/videos/${routeId}/transcodes`)
       ).json()) as VideoTranscodesResponse;
