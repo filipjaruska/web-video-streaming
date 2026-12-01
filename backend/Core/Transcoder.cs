@@ -148,7 +148,7 @@ public sealed class AudioEncodeResult {
 /// independent x264 runs would not, and without forced keyframes their segments would be cut at
 /// different points on every rung and in each protocol.
 /// </remarks>
-public sealed class Transcoder {
+public static class Transcoder {
     /// <summary>
     /// VBV headroom above each rung's target. The grid the ladder is predicted from is
     /// constant-quality; capping maxrate at the target itself (near-CBR) starves hard scenes and puts
@@ -163,13 +163,7 @@ public sealed class Transcoder {
 
     internal const string HlsAudioGroup = "aud";
 
-    private readonly ProcessRunner _runner;
-    private readonly ILogger<Transcoder> _logger;
-
-    public Transcoder(ProcessRunner runner, ILogger<Transcoder> logger) {
-        _runner = runner;
-        _logger = logger;
-    }
+    private static ILogger Log(Media media) => media.Logger(typeof(Transcoder));
 
     // —— Shared encoder arguments —————————————————————————————————————————
 
@@ -246,7 +240,8 @@ public sealed class Transcoder {
     /// Encodes one rung, video only, in two passes. The result is the exact bitstream both HLS and
     /// DASH will carry.
     /// </summary>
-    public async Task<TranscodeResult> EncodeRenditionAsync(
+    public static async Task<TranscodeResult> EncodeRenditionAsync(
+        Media media,
         string inputPath,
         string outputPath,
         string workDirectory,
@@ -260,13 +255,13 @@ public sealed class Transcoder {
             RequireInput(inputPath);
             EnsureParentDir(outputPath);
             Directory.CreateDirectory(workDirectory);
-            await _runner.EnsureAvailableAsync("ffmpeg", cancellationToken);
+            await media.Run.EnsureAvailableAsync("ffmpeg", cancellationToken);
 
             var common = RenditionArguments(inputPath, variant, profile);
 
             // The pass log is named relative to a per-rung working directory, which keeps rungs
             // from clobbering each other's statistics and avoids quoting a Windows path inside it.
-            var first = await _runner.RunAsync(
+            var first = await media.Run.RunAsync(
                 "ffmpeg",
                 $"{common}-pass 1 -passlogfile x264 -f null -",
                 workingDirectory: workDirectory,
@@ -277,7 +272,7 @@ public sealed class Transcoder {
                 return Failed(result, $"Pass 1 failed for {variant.Label}: {first.ErrorMessage}");
             }
 
-            var second = await _runner.RunAsync(
+            var second = await media.Run.RunAsync(
                 "ffmpeg",
                 $@"{common}-pass 2 -passlogfile x264 -movflags +faststart ""{outputPath}""",
                 workingDirectory: workDirectory,
@@ -290,10 +285,10 @@ public sealed class Transcoder {
 
             result.GeneratedFiles.Add(Path.GetFileName(outputPath));
         } catch (Exception ex) {
-            _logger.LogError(ex, "Rendition encode failed for {Label}", variant.Label);
+            Log(media).LogError(ex, "Rendition encode failed for {Label}", variant.Label);
             return Failed(result, ex.Message);
         } finally {
-            TryDeleteDirectory(workDirectory);
+            TryDeleteDirectory(media, workDirectory);
         }
 
         return result;
@@ -307,7 +302,8 @@ public sealed class Transcoder {
     /// difference between the two streams' start times — tens of milliseconds on a typical Blu-ray
     /// remux — as an A/V offset in every rendition. The track is shared by all three ladders, so it is encoded once.
     /// </remarks>
-    public async Task<AudioEncodeResult> EncodeAudioAsync(
+    public static async Task<AudioEncodeResult> EncodeAudioAsync(
+        Media media,
         string sourcePath,
         string outputPath,
         string audioBitrate,
@@ -315,9 +311,9 @@ public sealed class Transcoder {
         try {
             RequireInput(sourcePath);
             EnsureParentDir(outputPath);
-            await _runner.EnsureAvailableAsync("ffmpeg", cancellationToken);
+            await media.Run.EnsureAvailableAsync("ffmpeg", cancellationToken);
 
-            var (videoStart, audioStart) = await ProbeStartTimesAsync(sourcePath, cancellationToken);
+            var (videoStart, audioStart) = await ProbeStartTimesAsync(media, sourcePath, cancellationToken);
             if (audioStart == null) {
                 return new AudioEncodeResult { Success = true, HasAudio = false };
             }
@@ -329,7 +325,7 @@ public sealed class Transcoder {
                     ? $"adelay=delays={Math.Round(offset * 1000).ToString(CultureInfo.InvariantCulture)}:all=1,asetpts=PTS-STARTPTS"
                     : $"asetpts=PTS-STARTPTS,atrim=start={(-offset).ToString("0.######", CultureInfo.InvariantCulture)},asetpts=PTS-STARTPTS";
 
-            var run = await _runner.RunAsync(
+            var run = await media.Run.RunAsync(
                 "ffmpeg",
                 $@"-hide_banner -y -i ""{sourcePath}"" -map 0:a:0 -vn -sn -dn -af ""{filter}"" " +
                 $@"-c:a aac -b:a {audioBitrate} -ac 2 -ar 48000 ""{outputPath}""",
@@ -340,10 +336,10 @@ public sealed class Transcoder {
                 return new AudioEncodeResult { Success = false, HasAudio = true, ErrorMessage = run.ErrorMessage ?? "Audio encode failed" };
             }
 
-            _logger.LogInformation("Encoded shared audio for {Source} with offset {Offset:0.###} s", sourcePath, offset);
+            Log(media).LogInformation("Encoded shared audio for {Source} with offset {Offset:0.###} s", sourcePath, offset);
             return new AudioEncodeResult { Success = true, HasAudio = true };
         } catch (Exception ex) {
-            _logger.LogError(ex, "Audio encode failed for {Source}", sourcePath);
+            Log(media).LogError(ex, "Audio encode failed for {Source}", sourcePath);
             return new AudioEncodeResult { Success = false, HasAudio = true, ErrorMessage = ex.Message };
         }
     }
@@ -353,7 +349,8 @@ public sealed class Transcoder {
     /// Identical to a packaging rendition in everything but rate control — same filters, preset,
     /// tune and forced keyframes — because the grid exists to predict the encoder that ships.
     /// </remarks>
-    public async Task<TranscodeResult> EncodeCrfAsync(
+    public static async Task<TranscodeResult> EncodeCrfAsync(
+        Media media,
         string inputPath,
         string outputPath,
         string resolution,
@@ -365,7 +362,7 @@ public sealed class Transcoder {
         try {
             RequireInput(inputPath);
             EnsureParentDir(outputPath);
-            await _runner.EnsureAvailableAsync("ffmpeg", cancellationToken);
+            await media.Run.EnsureAvailableAsync("ffmpeg", cancellationToken);
 
             recipe ??= EncodeRecipe.Default;
 
@@ -376,7 +373,7 @@ public sealed class Transcoder {
                 KeyframeArgs(TranscodeProfile.Default.SegmentDurationSeconds) +
                 $@"""{outputPath}""";
 
-            var run = await _runner.RunAsync(
+            var run = await media.Run.RunAsync(
                 "ffmpeg",
                 args,
                 timeout: TimeSpan.FromMinutes(30),
@@ -388,7 +385,7 @@ public sealed class Transcoder {
 
             result.GeneratedFiles.Add(Path.GetFileName(outputPath));
         } catch (Exception ex) {
-            _logger.LogError(ex, "Failed CRF encode for {InputPath} crf={Crf}", inputPath, crf);
+            Log(media).LogError(ex, "Failed CRF encode for {InputPath} crf={Crf}", inputPath, crf);
             return Failed(result, ex.Message);
         }
 
@@ -408,7 +405,8 @@ public sealed class Transcoder {
     /// separate audio adaptation set, so on both protocols a video segment download — the thing a
     /// throughput estimate is taken from — carries video alone.
     /// </remarks>
-    public async Task<TranscodeResult> PackageHlsAsync(
+    public static async Task<TranscodeResult> PackageHlsAsync(
+        Media media,
         IReadOnlyList<EncodedRendition> renditions,
         EncodedAudio? audio,
         string hlsDir,
@@ -418,7 +416,7 @@ public sealed class Transcoder {
 
         try {
             Directory.CreateDirectory(hlsDir);
-            await _runner.EnsureAvailableAsync("ffmpeg", cancellationToken);
+            await media.Run.EnsureAvailableAsync("ffmpeg", cancellationToken);
 
             var args = new StringBuilder("-hide_banner -y ");
             AppendInputsAndMaps(args, renditions, audio);
@@ -441,7 +439,7 @@ public sealed class Transcoder {
             args.Append($@"-var_stream_map ""{string.Join(" ", streams)}"" ");
             args.Append($@"""{MediaNames.HlsVariantTemplate}""");
 
-            var run = await _runner.RunAsync(
+            var run = await media.Run.RunAsync(
                 "ffmpeg",
                 args.ToString(),
                 workingDirectory: hlsDir,
@@ -452,11 +450,11 @@ public sealed class Transcoder {
                 return Failed(result, run.ErrorMessage ?? "HLS packaging failed");
             }
 
-            await WriteHlsMasterPlaylistAsync(hlsDir, renditions, audio, cancellationToken);
+            await WriteHlsMasterPlaylistAsync(media, hlsDir, renditions, audio, cancellationToken);
             result.GeneratedFiles.Add(MediaNames.HlsMaster);
-            _logger.LogInformation("Packaged HLS (fMP4) in {Dir}", hlsDir);
+            Log(media).LogInformation("Packaged HLS (fMP4) in {Dir}", hlsDir);
         } catch (Exception ex) {
-            _logger.LogError(ex, "HLS packaging failed in {Dir}", hlsDir);
+            Log(media).LogError(ex, "HLS packaging failed in {Dir}", hlsDir);
             return Failed(result, ex.Message);
         }
 
@@ -464,7 +462,8 @@ public sealed class Transcoder {
     }
 
     /// <summary>Packages the same encoded renditions as DASH, by stream copy, in one invocation.</summary>
-    public async Task<TranscodeResult> PackageDashAsync(
+    public static async Task<TranscodeResult> PackageDashAsync(
+        Media media,
         IReadOnlyList<EncodedRendition> renditions,
         EncodedAudio? audio,
         string dashDir,
@@ -474,7 +473,7 @@ public sealed class Transcoder {
 
         try {
             Directory.CreateDirectory(dashDir);
-            await _runner.EnsureAvailableAsync("ffmpeg", cancellationToken);
+            await media.Run.EnsureAvailableAsync("ffmpeg", cancellationToken);
 
             var args = new StringBuilder("-hide_banner -y ");
             AppendInputsAndMaps(args, renditions, audio);
@@ -487,7 +486,7 @@ public sealed class Transcoder {
             args.Append($@"-media_seg_name ""{MediaNames.DashSegmentTemplate}"" ");
             args.Append($@"""{MediaNames.DashManifest}""");
 
-            var run = await _runner.RunAsync(
+            var run = await media.Run.RunAsync(
                 "ffmpeg",
                 args.ToString(),
                 workingDirectory: dashDir,
@@ -500,9 +499,9 @@ public sealed class Transcoder {
 
             DeclareDashBandwidths(Path.Combine(dashDir, MediaNames.DashManifest), renditions, audio);
             result.GeneratedFiles.Add(MediaNames.DashManifest);
-            _logger.LogInformation("Packaged DASH in {Dir}", dashDir);
+            Log(media).LogInformation("Packaged DASH in {Dir}", dashDir);
         } catch (Exception ex) {
-            _logger.LogError(ex, "DASH packaging failed in {Dir}", dashDir);
+            Log(media).LogError(ex, "DASH packaging failed in {Dir}", dashDir);
             return Failed(result, ex.Message);
         }
 
@@ -544,13 +543,14 @@ public sealed class Transcoder {
         return (peak, average);
     }
 
-    private async Task WriteHlsMasterPlaylistAsync(
+    private static async Task WriteHlsMasterPlaylistAsync(
+        Media media,
         string hlsDir,
         IReadOnlyList<EncodedRendition> renditions,
         EncodedAudio? audio,
         CancellationToken cancellationToken) {
         var version = ReadPlaylistVersion(Path.Combine(hlsDir, MediaNames.HlsPlaylist(renditions[0].Variant.Label))) ?? 7;
-        var audioInfo = audio != null ? await ProbeStreamAsync(audio.Path, cancellationToken) : null;
+        var audioInfo = audio != null ? await ProbeStreamAsync(media, audio.Path, cancellationToken) : null;
 
         var lines = new List<string> {
             "#EXTM3U",
@@ -565,7 +565,7 @@ public sealed class Transcoder {
         }
 
         foreach (var rendition in renditions) {
-            var info = await ProbeStreamAsync(rendition.Path, cancellationToken);
+            var info = await ProbeStreamAsync(media, rendition.Path, cancellationToken);
             var (videoPeak, videoAverage) = DeclaredVideoBandwidth(rendition);
 
             var attributes = new List<string> {
@@ -650,7 +650,8 @@ public sealed class Transcoder {
 
     // —— Source and thumbnail ————————————————————————————————————————————
 
-    public async Task<TranscodeResult> ExtractThumbnailAsync(
+    public static async Task<TranscodeResult> ExtractThumbnailAsync(
+        Media media,
         string inputPath,
         string outputPath,
         double atSeconds = 1,
@@ -659,7 +660,7 @@ public sealed class Transcoder {
 
         try {
             RequireInput(inputPath);
-            await _runner.EnsureAvailableAsync("ffmpeg", cancellationToken);
+            await media.Run.EnsureAvailableAsync("ffmpeg", cancellationToken);
             EnsureParentDir(outputPath);
 
             var seek = atSeconds.ToString(CultureInfo.InvariantCulture);
@@ -667,9 +668,9 @@ public sealed class Transcoder {
             var args =
                 $@"-y -ss {seek} -i ""{inputPath}"" -frames:v 1 -vf ""scale='min(720,iw)':-2"" -c:v libwebp -quality 85 ""{outputPath}""";
 
-            _logger.LogInformation("Extracting thumbnail from {InputPath} at {AtSeconds}s", inputPath, atSeconds);
+            Log(media).LogInformation("Extracting thumbnail from {InputPath} at {AtSeconds}s", inputPath, atSeconds);
 
-            var run = await _runner.RunAsync(
+            var run = await media.Run.RunAsync(
                 "ffmpeg",
                 args,
                 timeout: TimeSpan.FromMinutes(1),
@@ -681,7 +682,7 @@ public sealed class Transcoder {
 
             result.GeneratedFiles.Add(Path.GetFileName(outputPath));
         } catch (Exception ex) {
-            _logger.LogError(ex, "Failed to extract thumbnail from {InputPath}", inputPath);
+            Log(media).LogError(ex, "Failed to extract thumbnail from {InputPath}", inputPath);
             return Failed(result, ex.Message);
         }
 
@@ -698,12 +699,12 @@ public sealed class Transcoder {
     /// rejects the copy). Everything else in the pipeline still works in that case — only
     /// progressive playback of the original is unavailable.
     /// </remarks>
-    public async Task<bool> NormalizeSourceAsync(string sourcePath, CancellationToken cancellationToken = default) {
+    public static async Task<bool> NormalizeSourceAsync(Media media, string sourcePath, CancellationToken cancellationToken = default) {
         var directory = Path.GetDirectoryName(sourcePath)!;
         var tempPath = Path.Combine(directory, "source.normalizing.mp4");
 
         try {
-            await _runner.EnsureAvailableAsync("ffmpeg", cancellationToken);
+            await media.Run.EnsureAvailableAsync("ffmpeg", cancellationToken);
 
             // `-map 0:a:0?` tolerates a video with no audio; -sn/-dn drop subtitle and data
             // tracks, which MP4 cannot carry (subtitles are served as separate VTT side-cars).
@@ -716,14 +717,14 @@ public sealed class Transcoder {
                 $@"-movflags +faststart " +
                 $@"""{tempPath}""";
 
-            var run = await _runner.RunAsync(
+            var run = await media.Run.RunAsync(
                 "ffmpeg",
                 args,
                 timeout: TimeSpan.FromMinutes(15),
                 cancellationToken: cancellationToken);
 
             if (!run.Success || !File.Exists(tempPath) || new FileInfo(tempPath).Length == 0) {
-                _logger.LogWarning(
+                Log(media).LogWarning(
                     "Source normalization skipped for {Path}: {Error}",
                     sourcePath,
                     run.ErrorMessage ?? run.StdErr);
@@ -731,10 +732,10 @@ public sealed class Transcoder {
             }
 
             File.Move(tempPath, sourcePath, overwrite: true);
-            _logger.LogInformation("Normalized source to faststart MP4: {Path}", sourcePath);
+            Log(media).LogInformation("Normalized source to faststart MP4: {Path}", sourcePath);
             return true;
         } catch (Exception ex) {
-            _logger.LogWarning(ex, "Source normalization failed for {Path}", sourcePath);
+            Log(media).LogWarning(ex, "Source normalization failed for {Path}", sourcePath);
             return false;
         } finally {
             if (File.Exists(tempPath)) {
@@ -751,8 +752,8 @@ public sealed class Transcoder {
 
     private sealed record StreamInfo(string? Codec, double? FrameRate, int? Width, int? Height);
 
-    private async Task<(double? Video, double? Audio)> ProbeStartTimesAsync(string path, CancellationToken cancellationToken) {
-        var run = await _runner.RunAsync(
+    private static async Task<(double? Video, double? Audio)> ProbeStartTimesAsync(Media media, string path, CancellationToken cancellationToken) {
+        var run = await media.Run.RunAsync(
             "ffprobe",
             $@"-v error -show_entries stream=codec_type,start_time -of json ""{path}""",
             timeout: TimeSpan.FromMinutes(1),
@@ -797,13 +798,13 @@ public sealed class Transcoder {
     /// The RFC 6381 codec string, frame rate and dimensions of a file's first stream, read back off
     /// the encoded output rather than inferred, so the manifest always matches reality.
     /// </summary>
-    private async Task<StreamInfo?> ProbeStreamAsync(string path, CancellationToken cancellationToken) {
+    private static async Task<StreamInfo?> ProbeStreamAsync(Media media, string path, CancellationToken cancellationToken) {
         if (!File.Exists(path)) {
             return null;
         }
 
         try {
-            var run = await _runner.RunAsync(
+            var run = await media.Run.RunAsync(
                 "ffprobe",
                 $"-v quiet -print_format json -show_streams \"{path}\"",
                 timeout: TimeSpan.FromMinutes(1),
@@ -846,7 +847,7 @@ public sealed class Transcoder {
 
             return null;
         } catch (Exception ex) {
-            _logger.LogWarning(ex, "Could not probe streams for {Path}", path);
+            Log(media).LogWarning(ex, "Could not probe streams for {Path}", path);
             return null;
         }
     }
@@ -897,13 +898,13 @@ public sealed class Transcoder {
         return result;
     }
 
-    private void TryDeleteDirectory(string path) {
+    private static void TryDeleteDirectory(Media media, string path) {
         try {
             if (Directory.Exists(path)) {
                 Directory.Delete(path, recursive: true);
             }
         } catch (Exception ex) {
-            _logger.LogDebug(ex, "Could not remove work directory {Path}", path);
+            Log(media).LogDebug(ex, "Could not remove work directory {Path}", path);
         }
     }
 

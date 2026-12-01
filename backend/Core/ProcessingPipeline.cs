@@ -26,7 +26,6 @@ public sealed class ProcessingResult {
 public sealed class ProcessingPipeline {
     private readonly AppDbContext _dbContext;
     private readonly MediaPaths _paths;
-    private readonly Transcoder _transcoder;
     private readonly Media _media;
     private readonly SubtitleExtractor _subtitles;
     private readonly AnalysisStore _analysis;
@@ -44,7 +43,6 @@ public sealed class ProcessingPipeline {
     public ProcessingPipeline(
         AppDbContext dbContext,
         MediaPaths paths,
-        Transcoder transcoder,
         Media media,
         SubtitleExtractor subtitles,
         AnalysisStore analysis,
@@ -57,7 +55,6 @@ public sealed class ProcessingPipeline {
         ILogger<ProcessingPipeline> logger) {
         _dbContext = dbContext;
         _paths = paths;
-        _transcoder = transcoder;
         _media = media;
         _subtitles = subtitles;
         _analysis = analysis;
@@ -217,7 +214,7 @@ public sealed class ProcessingPipeline {
     /// and audio bitstreams are copied, so this changes no measurement downstream.
     /// </summary>
     private async Task NormalizeSourceAsync(Video video, string sourcePath, CancellationToken cancellationToken) {
-        if (!await _transcoder.NormalizeSourceAsync(sourcePath, cancellationToken)) {
+        if (!await Transcoder.NormalizeSourceAsync(_media, sourcePath, cancellationToken)) {
             _logger.LogWarning(
                 "Source for {RouteId} could not be normalized to MP4; progressive playback may not work",
                 video.RouteId);
@@ -408,7 +405,8 @@ public sealed class ProcessingPipeline {
 
     private async Task ExtractThumbnailAsync(Video video, string sourcePath, CancellationToken cancellationToken) {
         try {
-            var result = await _transcoder.ExtractThumbnailAsync(
+            var result = await Transcoder.ExtractThumbnailAsync(
+                _media,
                 sourcePath,
                 _paths.ThumbnailFile(video.RouteId),
                 cancellationToken: cancellationToken);
@@ -435,7 +433,7 @@ public sealed class ProcessingPipeline {
     private async Task<EncodedAudio?> EncodeSharedAudioAsync(Video video, string sourcePath, CancellationToken cancellationToken) {
         var profile = TranscodeProfile.Default;
         var path = _paths.SharedAudioFile(video.RouteId);
-        var result = await _transcoder.EncodeAudioAsync(sourcePath, path, profile.AudioBitrate, cancellationToken);
+        var result = await Transcoder.EncodeAudioAsync(_media, sourcePath, path, profile.AudioBitrate, cancellationToken);
 
         if (!result.Success) {
             _logger.LogError("Audio encode failed for {RouteId}; packaging without audio: {Error}", video.RouteId, result.ErrorMessage);
@@ -508,12 +506,14 @@ public sealed class ProcessingPipeline {
             if (renditions.Count > 0) {
                 await ReportAsync(video, steps.Package, cancellationToken);
 
-                var hls = await _transcoder.PackageHlsAsync(
+                var hls = await Transcoder.PackageHlsAsync(
+                    _media,
                     renditions, audio, _paths.HlsDir(video.RouteId, transcode.Id), profile, cancellationToken);
                 hasHls = hls.Success;
                 error = Combine(error, hls.ErrorMessage);
 
-                var dash = await _transcoder.PackageDashAsync(
+                var dash = await Transcoder.PackageDashAsync(
+                    _media,
                     renditions, audio, _paths.DashDir(video.RouteId, transcode.Id), profile, cancellationToken);
                 hasDash = dash.Success;
                 error = Combine(error, dash.ErrorMessage);
@@ -564,7 +564,8 @@ public sealed class ProcessingPipeline {
 
             var variant = profile.Variants[i];
             var output = _paths.RenditionFile(video.RouteId, transcodeId, variant.Label);
-            var result = await _transcoder.EncodeRenditionAsync(
+            var result = await Transcoder.EncodeRenditionAsync(
+                _media,
                 sourcePath,
                 output,
                 _paths.WorkDir(video.RouteId, transcodeId, variant.Label),

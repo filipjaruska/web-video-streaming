@@ -42,17 +42,14 @@ public sealed class EncodeGrid {
     /// <summary>Relative slack when matching a rung's shipped, rounded rate to the grid sample it was placed on.</summary>
     private const double VertexRateTolerance = 0.01;
 
-    private readonly Transcoder _transcoder;
     private readonly Media _media;
     private readonly AnalysisStore _store;
     private readonly ILogger<EncodeGrid> _logger;
 
     public EncodeGrid(
-        Transcoder transcoder,
         Media media,
         AnalysisStore store,
         ILogger<EncodeGrid> logger) {
-        _transcoder = transcoder;
         _media = media;
         _store = store;
         _logger = logger;
@@ -495,7 +492,8 @@ public sealed class EncodeGrid {
 
         try {
             var outPath = Path.Combine(tempRoot, $"{variant.Label}_crf{crf}.mp4");
-            var encode = await _transcoder.EncodeCrfAsync(
+            var encode = await Transcoder.EncodeCrfAsync(
+                _media,
                 sourcePath,
                 outPath,
                 variant.Resolution,
