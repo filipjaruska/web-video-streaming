@@ -27,7 +27,6 @@ public sealed class ProcessingPipeline {
     private readonly AppDbContext _dbContext;
     private readonly MediaPaths _paths;
     private readonly Media _media;
-    private readonly SubtitleExtractor _subtitles;
     private readonly AnalysisStore _analysis;
     private readonly TranscodeAnalysisCollector _collector;
     private readonly EncodeGrid _encodeGrid;
@@ -44,7 +43,6 @@ public sealed class ProcessingPipeline {
         AppDbContext dbContext,
         MediaPaths paths,
         Media media,
-        SubtitleExtractor subtitles,
         AnalysisStore analysis,
         TranscodeAnalysisCollector collector,
         EncodeGrid encodeGrid,
@@ -56,7 +54,6 @@ public sealed class ProcessingPipeline {
         _dbContext = dbContext;
         _paths = paths;
         _media = media;
-        _subtitles = subtitles;
         _analysis = analysis;
         _collector = collector;
         _encodeGrid = encodeGrid;
@@ -238,7 +235,7 @@ public sealed class ProcessingPipeline {
     private async Task ExtractSubtitlesAsync(Video video, string sourcePath, CancellationToken cancellationToken) {
         await ReportAsync(video, PipelineStep.Subtitles, cancellationToken);
         await RunSourceStepAsync(video, "subtitles", "Subtitles", "ffmpeg-webvtt", async ct => {
-            var result = await _subtitles.ExtractAsync(video.RouteId, sourcePath, ct);
+            var result = await SubtitleExtractor.ExtractAsync(_media, video.RouteId, sourcePath, ct);
             var sections = result.Section != null ? new List<AnalysisTreeNode> { result.Section } : null;
             return result.Success
                 ? StepOutcome.Ok(sections)

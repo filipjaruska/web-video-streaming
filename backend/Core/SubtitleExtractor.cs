@@ -41,7 +41,7 @@ public sealed class SubtitleExtractionResult {
 /// Extracts soft text subtitle streams to WebVTT side-cars under {routeId}/subs/.
 /// Image-based codecs (PGS, VobSub, etc.) are skipped and recorded in the manifest.
 /// </summary>
-public sealed class SubtitleExtractor {
+public static class SubtitleExtractor {
     private const string SectionId = "subtitles";
     private const string SectionLabel = "Subtitles";
     private const string SectionSource = "ffmpeg-webvtt";
@@ -61,43 +61,30 @@ public sealed class SubtitleExtractor {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase
     };
 
-    private readonly MediaPaths _paths;
-    private readonly Media _media;
-    private readonly ProcessRunner _runner;
-    private readonly ILogger<SubtitleExtractor> _logger;
+    private static ILogger Log(Media media) => media.Logger(typeof(SubtitleExtractor));
 
-    public SubtitleExtractor(
-        MediaPaths paths,
+    public static async Task<SubtitleExtractionResult> ExtractAsync(
         Media media,
-        ProcessRunner runner,
-        ILogger<SubtitleExtractor> logger) {
-        _paths = paths;
-        _media = media;
-        _runner = runner;
-        _logger = logger;
-    }
-
-    public async Task<SubtitleExtractionResult> ExtractAsync(
         string routeId,
         string sourcePath,
         CancellationToken cancellationToken = default) {
         try {
-            await _runner.EnsureAvailableAsync("ffmpeg", cancellationToken);
+            await media.Run.EnsureAvailableAsync("ffmpeg", cancellationToken);
 
-            var probe = await MediaProbe.ProbeAsync(_media, sourcePath, cancellationToken);
+            var probe = await MediaProbe.ProbeAsync(media, sourcePath, cancellationToken);
             if (!probe.Success || probe.ProbeData == null) {
                 return Fail(probe.ErrorMessage ?? "Media probe failed");
             }
 
-            _paths.EnsureSubsDir(routeId);
-            ClearExistingSubs(routeId);
+            media.Paths.EnsureSubsDir(routeId);
+            ClearExistingSubs(media, routeId);
 
             var tracks = new List<SubtitleTrackInfo>();
             var skipped = new List<SkippedSubtitleInfo>();
 
             using (probe.ProbeData) {
                 if (!probe.ProbeData.RootElement.TryGetProperty("streams", out var streams)) {
-                    return await WriteEmptyAsync(routeId, "No streams in probe", cancellationToken);
+                    return await WriteEmptyAsync(media, routeId, "No streams in probe", cancellationToken);
                 }
 
                 var ordinal = 0;
@@ -106,15 +93,15 @@ public sealed class SubtitleExtractor {
                         continue;
                     }
 
-                    await ExtractStreamAsync(routeId, sourcePath, stream, ordinal, tracks, skipped, cancellationToken);
+                    await ExtractStreamAsync(media, routeId, sourcePath, stream, ordinal, tracks, skipped, cancellationToken);
                     ordinal++;
                 }
             }
 
             var manifest = new SubtitleManifest { Tracks = tracks, Skipped = skipped };
-            await WriteManifestAsync(routeId, manifest, cancellationToken);
+            await WriteManifestAsync(media, routeId, manifest, cancellationToken);
 
-            _logger.LogInformation(
+            Log(media).LogInformation(
                 "Subtitle extraction for {RouteId}: {TrackCount} VTT, {SkippedCount} skipped",
                 routeId,
                 tracks.Count,
@@ -126,12 +113,13 @@ public sealed class SubtitleExtractor {
                 Section = BuildSection(tracks, skipped)
             };
         } catch (Exception ex) {
-            _logger.LogWarning(ex, "Subtitle extraction failed for {RouteId}", routeId);
+            Log(media).LogWarning(ex, "Subtitle extraction failed for {RouteId}", routeId);
             return Fail(ex.Message);
         }
     }
 
-    private async Task ExtractStreamAsync(
+    private static async Task ExtractStreamAsync(
+        Media media,
         string routeId,
         string sourcePath,
         JsonElement stream,
@@ -156,11 +144,11 @@ public sealed class SubtitleExtractor {
         }
 
         var fileName = $"{id}.{SanitizeFileToken(language)}.vtt";
-        var outputPath = Path.Combine(_paths.SubsDir(routeId), fileName);
+        var outputPath = Path.Combine(media.Paths.SubsDir(routeId), fileName);
 
         // Map by absolute stream index so we hit the correct subtitle even when video/audio
         // occupy earlier indices.
-        var run = await _runner.RunAsync(
+        var run = await media.Run.RunAsync(
             "ffmpeg",
             $@"-y -i ""{sourcePath}"" -map 0:{streamIndex} -c:s webvtt ""{outputPath}""",
             timeout: TimeSpan.FromMinutes(5),
@@ -213,17 +201,18 @@ public sealed class SubtitleExtractor {
         return false;
     }
 
-    private async Task<SubtitleExtractionResult> WriteEmptyAsync(
+    private static async Task<SubtitleExtractionResult> WriteEmptyAsync(
+        Media media,
         string routeId,
         string? note,
         CancellationToken cancellationToken) {
         var manifest = new SubtitleManifest();
 
         try {
-            _paths.EnsureSubsDir(routeId);
-            await WriteManifestAsync(routeId, manifest, cancellationToken);
+            media.Paths.EnsureSubsDir(routeId);
+            await WriteManifestAsync(media, routeId, manifest, cancellationToken);
         } catch (Exception ex) {
-            _logger.LogWarning(ex, "Failed to write empty subtitle manifest for {RouteId}", routeId);
+            Log(media).LogWarning(ex, "Failed to write empty subtitle manifest for {RouteId}", routeId);
         }
 
         return new SubtitleExtractionResult {
@@ -233,15 +222,15 @@ public sealed class SubtitleExtractor {
         };
     }
 
-    private Task WriteManifestAsync(string routeId, SubtitleManifest manifest, CancellationToken cancellationToken) {
+    private static Task WriteManifestAsync(Media media, string routeId, SubtitleManifest manifest, CancellationToken cancellationToken) {
         return File.WriteAllTextAsync(
-            _paths.SubsManifestFile(routeId),
+            media.Paths.SubsManifestFile(routeId),
             JsonSerializer.Serialize(manifest, ManifestJson),
             cancellationToken);
     }
 
-    private void ClearExistingSubs(string routeId) {
-        var dir = _paths.SubsDir(routeId);
+    private static void ClearExistingSubs(Media media, string routeId) {
+        var dir = media.Paths.SubsDir(routeId);
         if (!Directory.Exists(dir)) {
             return;
         }
