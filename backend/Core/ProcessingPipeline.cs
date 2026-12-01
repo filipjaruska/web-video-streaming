@@ -28,7 +28,6 @@ public sealed class ProcessingPipeline {
     private readonly MediaPaths _paths;
     private readonly Transcoder _transcoder;
     private readonly Media _media;
-    private readonly SitiAnalyzer _siti;
     private readonly VmafAnalyzer _vmaf;
     private readonly SubtitleExtractor _subtitles;
     private readonly AnalysisStore _analysis;
@@ -48,7 +47,6 @@ public sealed class ProcessingPipeline {
         MediaPaths paths,
         Transcoder transcoder,
         Media media,
-        SitiAnalyzer siti,
         VmafAnalyzer vmaf,
         SubtitleExtractor subtitles,
         AnalysisStore analysis,
@@ -63,7 +61,6 @@ public sealed class ProcessingPipeline {
         _paths = paths;
         _transcoder = transcoder;
         _media = media;
-        _siti = siti;
         _vmaf = vmaf;
         _subtitles = subtitles;
         _analysis = analysis;
@@ -275,7 +272,7 @@ public sealed class ProcessingPipeline {
 
             await ReportAsync(video, PipelineStep.SourceSiti, cancellationToken);
             await RunSourceStepAsync(video, "siti", "SI/TI Analysis", "ffmpeg-siti", async ct => {
-                var result = await _siti.AnalyzeAsync(sourcePath, ct);
+                var result = await SitiAnalyzer.AnalyzeAsync(_media, sourcePath, ct);
                 if (!result.Success || result.Series == null || result.Section == null) {
                     return StepOutcome.Failed(result.ErrorMessage ?? "SI/TI analysis failed");
                 }

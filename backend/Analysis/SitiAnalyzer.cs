@@ -13,24 +13,17 @@ public sealed class SitiAnalysisResult {
 }
 
 /// <summary>Spatial / temporal perceptual information via ffprobe's lavfi `siti` filter.</summary>
-public sealed class SitiAnalyzer {
-    private readonly ProcessRunner _runner;
-    private readonly ILogger<SitiAnalyzer> _logger;
-
-    public SitiAnalyzer(ProcessRunner runner, ILogger<SitiAnalyzer> logger) {
-        _runner = runner;
-        _logger = logger;
-    }
-
-    public async Task<SitiAnalysisResult> AnalyzeAsync(string sourcePath, CancellationToken cancellationToken = default) {
-        var direct = await RunLavfiAsync(sourcePath, cancellationToken);
+public static class SitiAnalyzer {
+    public static async Task<SitiAnalysisResult> AnalyzeAsync(Media media, string sourcePath, CancellationToken cancellationToken = default) {
+        var direct = await RunLavfiAsync(media, sourcePath, cancellationToken);
         if (direct.Success) {
             return direct;
         }
 
         // The lavfi movie= filter chokes on some paths (spaces, drive letters, odd characters);
         // retrying from a plain temp copy sidesteps the escaping entirely.
-        _logger.LogWarning(
+        var logger = media.Logger(typeof(SitiAnalyzer));
+        logger.LogWarning(
             "ffprobe lavfi SI/TI failed for {SourcePath}, retrying via temp copy: {Error}",
             sourcePath,
             direct.ErrorMessage);
@@ -39,15 +32,15 @@ public sealed class SitiAnalyzer {
         try {
             var tempSource = Path.Combine(tempDir, MediaNames.SourceFile);
             File.Copy(sourcePath, tempSource);
-            return await RunLavfiAsync(tempSource, cancellationToken);
+            return await RunLavfiAsync(media, tempSource, cancellationToken);
         } catch (Exception ex) {
             return Fail(ex.Message);
         } finally {
-            TryDeleteDirectory(tempDir, _logger);
+            TryDeleteDirectory(tempDir, logger);
         }
     }
 
-    private async Task<SitiAnalysisResult> RunLavfiAsync(string sourcePath, CancellationToken cancellationToken) {
+    private static async Task<SitiAnalysisResult> RunLavfiAsync(Media media, string sourcePath, CancellationToken cancellationToken) {
         var input = $"movie='{LavfiPath.EscapeForMovieFilter(sourcePath)}',siti";
         var args = $"-v error -f lavfi -i \"{input}\" -select_streams v:0 -show_frames " +
                    // pts_time is what current ffprobe emits; pkt_pts_time was removed (FFmpeg 5+)
@@ -57,7 +50,7 @@ public sealed class SitiAnalyzer {
                    "-print_format json";
 
         try {
-            var result = await _runner.RunAsync(
+            var result = await media.Run.RunAsync(
                 "ffprobe",
                 args,
                 timeout: TimeSpan.FromMinutes(60),

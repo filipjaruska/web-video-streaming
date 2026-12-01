@@ -37,7 +37,6 @@ public sealed class TranscodeAnalysisCollector {
     private readonly MediaPaths _paths;
     private readonly Media _media;
     private readonly ProcessRunner _runner;
-    private readonly SitiAnalyzer _siti;
     private readonly VmafAnalyzer _vmaf;
     private readonly AnalysisStore _store;
     private readonly ILogger<TranscodeAnalysisCollector> _logger;
@@ -46,14 +45,12 @@ public sealed class TranscodeAnalysisCollector {
         MediaPaths paths,
         Media media,
         ProcessRunner runner,
-        SitiAnalyzer siti,
         VmafAnalyzer vmaf,
         AnalysisStore store,
         ILogger<TranscodeAnalysisCollector> logger) {
         _paths = paths;
         _media = media;
         _runner = runner;
-        _siti = siti;
         _vmaf = vmaf;
         _store = store;
         _logger = logger;
@@ -104,7 +101,7 @@ public sealed class TranscodeAnalysisCollector {
 
             var siti = new Dictionary<string, SitiSeriesData>(StringComparer.OrdinalIgnoreCase);
             foreach (var rung in rungs) {
-                var result = await _siti.AnalyzeAsync(rung.Path, cancellationToken);
+                var result = await SitiAnalyzer.AnalyzeAsync(_media, rung.Path, cancellationToken);
                 if (result.Success && result.Series != null) {
                     siti[rung.Variant.Label] = result.Series;
                 } else {
