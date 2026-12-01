@@ -15,6 +15,17 @@ public sealed class ProcessResult {
 /// pass the executable name as the first argument.
 /// </summary>
 public sealed class ProcessRunner {
+    /// <summary>
+    /// When set, every command line is appended to this file before it runs. Since every external
+    /// effect of the pipeline goes through here, two runs over the same upload are the same run
+    /// exactly when their logs agree — which is how checks/ verifies that a refactor changed nothing.
+    /// </summary>
+    private static readonly string? CommandLogPath = Environment.GetEnvironmentVariable("PROCESS_LOG") is { Length: > 0 } path
+        ? Path.GetFullPath(path)
+        : null;
+
+    private static readonly SemaphoreSlim CommandLogLock = new(1, 1);
+
     private readonly ILogger<ProcessRunner> _logger;
 
     public ProcessRunner(ILogger<ProcessRunner> logger) {
@@ -38,6 +49,15 @@ public sealed class ProcessRunner {
         string? workingDirectory = null,
         TimeSpan? timeout = null,
         CancellationToken cancellationToken = default) {
+        if (CommandLogPath != null) {
+            await CommandLogLock.WaitAsync(cancellationToken);
+            try {
+                await File.AppendAllTextAsync(CommandLogPath, $"{executable} {arguments}\n", cancellationToken);
+            } finally {
+                CommandLogLock.Release();
+            }
+        }
+
         var result = new ProcessResult();
 
         var processInfo = new ProcessStartInfo {
