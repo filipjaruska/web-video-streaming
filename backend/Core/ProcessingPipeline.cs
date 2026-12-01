@@ -23,37 +23,28 @@ public sealed class ProcessingResult {
 /// verifies and scores the rungs once — see <see cref="Transcoder"/> and
 /// <see cref="TranscodeAnalysisCollector"/>.
 /// </remarks>
-public sealed class ProcessingPipeline {
-    private readonly AppDbContext _dbContext;
-    private readonly MediaPaths _paths;
-    private readonly Media _media;
-    private readonly Job _job;
-    private readonly AnalysisStore _analysis;
-    private readonly LadderDerivationSettings _ladderSettings;
-    private readonly ILogger<ProcessingPipeline> _logger;
+public static class ProcessingPipeline {
+    /// <summary>
+    /// What one run carries from step to step: the scope's <see cref="Job"/>, the ladder settings and
+    /// the run's time estimate. Created by each public entry point and never kept beyond it.
+    /// </summary>
+    private sealed class PipelineRun(Job job, LadderDerivationSettings settings) {
+        public Job Job { get; } = job;
+        public LadderDerivationSettings Settings { get; } = settings;
 
-    /// <summary>Per run. The pipeline is scoped, so one instance serves one run at a time.</summary>
-    private ProcessingEtaTracker _eta = new();
-
-    public ProcessingPipeline(
-        AppDbContext dbContext,
-        MediaPaths paths,
-        Media media,
-        Job job,
-        AnalysisStore analysis,
-        IOptions<LadderDerivationSettings> ladderSettings,
-        ILogger<ProcessingPipeline> logger) {
-        _dbContext = dbContext;
-        _paths = paths;
-        _media = media;
-        _job = job;
-        _analysis = analysis;
-        _ladderSettings = ladderSettings.Value;
-        _logger = logger;
+        /// <summary>Replaced once the run knows its video, by one seeded with the last run's stage timings.</summary>
+        public ProcessingEtaTracker Eta { get; set; } = new();
     }
 
-    public async Task<ProcessingResult> RunAsync(Guid videoId, CancellationToken cancellationToken = default) {
-        var video = await _dbContext.Videos
+    private static ILogger Log(PipelineRun run) => run.Job.Logger(typeof(ProcessingPipeline));
+
+    public static async Task<ProcessingResult> RunAsync(
+        Job job,
+        LadderDerivationSettings settings,
+        Guid videoId,
+        CancellationToken cancellationToken = default) {
+        var run = new PipelineRun(job, settings);
+        var video = await run.Job.Db.Videos
             .Include(item => item.UploadSessions)
             .FirstOrDefaultAsync(item => item.Id == videoId, cancellationToken);
 
@@ -61,35 +52,36 @@ public sealed class ProcessingPipeline {
             return new ProcessingResult { Success = false, ErrorMessage = "Video not found" };
         }
 
-        var sourcePath = _paths.ResolveSource(video.RouteId);
+        var sourcePath = run.Job.Media.Paths.ResolveSource(video.RouteId);
         if (sourcePath == null) {
             return new ProcessingResult { Success = false, ErrorMessage = "Source video not found" };
         }
 
-        _eta = new ProcessingEtaTracker(await LoadEtaPriorAsync(video.Id, cancellationToken));
+        run.Eta = new ProcessingEtaTracker(await LoadEtaPriorAsync(run, video.Id, cancellationToken));
 
         try {
-            await ReportAsync(video, PipelineStep.Starting, cancellationToken);
+            await ReportAsync(run, video, PipelineStep.Starting, cancellationToken);
 
             // Subtitles have to be lifted out first. Normalization maps only video and audio and passes
             // -sn, then overwrites the source in place, so any subtitle stream not taken before it runs
             // is gone for good — and MP4 cannot carry the text codecs anyway, which is why the tracks
             // are served as separate WebVTT side-cars.
-            await ExtractSubtitlesAsync(video, sourcePath, cancellationToken);
+            await ExtractSubtitlesAsync(run, video, sourcePath, cancellationToken);
 
             // Must run before anything measures the source: it rewrites the file in place, and every
             // later step (probe, SI/TI, VMAF reference, packaging) should see the normalized copy.
-            await NormalizeSourceAsync(video, sourcePath, cancellationToken);
+            await NormalizeSourceAsync(run, video, sourcePath, cancellationToken);
 
-            var facts = await ReadSourceFactsAsync(sourcePath, cancellationToken);
-            _eta.SetWorkload(facts.Frames, (long)facts.Width * facts.Height);
+            var facts = await ReadSourceFactsAsync(run, sourcePath, cancellationToken);
+            run.Eta.SetWorkload(facts.Frames, (long)facts.Width * facts.Height);
 
-            var error = await RunSourceAnalysisAsync(video, sourcePath, facts, cancellationToken);
+            var error = await RunSourceAnalysisAsync(run, video, sourcePath, facts, cancellationToken);
 
-            await ReportAsync(video, PipelineStep.AudioEncode, cancellationToken);
-            var audio = await EncodeSharedAudioAsync(video, sourcePath, cancellationToken);
+            await ReportAsync(run, video, PipelineStep.AudioEncode, cancellationToken);
+            var audio = await EncodeSharedAudioAsync(run, video, sourcePath, cancellationToken);
 
             var staticPackage = await PackageAndAnalyzeAsync(
+                run,
                 video,
                 sourcePath,
                 LadderKind.Static,
@@ -105,9 +97,10 @@ public sealed class ProcessingPipeline {
             Guid? dynamicTranscodeId = null;
             if (staticPackage.Succeeded) {
                 video.ActiveTranscodeId = staticPackage.Transcode.Id;
-                await _dbContext.SaveChangesAsync(cancellationToken);
+                await run.Job.Db.SaveChangesAsync(cancellationToken);
 
                 var derived = await RunDerivedLaddersAsync(
+                    run,
                     video,
                     sourcePath,
                     staticPackage.Transcode.Id,
@@ -118,8 +111,8 @@ public sealed class ProcessingPipeline {
                 dynamicTranscodeId = derived.AnimationTranscodeId ?? derived.DynamicTranscodeId;
             }
 
-            _eta.Finish(DateTime.UtcNow);
-            await CompleteSessionsAsync(video, staticPackage.Succeeded, cancellationToken);
+            run.Eta.Finish(DateTime.UtcNow);
+            await CompleteSessionsAsync(run, video, staticPackage.Succeeded, cancellationToken);
 
             return new ProcessingResult {
                 Success = staticPackage.Succeeded,
@@ -130,8 +123,8 @@ public sealed class ProcessingPipeline {
                 HasDash = staticPackage.HasDash
             };
         } finally {
-            _eta.Finish(DateTime.UtcNow);
-            await PersistStageTimingsAsync(video);
+            run.Eta.Finish(DateTime.UtcNow);
+            await PersistStageTimingsAsync(run, video);
         }
     }
 
@@ -142,8 +135,8 @@ public sealed class ProcessingPipeline {
         public static readonly SourceFacts Unknown = new(0, 0, 0, 0);
     }
 
-    private async Task<SourceFacts> ReadSourceFactsAsync(string sourcePath, CancellationToken cancellationToken) {
-        var probe = await MediaProbe.ProbeAsync(_media, sourcePath, cancellationToken);
+    private static async Task<SourceFacts> ReadSourceFactsAsync(PipelineRun run, string sourcePath, CancellationToken cancellationToken) {
+        var probe = await MediaProbe.ProbeAsync(run.Job.Media, sourcePath, cancellationToken);
         if (!probe.Success || probe.ProbeData == null) {
             return SourceFacts.Unknown;
         }
@@ -198,9 +191,9 @@ public sealed class ProcessingPipeline {
     /// Rewrites the upload as a faststart MP4 so the browser can play it progressively. The video
     /// and audio bitstreams are copied, so this changes no measurement downstream.
     /// </summary>
-    private async Task NormalizeSourceAsync(Video video, string sourcePath, CancellationToken cancellationToken) {
-        if (!await Transcoder.NormalizeSourceAsync(_media, sourcePath, cancellationToken)) {
-            _logger.LogWarning(
+    private static async Task NormalizeSourceAsync(PipelineRun run, Video video, string sourcePath, CancellationToken cancellationToken) {
+        if (!await Transcoder.NormalizeSourceAsync(run.Job.Media, sourcePath, cancellationToken)) {
+            Log(run).LogWarning(
                 "Source for {RouteId} could not be normalized to MP4; progressive playback may not work",
                 video.RouteId);
             return;
@@ -210,7 +203,7 @@ public sealed class ProcessingPipeline {
         // endpoint serves this header, and it must now say MP4.
         video.SourceContentType = "video/mp4";
         video.UpdatedAtUtc = DateTime.UtcNow;
-        await _dbContext.SaveChangesAsync(cancellationToken);
+        await run.Job.Db.SaveChangesAsync(cancellationToken);
     }
 
     // —— Source analysis ——————————————————————————————————————————————————
@@ -220,10 +213,10 @@ public sealed class ProcessingPipeline {
     /// the streams. Soft-fails like the other source steps, so a video with unreadable subtitles
     /// still processes.
     /// </summary>
-    private async Task ExtractSubtitlesAsync(Video video, string sourcePath, CancellationToken cancellationToken) {
-        await ReportAsync(video, PipelineStep.Subtitles, cancellationToken);
-        await RunSourceStepAsync(video, "subtitles", "Subtitles", "ffmpeg-webvtt", async ct => {
-            var result = await SubtitleExtractor.ExtractAsync(_media, video.RouteId, sourcePath, ct);
+    private static async Task ExtractSubtitlesAsync(PipelineRun run, Video video, string sourcePath, CancellationToken cancellationToken) {
+        await ReportAsync(run, video, PipelineStep.Subtitles, cancellationToken);
+        await RunSourceStepAsync(run, video, "subtitles", "Subtitles", "ffmpeg-webvtt", async ct => {
+            var result = await SubtitleExtractor.ExtractAsync(run.Job.Media, video.RouteId, sourcePath, ct);
             var sections = result.Section != null ? new List<AnalysisTreeNode> { result.Section } : null;
             return result.Success
                 ? StepOutcome.Ok(sections)
@@ -231,15 +224,16 @@ public sealed class ProcessingPipeline {
         }, cancellationToken);
     }
 
-    private async Task<string?> RunSourceAnalysisAsync(
+    private static async Task<string?> RunSourceAnalysisAsync(
+        PipelineRun run,
         Video video,
         string sourcePath,
         SourceFacts facts,
         CancellationToken cancellationToken) {
         try {
-            await ReportAsync(video, PipelineStep.MediaInfo, cancellationToken);
-            await RunSourceStepAsync(video, "general", "General", "ffprobe", async ct => {
-                var probe = await MediaProbe.ProbeAsync(_media, sourcePath, ct);
+            await ReportAsync(run, video, PipelineStep.MediaInfo, cancellationToken);
+            await RunSourceStepAsync(run, video, "general", "General", "ffprobe", async ct => {
+                var probe = await MediaProbe.ProbeAsync(run.Job.Media, sourcePath, ct);
                 if (!probe.Success || probe.ProbeData == null) {
                     return StepOutcome.Failed(probe.ErrorMessage ?? "Media probe failed");
                 }
@@ -249,9 +243,9 @@ public sealed class ProcessingPipeline {
                 }
             }, cancellationToken);
 
-            await ReportAsync(video, PipelineStep.SourceSiti, cancellationToken);
-            await RunSourceStepAsync(video, "siti", "SI/TI Analysis", "ffmpeg-siti", async ct => {
-                var result = await SitiAnalyzer.AnalyzeAsync(_media, sourcePath, ct);
+            await ReportAsync(run, video, PipelineStep.SourceSiti, cancellationToken);
+            await RunSourceStepAsync(run, video, "siti", "SI/TI Analysis", "ffmpeg-siti", async ct => {
+                var result = await SitiAnalyzer.AnalyzeAsync(run.Job.Media, sourcePath, ct);
                 if (!result.Success || result.Series == null || result.Section == null) {
                     return StepOutcome.Failed(result.ErrorMessage ?? "SI/TI analysis failed");
                 }
@@ -262,21 +256,22 @@ public sealed class ProcessingPipeline {
                 });
             }, cancellationToken);
 
-            await ReportAsync(video, PipelineStep.SourceCambi, cancellationToken);
+            await ReportAsync(run, video, PipelineStep.SourceCambi, cancellationToken);
             await RunSourceStepAsync(
+                run,
                 video,
                 "cambi",
                 "Banding (CAMBI)",
                 "ffmpeg-libvmaf",
-                ct => MeasureSourceCambiAsync(sourcePath, facts, ct),
+                ct => MeasureSourceCambiAsync(run, sourcePath, facts, ct),
                 cancellationToken);
 
-            await ReportAsync(video, PipelineStep.Thumbnail, cancellationToken);
-            await ExtractThumbnailAsync(video, sourcePath, cancellationToken);
+            await ReportAsync(run, video, PipelineStep.Thumbnail, cancellationToken);
+            await ExtractThumbnailAsync(run, video, sourcePath, cancellationToken);
 
             return null;
         } catch (Exception ex) {
-            _logger.LogError(ex, "Source analysis failed for video {VideoId}", video.Id);
+            Log(run).LogError(ex, "Source analysis failed for video {VideoId}", video.Id);
             return ex.Message;
         }
     }
@@ -286,13 +281,13 @@ public sealed class ProcessingPipeline {
     /// encoder was handed — the baseline without which a rendition's CAMBI cannot say how much
     /// banding compression added.
     /// </summary>
-    private async Task<StepOutcome> MeasureSourceCambiAsync(string sourcePath, SourceFacts facts, CancellationToken cancellationToken) {
+    private static async Task<StepOutcome> MeasureSourceCambiAsync(PipelineRun run, string sourcePath, SourceFacts facts, CancellationToken cancellationToken) {
         if (facts.Width <= 0 || facts.Height <= 0) {
             return StepOutcome.Failed("Source resolution unknown");
         }
 
         var result = await VmafAnalyzer.AnalyzeAsync(
-            _media,
+            run.Job.Media,
             new VmafRequest {
                 ReferencePath = sourcePath,
                 DistortedPath = sourcePath,
@@ -341,7 +336,8 @@ public sealed class ProcessingPipeline {
     /// Runs one source-analysis step: mark the section running, do the work, then write what it
     /// produced or mark it failed. Every step shares this shape, including when it throws.
     /// </summary>
-    private async Task RunSourceStepAsync(
+    private static async Task RunSourceStepAsync(
+        PipelineRun run,
         Video video,
         string sectionId,
         string label,
@@ -349,20 +345,20 @@ public sealed class ProcessingPipeline {
         Func<CancellationToken, Task<StepOutcome>> work,
         CancellationToken cancellationToken) {
         try {
-            await _analysis.MarkRunningAsync(AnalysisOwner.Source, video.Id, sectionId, label, source, cancellationToken);
+            await run.Job.Store.MarkRunningAsync(AnalysisOwner.Source, video.Id, sectionId, label, source, cancellationToken);
 
             var outcome = await work(cancellationToken);
 
             if (outcome.Sections is { Count: > 0 }) {
-                await _analysis.UpsertSectionsAsync(AnalysisOwner.Source, video.Id, outcome.Sections, cancellationToken);
+                await run.Job.Store.UpsertSectionsAsync(AnalysisOwner.Source, video.Id, outcome.Sections, cancellationToken);
             }
 
             if (outcome.Series != null) {
-                await _analysis.MergeSeriesAsync(AnalysisOwner.Source, video.Id, outcome.Series, cancellationToken);
+                await run.Job.Store.MergeSeriesAsync(AnalysisOwner.Source, video.Id, outcome.Series, cancellationToken);
             }
 
             if (!outcome.Success) {
-                await _analysis.MarkFailedAsync(
+                await run.Job.Store.MarkFailedAsync(
                     AnalysisOwner.Source,
                     video.Id,
                     sectionId,
@@ -370,14 +366,14 @@ public sealed class ProcessingPipeline {
                     source,
                     outcome.ErrorMessage ?? $"{label} failed",
                     cancellationToken);
-                _logger.LogWarning("{Step} failed for {RouteId}: {Error}", label, video.RouteId, outcome.ErrorMessage);
+                Log(run).LogWarning("{Step} failed for {RouteId}: {Error}", label, video.RouteId, outcome.ErrorMessage);
                 return;
             }
 
-            _logger.LogInformation("{Step} succeeded for {RouteId}", label, video.RouteId);
+            Log(run).LogInformation("{Step} succeeded for {RouteId}", label, video.RouteId);
         } catch (Exception ex) {
-            _logger.LogWarning(ex, "{Step} failed for {RouteId}", label, video.RouteId);
-            await _analysis.MarkFailedAsync(
+            Log(run).LogWarning(ex, "{Step} failed for {RouteId}", label, video.RouteId);
+            await run.Job.Store.MarkFailedAsync(
                 AnalysisOwner.Source,
                 video.Id,
                 sectionId,
@@ -388,23 +384,23 @@ public sealed class ProcessingPipeline {
         }
     }
 
-    private async Task ExtractThumbnailAsync(Video video, string sourcePath, CancellationToken cancellationToken) {
+    private static async Task ExtractThumbnailAsync(PipelineRun run, Video video, string sourcePath, CancellationToken cancellationToken) {
         try {
             var result = await Transcoder.ExtractThumbnailAsync(
-                _media,
+                run.Job.Media,
                 sourcePath,
-                _paths.ThumbnailFile(video.RouteId),
+                run.Job.Media.Paths.ThumbnailFile(video.RouteId),
                 cancellationToken: cancellationToken);
 
             if (!result.Success) {
-                _logger.LogWarning("Thumbnail step failed for {RouteId}: {Error}", video.RouteId, result.ErrorMessage);
+                Log(run).LogWarning("Thumbnail step failed for {RouteId}: {Error}", video.RouteId, result.ErrorMessage);
                 return;
             }
 
             video.ThumbnailUrl = $"/api/videos/{video.RouteId}/thumbnail";
-            _logger.LogInformation("Thumbnail step succeeded for {RouteId}", video.RouteId);
+            Log(run).LogInformation("Thumbnail step succeeded for {RouteId}", video.RouteId);
         } catch (Exception ex) {
-            _logger.LogWarning(ex, "Thumbnail step failed for {RouteId}", video.RouteId);
+            Log(run).LogWarning(ex, "Thumbnail step failed for {RouteId}", video.RouteId);
         }
     }
 
@@ -415,13 +411,13 @@ public sealed class ProcessingPipeline {
     /// Null when the source has no audio — or when encoding it failed, in which case the ladders
     /// still package, silently, rather than failing the whole run.
     /// </summary>
-    private async Task<EncodedAudio?> EncodeSharedAudioAsync(Video video, string sourcePath, CancellationToken cancellationToken) {
+    private static async Task<EncodedAudio?> EncodeSharedAudioAsync(PipelineRun run, Video video, string sourcePath, CancellationToken cancellationToken) {
         var profile = TranscodeProfile.Default;
-        var path = _paths.SharedAudioFile(video.RouteId);
-        var result = await Transcoder.EncodeAudioAsync(_media, sourcePath, path, profile.AudioBitrate, cancellationToken);
+        var path = run.Job.Media.Paths.SharedAudioFile(video.RouteId);
+        var result = await Transcoder.EncodeAudioAsync(run.Job.Media, sourcePath, path, profile.AudioBitrate, cancellationToken);
 
         if (!result.Success) {
-            _logger.LogError("Audio encode failed for {RouteId}; packaging without audio: {Error}", video.RouteId, result.ErrorMessage);
+            Log(run).LogError("Audio encode failed for {RouteId}; packaging without audio: {Error}", video.RouteId, result.ErrorMessage);
             return null;
         }
 
@@ -429,7 +425,7 @@ public sealed class ProcessingPipeline {
             return null;
         }
 
-        var rate = await MediaFormatting.MeasureStreamRateAsync(_media, path, "a:0", cancellationToken, profile.SegmentDurationSeconds);
+        var rate = await MediaFormatting.MeasureStreamRateAsync(run.Job.Media, path, "a:0", cancellationToken, profile.SegmentDurationSeconds);
         var nominal = TranscodeProfile.ParseBitrateKbps(profile.AudioBitrate) * 1000L;
 
         return new EncodedAudio(
@@ -453,7 +449,8 @@ public sealed class ProcessingPipeline {
         bool HasDash,
         string? ErrorMessage);
 
-    private async Task<PackageResult> PackageAndAnalyzeAsync(
+    private static async Task<PackageResult> PackageAndAnalyzeAsync(
+        PipelineRun run,
         Video video,
         string sourcePath,
         LadderKind ladderKind,
@@ -475,44 +472,45 @@ public sealed class ProcessingPipeline {
             StartedAtUtc = now
         };
 
-        _dbContext.Transcodes.Add(transcode);
-        await _dbContext.SaveChangesAsync(cancellationToken);
+        run.Job.Db.Transcodes.Add(transcode);
+        await run.Job.Db.SaveChangesAsync(cancellationToken);
 
         var hasHls = false;
         var hasDash = false;
         string? error = null;
 
         try {
-            await ReportAsync(video, steps.Encode, cancellationToken);
+            await ReportAsync(run, video, steps.Encode, cancellationToken);
             var (renditions, encodeError) = await EncodeRenditionsAsync(
+                run,
                 video, transcode.Id, sourcePath, profile, steps.Encode, facts, cancellationToken);
             error = Combine(error, encodeError);
 
             if (renditions.Count > 0) {
-                await ReportAsync(video, steps.Package, cancellationToken);
+                await ReportAsync(run, video, steps.Package, cancellationToken);
 
                 var hls = await Transcoder.PackageHlsAsync(
-                    _media,
-                    renditions, audio, _paths.HlsDir(video.RouteId, transcode.Id), profile, cancellationToken);
+                    run.Job.Media,
+                    renditions, audio, run.Job.Media.Paths.HlsDir(video.RouteId, transcode.Id), profile, cancellationToken);
                 hasHls = hls.Success;
                 error = Combine(error, hls.ErrorMessage);
 
                 var dash = await Transcoder.PackageDashAsync(
-                    _media,
-                    renditions, audio, _paths.DashDir(video.RouteId, transcode.Id), profile, cancellationToken);
+                    run.Job.Media,
+                    renditions, audio, run.Job.Media.Paths.DashDir(video.RouteId, transcode.Id), profile, cancellationToken);
                 hasDash = dash.Success;
                 error = Combine(error, dash.ErrorMessage);
             }
 
             if (hasHls || hasDash) {
-                await ReportAsync(video, steps.Siti, cancellationToken);
-                await TranscodeAnalysisCollector.CollectAsync(_job, video.RouteId, transcode.Id, hasHls, hasDash, profile, cancellationToken);
+                await ReportAsync(run, video, steps.Siti, cancellationToken);
+                await TranscodeAnalysisCollector.CollectAsync(run.Job, video.RouteId, transcode.Id, hasHls, hasDash, profile, cancellationToken);
 
-                await ReportAsync(video, steps.Vmaf, cancellationToken);
-                await TranscodeAnalysisCollector.CollectVmafAsync(_job, video.RouteId, transcode.Id, hasHls, hasDash, profile, cancellationToken);
+                await ReportAsync(run, video, steps.Vmaf, cancellationToken);
+                await TranscodeAnalysisCollector.CollectVmafAsync(run.Job, video.RouteId, transcode.Id, hasHls, hasDash, profile, cancellationToken);
             }
         } catch (Exception ex) {
-            _logger.LogError(ex, "{Ladder} packaging failed for video {VideoId}", ladderKind, video.Id);
+            Log(run).LogError(ex, "{Ladder} packaging failed for video {VideoId}", ladderKind, video.Id);
             error = ex.Message;
         }
 
@@ -522,7 +520,7 @@ public sealed class ProcessingPipeline {
         transcode.CompletedAtUtc = DateTime.UtcNow;
         transcode.ErrorMessage = error;
         transcode.Status = succeeded ? TranscodeStatus.Succeeded : TranscodeStatus.Failed;
-        await _dbContext.SaveChangesAsync(cancellationToken);
+        await run.Job.Db.SaveChangesAsync(cancellationToken);
 
         return new PackageResult(transcode, succeeded, hasHls, hasDash, error);
     }
@@ -531,7 +529,8 @@ public sealed class ProcessingPipeline {
     /// Encodes the ladder's rungs one after another — x264 already saturates every core, so running
     /// them in parallel only makes them contend — measuring each as it lands.
     /// </summary>
-    private async Task<(List<EncodedRendition> Encoded, string? Error)> EncodeRenditionsAsync(
+    private static async Task<(List<EncodedRendition> Encoded, string? Error)> EncodeRenditionsAsync(
+        PipelineRun run,
         Video video,
         Guid transcodeId,
         string sourcePath,
@@ -545,30 +544,30 @@ public sealed class ProcessingPipeline {
         var total = profile.Variants.Count;
 
         for (var i = 0; i < total; i++) {
-            await ReportSubAsync(video, step, i, total, cancellationToken);
+            await ReportSubAsync(run, video, step, i, total, cancellationToken);
 
             var variant = profile.Variants[i];
-            var output = _paths.RenditionFile(video.RouteId, transcodeId, variant.Label);
+            var output = run.Job.Media.Paths.RenditionFile(video.RouteId, transcodeId, variant.Label);
             var result = await Transcoder.EncodeRenditionAsync(
-                _media,
+                run.Job.Media,
                 sourcePath,
                 output,
-                _paths.WorkDir(video.RouteId, transcodeId, variant.Label),
+                run.Job.Media.Paths.WorkDir(video.RouteId, transcodeId, variant.Label),
                 variant,
                 profile,
                 timeout,
                 cancellationToken);
 
             if (!result.Success) {
-                _logger.LogWarning("Rendition {Label} failed for {RouteId}: {Error}", variant.Label, video.RouteId, result.ErrorMessage);
+                Log(run).LogWarning("Rendition {Label} failed for {RouteId}: {Error}", variant.Label, video.RouteId, result.ErrorMessage);
                 error = Combine(error, result.ErrorMessage);
                 continue;
             }
 
-            var rate = await MediaFormatting.MeasureVideoRateAsync(_media, output, cancellationToken, profile.SegmentDurationSeconds);
+            var rate = await MediaFormatting.MeasureVideoRateAsync(run.Job.Media, output, cancellationToken, profile.SegmentDurationSeconds);
             encoded.Add(new EncodedRendition(variant, output, rate));
 
-            _logger.LogInformation(
+            Log(run).LogInformation(
                 "Encoded {Label} for {RouteId}: target {Target}, measured {Average} average / {Peak} peak segment",
                 variant.Label,
                 video.RouteId,
@@ -577,8 +576,8 @@ public sealed class ProcessingPipeline {
                 MediaFormatting.FormatBitrate(rate?.PeakSegmentBps));
         }
 
-        await ReportSubAsync(video, step, total, total, cancellationToken);
-        TryDeleteDirectory(_paths.WorkRoot(video.RouteId, transcodeId));
+        await ReportSubAsync(run, video, step, total, total, cancellationToken);
+        TryDeleteDirectory(run, run.Job.Media.Paths.WorkRoot(video.RouteId, transcodeId));
 
         return (encoded, error);
     }
@@ -617,7 +616,8 @@ public sealed class ProcessingPipeline {
     /// Entirely soft-fail: the static ladder is already serving, so anything here that goes wrong
     /// is logged and the run still counts as a success.
     /// </remarks>
-    private async Task<DerivedLadderOutcome> RunDerivedLaddersAsync(
+    private static async Task<DerivedLadderOutcome> RunDerivedLaddersAsync(
+        PipelineRun run,
         Video video,
         string sourcePath,
         Guid staticTranscodeId,
@@ -629,23 +629,25 @@ public sealed class ProcessingPipeline {
 
         try {
             var (dynamicPackage, baseGrid) = await RunPassAsync(
+                run,
                 video, sourcePath, staticTranscodeId, DynamicPass, audio, facts, defaultGrid: null, cancellationToken);
             dynamicId = dynamicPackage?.Transcode.Id;
 
             // The animation ladder pools its tuned grid with the default one just measured, under
             // the configured CAMBI limit.
             var animationPass = AnimationPass with {
-                Options = AnimationPass.Options with { CambiLimit = _ladderSettings.CambiLimit }
+                Options = AnimationPass.Options with { CambiLimit = run.Settings.CambiLimit }
             };
 
             var (animationPackage, tunedGrid) = await RunPassAsync(
+                run,
                 video, sourcePath, staticTranscodeId, animationPass, audio, facts, defaultGrid: baseGrid, cancellationToken);
             animationId = animationPackage?.Transcode.Id;
 
             if (baseGrid != null && tunedGrid != null) {
-                await ReportAsync(video, PipelineStep.TuningComparison, cancellationToken);
+                await ReportAsync(run, video, PipelineStep.TuningComparison, cancellationToken);
                 await TuningComparison.CompareAsync(
-                    _job,
+                    run.Job,
                     staticTranscodeId, baseGrid, tunedGrid, AnimationPass.Options.Recipe, cancellationToken);
             }
 
@@ -656,7 +658,7 @@ public sealed class ProcessingPipeline {
 
             if (active != null) {
                 video.ActiveTranscodeId = active.Transcode.Id;
-                await _dbContext.SaveChangesAsync(cancellationToken);
+                await run.Job.Db.SaveChangesAsync(cancellationToken);
             }
 
             var candidates = new List<(LadderKind, Guid)>();
@@ -669,13 +671,13 @@ public sealed class ProcessingPipeline {
             }
 
             if (candidates.Count > 0) {
-                await ReportAsync(video, PipelineStep.LadderComparison, cancellationToken);
-                await LadderComparison.CompareAsync(_job, staticTranscodeId, candidates, cancellationToken);
+                await ReportAsync(run, video, PipelineStep.LadderComparison, cancellationToken);
+                await LadderComparison.CompareAsync(run.Job, staticTranscodeId, candidates, cancellationToken);
             }
 
             return new DerivedLadderOutcome(dynamicId, animationId);
         } catch (Exception ex) {
-            _logger.LogWarning(ex, "Derived ladder path failed for {RouteId}", video.RouteId);
+            Log(run).LogWarning(ex, "Derived ladder path failed for {RouteId}", video.RouteId);
             return new DerivedLadderOutcome(dynamicId, animationId);
         }
     }
@@ -684,7 +686,8 @@ public sealed class ProcessingPipeline {
 
     /// <summary>Grid, derivation and packaging for one ladder. Returns null on any soft failure.</summary>
     /// <param name="defaultGrid">The default grid, for a pass whose ladder pools it with its own.</param>
-    private async Task<(PackageResult? Package, List<EncodeGridPoint>? Grid)> RunPassAsync(
+    private static async Task<(PackageResult? Package, List<EncodeGridPoint>? Grid)> RunPassAsync(
+        PipelineRun run,
         Video video,
         string sourcePath,
         Guid staticTranscodeId,
@@ -693,31 +696,31 @@ public sealed class ProcessingPipeline {
         SourceFacts facts,
         IReadOnlyList<EncodeGridPoint>? defaultGrid,
         CancellationToken cancellationToken) {
-        await ReportAsync(video, pass.GridStep, cancellationToken);
+        await ReportAsync(run, video, pass.GridStep, cancellationToken);
 
         var grid = await EncodeGrid.RunAsync(
-            _job,
+            run.Job,
             video.RouteId,
             staticTranscodeId,
             sourcePath,
             pass.Options.Recipe,
             pass.CambiPenaltyWeight,
             pass.GridSectionId,
-            onProgress: (done, total, ct) => ReportSubAsync(video, pass.GridStep, done, total, ct),
+            onProgress: (done, total, ct) => ReportSubAsync(run, video, pass.GridStep, done, total, ct),
             defaultGrid: pass.Options.Pooled ? defaultGrid : null,
             cambiLimit: pass.Options.CambiLimit,
             cancellationToken: cancellationToken);
 
         if (!grid.Success) {
-            _logger.LogWarning(
+            Log(run).LogWarning(
                 "{Ladder} encode grid failed for {RouteId}: {Error}",
                 pass.Kind, video.RouteId, grid.ErrorMessage);
             return (null, null);
         }
 
-        await ReportAsync(video, pass.DeriveStep, cancellationToken);
+        await ReportAsync(run, video, pass.DeriveStep, cancellationToken);
         var derived = await LadderDerivation.DeriveAsync(
-            _job,
+            run.Job,
             staticTranscodeId,
             grid.Points,
             pass.Options,
@@ -725,13 +728,14 @@ public sealed class ProcessingPipeline {
             cancellationToken);
 
         if (!derived.Success || derived.Profile == null) {
-            _logger.LogWarning(
+            Log(run).LogWarning(
                 "{Ladder} derivation failed for {RouteId}: {Error}",
                 pass.Kind, video.RouteId, derived.ErrorMessage);
             return (null, grid.Points);
         }
 
         var package = await PackageAndAnalyzeAsync(
+            run,
             video,
             sourcePath,
             pass.Kind,
@@ -743,7 +747,7 @@ public sealed class ProcessingPipeline {
             cancellationToken);
 
         if (!package.Succeeded) {
-            _logger.LogWarning(
+            Log(run).LogWarning(
                 "{Ladder} packaging failed for {RouteId}: {Error}",
                 pass.Kind, video.RouteId, package.ErrorMessage);
         }
@@ -765,22 +769,23 @@ public sealed class ProcessingPipeline {
             .MaxBy(transcode => transcode.CreatedAtUtc);
     }
 
-    private async Task<(StoredLadderContext? Context, string? Error)> LoadStoredLadderContextAsync(
+    private static async Task<(StoredLadderContext? Context, string? Error)> LoadStoredLadderContextAsync(
+        PipelineRun run,
         string routeId,
         CancellationToken cancellationToken) {
-        var video = await _dbContext.Videos
+        var video = await run.Job.Db.Videos
             .Include(item => item.UploadSessions)
             .FirstOrDefaultAsync(item => item.RouteId == routeId, cancellationToken);
         if (video == null) {
             return (null, "Video not found");
         }
 
-        var sourcePath = _paths.ResolveSource(video.RouteId);
+        var sourcePath = run.Job.Media.Paths.ResolveSource(video.RouteId);
         if (sourcePath == null) {
             return (null, "Source video not found");
         }
 
-        var transcodes = await _dbContext.Transcodes
+        var transcodes = await run.Job.Db.Transcodes
             .Where(transcode => transcode.VideoId == video.Id)
             .ToListAsync(cancellationToken);
 
@@ -791,15 +796,15 @@ public sealed class ProcessingPipeline {
             return (null, "No static ladder to derive from");
         }
 
-        var stored = await _analysis.TryGetAsync(AnalysisOwner.Transcode, staticTranscode.Id, cancellationToken);
+        var stored = await run.Job.Store.TryGetAsync(AnalysisOwner.Transcode, staticTranscode.Id, cancellationToken);
         return stored is { } found
             ? (new StoredLadderContext(video, sourcePath, transcodes, staticTranscode, found.Series), null)
             : (null, "No stored analysis for the static ladder");
     }
 
     /// <summary>The pass that builds a derived ladder, with the configured CAMBI limit on the animation one.</summary>
-    private DerivedLadderPass PassFor(LadderKind kind) => kind == LadderKind.AnimationTuned
-        ? AnimationPass with { Options = AnimationPass.Options with { CambiLimit = _ladderSettings.CambiLimit } }
+    private static DerivedLadderPass PassFor(PipelineRun run, LadderKind kind) => kind == LadderKind.AnimationTuned
+        ? AnimationPass with { Options = AnimationPass.Options with { CambiLimit = run.Settings.CambiLimit } }
         : DynamicPass;
 
     /// <summary>
@@ -808,13 +813,19 @@ public sealed class ProcessingPipeline {
     /// measured; only the samples refinement chose are taken again. Re-derive afterwards to package
     /// a ladder from it.
     /// </summary>
-    public async Task<ProcessingResult> RefineGridAsync(string routeId, LadderKind kind, CancellationToken cancellationToken = default) {
-        var (context, error) = await LoadStoredLadderContextAsync(routeId, cancellationToken);
+    public static async Task<ProcessingResult> RefineGridAsync(
+        Job job,
+        LadderDerivationSettings settings,
+        string routeId,
+        LadderKind kind,
+        CancellationToken cancellationToken = default) {
+        var run = new PipelineRun(job, settings);
+        var (context, error) = await LoadStoredLadderContextAsync(run, routeId, cancellationToken);
         if (context == null) {
             return new ProcessingResult { Success = false, ErrorMessage = error };
         }
 
-        var pass = PassFor(kind);
+        var pass = PassFor(run, kind);
         var stored = kind == LadderKind.AnimationTuned ? context.Series.EncodeGridAnimation : context.Series.EncodeGrid;
         var coarse = (stored ?? [])
             .Where(point => point.Setting == null && pass.Options.Recipe.CoarseCrfs.Contains(point.Crf))
@@ -824,7 +835,7 @@ public sealed class ProcessingPipeline {
         }
 
         var grid = await EncodeGrid.RunAsync(
-            _job,
+            run.Job,
             context.Video.RouteId,
             context.StaticTranscode.Id,
             context.SourcePath,
@@ -836,7 +847,7 @@ public sealed class ProcessingPipeline {
             seed: coarse,
             cancellationToken: cancellationToken);
 
-        _logger.LogInformation(
+        Log(run).LogInformation(
             "Re-refined the {Ladder} grid for {RouteId}: {Coarse} coarse samples kept, {Total} in all",
             kind, routeId, coarse.Count, grid.Points.Count);
 
@@ -848,28 +859,34 @@ public sealed class ProcessingPipeline {
     /// packages and verifies it, and replaces the previous ladder of that kind. No grid is re-run:
     /// for a change to the derivation that leaves the measured grids valid as they are.
     /// </summary>
-    public async Task<ProcessingResult> RederiveLadderAsync(string routeId, LadderKind kind, CancellationToken cancellationToken = default) {
+    public static async Task<ProcessingResult> RederiveLadderAsync(
+        Job job,
+        LadderDerivationSettings settings,
+        string routeId,
+        LadderKind kind,
+        CancellationToken cancellationToken = default) {
+        var run = new PipelineRun(job, settings);
         if (kind is not (LadderKind.Dynamic or LadderKind.AnimationTuned)) {
             return new ProcessingResult { Success = false, ErrorMessage = "Only derived ladders can be re-derived" };
         }
 
-        var (context, error) = await LoadStoredLadderContextAsync(routeId, cancellationToken);
+        var (context, error) = await LoadStoredLadderContextAsync(run, routeId, cancellationToken);
         if (context == null) {
             return new ProcessingResult { Success = false, ErrorMessage = error };
         }
 
         var video = context.Video;
-        var pass = PassFor(kind);
+        var pass = PassFor(run, kind);
         var grid = kind == LadderKind.AnimationTuned ? context.Series.EncodeGridAnimation : context.Series.EncodeGrid;
         if (grid is not { Count: > 0 }) {
             return new ProcessingResult { Success = false, ErrorMessage = $"No stored {kind} grid" };
         }
 
-        var facts = await ReadSourceFactsAsync(context.SourcePath, cancellationToken);
-        var audio = await EncodeSharedAudioAsync(video, context.SourcePath, cancellationToken);
+        var facts = await ReadSourceFactsAsync(run, context.SourcePath, cancellationToken);
+        var audio = await EncodeSharedAudioAsync(run, video, context.SourcePath, cancellationToken);
 
         var derived = await LadderDerivation.DeriveAsync(
-            _job,
+            run.Job,
             context.StaticTranscode.Id,
             grid,
             pass.Options,
@@ -880,6 +897,7 @@ public sealed class ProcessingPipeline {
         }
 
         var package = await PackageAndAnalyzeAsync(
+            run,
             video, context.SourcePath, kind, derived.Profile, context.StaticTranscode.Id, pass.Steps, audio, facts, cancellationToken);
         if (!package.Succeeded) {
             return new ProcessingResult { Success = false, ErrorMessage = package.ErrorMessage ?? "Packaging failed" };
@@ -890,17 +908,17 @@ public sealed class ProcessingPipeline {
             .Where(transcode => transcode.LadderKind == kind && transcode.Id != package.Transcode.Id)
             .ToList();
         foreach (var transcode in previous) {
-            TryDeleteDirectory(_paths.TranscodeDir(video.RouteId, transcode.Id));
+            TryDeleteDirectory(run, run.Job.Media.Paths.TranscodeDir(video.RouteId, transcode.Id));
         }
 
-        await _analysis.DeleteForVideosAsync([], previous.Select(transcode => transcode.Id), cancellationToken);
-        _dbContext.Transcodes.RemoveRange(previous);
+        await run.Job.Store.DeleteForVideosAsync([], previous.Select(transcode => transcode.Id), cancellationToken);
+        run.Job.Db.Transcodes.RemoveRange(previous);
         context.Transcodes.RemoveAll(previous.Contains);
         context.Transcodes.Add(package.Transcode);
 
         // Best available ladder serves, as after a full run: animation, then dynamic.
         video.ActiveTranscodeId = (context.Latest(LadderKind.AnimationTuned) ?? context.Latest(LadderKind.Dynamic) ?? context.StaticTranscode).Id;
-        await _dbContext.SaveChangesAsync(cancellationToken);
+        await run.Job.Db.SaveChangesAsync(cancellationToken);
 
         var candidates = new List<(LadderKind, Guid)>();
         foreach (var candidate in new[] { LadderKind.Dynamic, LadderKind.AnimationTuned }) {
@@ -909,9 +927,9 @@ public sealed class ProcessingPipeline {
             }
         }
 
-        await LadderComparison.CompareAsync(_job, context.StaticTranscode.Id, candidates, cancellationToken);
+        await LadderComparison.CompareAsync(run.Job, context.StaticTranscode.Id, candidates, cancellationToken);
 
-        _logger.LogInformation(
+        Log(run).LogInformation(
             "Re-derived the {Ladder} ladder for {RouteId}: {New} replaces {Old}",
             kind,
             video.RouteId,
@@ -932,15 +950,20 @@ public sealed class ProcessingPipeline {
     /// ladders and grids. Nothing is encoded or packaged: for a change to how the comparisons are
     /// computed.
     /// </summary>
-    public async Task<ProcessingResult> RecomputeComparisonsAsync(string routeId, CancellationToken cancellationToken = default) {
-        var (context, error) = await LoadStoredLadderContextAsync(routeId, cancellationToken);
+    public static async Task<ProcessingResult> RecomputeComparisonsAsync(
+        Job job,
+        LadderDerivationSettings settings,
+        string routeId,
+        CancellationToken cancellationToken = default) {
+        var run = new PipelineRun(job, settings);
+        var (context, error) = await LoadStoredLadderContextAsync(run, routeId, cancellationToken);
         if (context == null) {
             return new ProcessingResult { Success = false, ErrorMessage = error };
         }
 
         if (context.Series.EncodeGrid is { Count: > 0 } baseGrid && context.Series.EncodeGridAnimation is { Count: > 0 } tunedGrid) {
             await TuningComparison.CompareAsync(
-                _job,
+                run.Job,
                 context.StaticTranscode.Id, baseGrid, tunedGrid, AnimationPass.Options.Recipe, cancellationToken);
         }
 
@@ -952,7 +975,7 @@ public sealed class ProcessingPipeline {
         }
 
         var comparison = candidates.Count > 0
-            ? await LadderComparison.CompareAsync(_job, context.StaticTranscode.Id, candidates, cancellationToken)
+            ? await LadderComparison.CompareAsync(run.Job, context.StaticTranscode.Id, candidates, cancellationToken)
             : null;
 
         return new ProcessingResult {
@@ -964,29 +987,31 @@ public sealed class ProcessingPipeline {
 
     // —— Session progress ——————————————————————————————————————————————————
 
-    private Task ReportAsync(Video video, PipelineStep step, CancellationToken cancellationToken) {
-        _eta.Begin(step, DateTime.UtcNow);
-        return WriteProgressAsync(video, ProcessingEta.PercentFor(step), ProcessingEta.LabelFor(step), cancellationToken);
+    private static Task ReportAsync(PipelineRun run, Video video, PipelineStep step, CancellationToken cancellationToken) {
+        run.Eta.Begin(step, DateTime.UtcNow);
+        return WriteProgressAsync(run, video, ProcessingEta.PercentFor(step), ProcessingEta.LabelFor(step), cancellationToken);
     }
 
     /// <summary>Progress inside a step — grid samples or encoded rungs.</summary>
-    private Task ReportSubAsync(Video video, PipelineStep step, int done, int total, CancellationToken cancellationToken) {
-        _eta.Begin(step, DateTime.UtcNow);
-        _eta.Progress(done, total);
+    private static Task ReportSubAsync(PipelineRun run, Video video, PipelineStep step, int done, int total, CancellationToken cancellationToken) {
+        run.Eta.Begin(step, DateTime.UtcNow);
+        run.Eta.Progress(done, total);
         return WriteProgressAsync(
+            run,
             video,
             ProcessingEta.SubPercent(step, done, total),
             ProcessingEta.SubLabel(step, done, total),
             cancellationToken);
     }
 
-    private async Task WriteProgressAsync(
+    private static async Task WriteProgressAsync(
+        PipelineRun run,
         Video video,
         int progressPercent,
         string currentStep,
         CancellationToken cancellationToken) {
         var now = DateTime.UtcNow;
-        var remaining = _eta.EstimateRemainingSeconds(now);
+        var remaining = run.Eta.EstimateRemainingSeconds(now);
 
         foreach (var session in video.UploadSessions.Where(session =>
                      session.Status is UploadSessionStatus.Queued
@@ -1001,10 +1026,10 @@ public sealed class ProcessingPipeline {
         }
 
         video.UpdatedAtUtc = now;
-        await _dbContext.SaveChangesAsync(cancellationToken);
+        await run.Job.Db.SaveChangesAsync(cancellationToken);
     }
 
-    private async Task CompleteSessionsAsync(Video video, bool succeeded, CancellationToken cancellationToken) {
+    private static async Task CompleteSessionsAsync(PipelineRun run, Video video, bool succeeded, CancellationToken cancellationToken) {
         var completedAt = DateTime.UtcNow;
         video.UpdatedAtUtc = completedAt;
 
@@ -1018,15 +1043,15 @@ public sealed class ProcessingPipeline {
             session.UpdatedAtUtc = completedAt;
         }
 
-        await _dbContext.SaveChangesAsync(cancellationToken);
+        await run.Job.Db.SaveChangesAsync(cancellationToken);
     }
 
     // —— Time estimate prior ——————————————————————————————————————————————
 
     /// <summary>Stage timings of the most recent completed run on this machine, or null for the built-in defaults.</summary>
-    private async Task<IReadOnlyDictionary<string, StageTiming>?> LoadEtaPriorAsync(Guid currentVideoId, CancellationToken cancellationToken) {
+    private static async Task<IReadOnlyDictionary<string, StageTiming>?> LoadEtaPriorAsync(PipelineRun run, Guid currentVideoId, CancellationToken cancellationToken) {
         try {
-            var recent = await _dbContext.UploadSessions
+            var recent = await run.Job.Db.UploadSessions
                 .Where(session =>
                     session.Status == UploadSessionStatus.Completed &&
                     session.VideoId != currentVideoId &&
@@ -1037,42 +1062,42 @@ public sealed class ProcessingPipeline {
                 .ToListAsync(cancellationToken);
 
             foreach (var videoId in recent.Distinct()) {
-                var stored = await _analysis.TryGetAsync(AnalysisOwner.Source, videoId, cancellationToken);
+                var stored = await run.Job.Store.TryGetAsync(AnalysisOwner.Source, videoId, cancellationToken);
                 if (stored?.Series.StageTimings is { Count: > 0 } timings) {
                     return timings;
                 }
             }
         } catch (Exception ex) {
-            _logger.LogDebug(ex, "No time-estimate prior available; using defaults");
+            Log(run).LogDebug(ex, "No time-estimate prior available; using defaults");
         }
 
         return null;
     }
 
-    private async Task PersistStageTimingsAsync(Video video) {
+    private static async Task PersistStageTimingsAsync(PipelineRun run, Video video) {
         try {
-            var timings = _eta.Timings();
+            var timings = run.Eta.Timings();
             if (timings.Count == 0) {
                 return;
             }
 
-            await _analysis.MergeSeriesAsync(
+            await run.Job.Store.MergeSeriesAsync(
                 AnalysisOwner.Source,
                 video.Id,
                 new AnalysisSeriesDocument { StageTimings = timings },
                 CancellationToken.None);
         } catch (Exception ex) {
-            _logger.LogWarning(ex, "Could not store stage timings for {RouteId}", video.RouteId);
+            Log(run).LogWarning(ex, "Could not store stage timings for {RouteId}", video.RouteId);
         }
     }
 
-    private void TryDeleteDirectory(string path) {
+    private static void TryDeleteDirectory(PipelineRun run, string path) {
         try {
             if (Directory.Exists(path)) {
                 Directory.Delete(path, recursive: true);
             }
         } catch (Exception ex) {
-            _logger.LogDebug(ex, "Could not remove {Path}", path);
+            Log(run).LogDebug(ex, "Could not remove {Path}", path);
         }
     }
 

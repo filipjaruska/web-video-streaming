@@ -1,5 +1,6 @@
 using System.Threading.Channels;
 using Microsoft.EntityFrameworkCore;
+using WebWVideoStreamingAPI.Analysis;
 
 namespace WebWVideoStreamingAPI.Core;
 
@@ -52,8 +53,11 @@ public sealed class ProcessingWorker : BackgroundService {
         await foreach (var job in _queue.ReadAllAsync(stoppingToken)) {
             try {
                 using var scope = _scopeFactory.CreateScope();
-                var pipeline = scope.ServiceProvider.GetRequiredService<ProcessingPipeline>();
-                var result = await pipeline.RunAsync(job.VideoId, stoppingToken);
+                var result = await ProcessingPipeline.RunAsync(
+                    scope.ServiceProvider.GetRequiredService<Job>(),
+                    scope.ServiceProvider.GetRequiredService<IOptions<LadderDerivationSettings>>().Value,
+                    job.VideoId,
+                    stoppingToken);
 
                 if (result.Success) {
                     _logger.LogInformation(
