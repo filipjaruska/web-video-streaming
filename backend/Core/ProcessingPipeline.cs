@@ -29,7 +29,6 @@ public sealed class ProcessingPipeline {
     private readonly Media _media;
     private readonly Job _job;
     private readonly AnalysisStore _analysis;
-    private readonly TranscodeAnalysisCollector _collector;
     private readonly LadderDerivationSettings _ladderSettings;
     private readonly ILogger<ProcessingPipeline> _logger;
 
@@ -42,7 +41,6 @@ public sealed class ProcessingPipeline {
         Media media,
         Job job,
         AnalysisStore analysis,
-        TranscodeAnalysisCollector collector,
         IOptions<LadderDerivationSettings> ladderSettings,
         ILogger<ProcessingPipeline> logger) {
         _dbContext = dbContext;
@@ -50,7 +48,6 @@ public sealed class ProcessingPipeline {
         _media = media;
         _job = job;
         _analysis = analysis;
-        _collector = collector;
         _ladderSettings = ladderSettings.Value;
         _logger = logger;
     }
@@ -509,10 +506,10 @@ public sealed class ProcessingPipeline {
 
             if (hasHls || hasDash) {
                 await ReportAsync(video, steps.Siti, cancellationToken);
-                await _collector.CollectAsync(video.RouteId, transcode.Id, hasHls, hasDash, profile, cancellationToken);
+                await TranscodeAnalysisCollector.CollectAsync(_job, video.RouteId, transcode.Id, hasHls, hasDash, profile, cancellationToken);
 
                 await ReportAsync(video, steps.Vmaf, cancellationToken);
-                await _collector.CollectVmafAsync(video.RouteId, transcode.Id, hasHls, hasDash, profile, cancellationToken);
+                await TranscodeAnalysisCollector.CollectVmafAsync(_job, video.RouteId, transcode.Id, hasHls, hasDash, profile, cancellationToken);
             }
         } catch (Exception ex) {
             _logger.LogError(ex, "{Ladder} packaging failed for video {VideoId}", ladderKind, video.Id);

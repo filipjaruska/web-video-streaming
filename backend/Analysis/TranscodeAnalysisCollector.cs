@@ -25,7 +25,7 @@ namespace WebWVideoStreamingAPI.Analysis;
 /// differed.
 /// </para>
 /// </remarks>
-public sealed class TranscodeAnalysisCollector {
+public static class TranscodeAnalysisCollector {
     private const string HlsId = "hls";
     private const string DashId = "dash";
 
@@ -34,24 +34,7 @@ public sealed class TranscodeAnalysisCollector {
 
     private static readonly (string Id, string Label)[] AllFormats = [(HlsId, "HLS"), (DashId, "DASH")];
 
-    private readonly MediaPaths _paths;
-    private readonly Media _media;
-    private readonly ProcessRunner _runner;
-    private readonly AnalysisStore _store;
-    private readonly ILogger<TranscodeAnalysisCollector> _logger;
-
-    public TranscodeAnalysisCollector(
-        MediaPaths paths,
-        Media media,
-        ProcessRunner runner,
-        AnalysisStore store,
-        ILogger<TranscodeAnalysisCollector> logger) {
-        _paths = paths;
-        _media = media;
-        _runner = runner;
-        _store = store;
-        _logger = logger;
-    }
+    private static ILogger Log(Job job) => job.Logger(typeof(TranscodeAnalysisCollector));
 
     /// <summary>An encoded rung on disk, with what was measured about it.</summary>
     private sealed record EncodedRung(
@@ -64,7 +47,8 @@ public sealed class TranscodeAnalysisCollector {
     private sealed record RungDescription(string? Resolution, string? Codec, double? DurationSec);
 
     /// <summary>Builds the per-format tree, verifies the packaging, and runs SI/TI once per rung.</summary>
-    public async Task CollectAsync(
+    public static async Task CollectAsync(
+        Job job,
         string routeId,
         Guid transcodeId,
         bool hasHls,
@@ -76,9 +60,9 @@ public sealed class TranscodeAnalysisCollector {
 
         foreach (var (id, label) in AllFormats) {
             if (formats.Any(format => format.Id == id)) {
-                await _store.MarkRunningAsync(AnalysisOwner.Transcode, transcodeId, id, label, TranscodeProbeSource, cancellationToken);
+                await job.Store.MarkRunningAsync(AnalysisOwner.Transcode, transcodeId, id, label, TranscodeProbeSource, cancellationToken);
             } else {
-                await _store.UpsertSectionAsync(
+                await job.Store.UpsertSectionAsync(
                     AnalysisOwner.Transcode,
                     transcodeId,
                     Section(id, label, TranscodeProbeSource, AnalysisSectionStatus.Pending, $"{label} not produced for this packaging run"),
@@ -91,26 +75,27 @@ public sealed class TranscodeAnalysisCollector {
         }
 
         try {
-            var rungs = await LocateRungsAsync(routeId, transcodeId, profile, describe: true, cancellationToken);
-            var representations = hasDash ? ParseDashRepresentations(LoadMpd(routeId, transcodeId), profile) : [];
+            var rungs = await LocateRungsAsync(job, routeId, transcodeId, profile, describe: true, cancellationToken);
+            var representations = hasDash ? ParseDashRepresentations(LoadMpd(job, routeId, transcodeId), profile) : [];
             var integrity = await VerifyPackagingAsync(
+                job,
                 routeId, transcodeId, rungs, representations, hasHls, hasDash, profile.SegmentDurationSeconds, cancellationToken);
 
             var siti = new Dictionary<string, SitiSeriesData>(StringComparer.OrdinalIgnoreCase);
             foreach (var rung in rungs) {
-                var result = await SitiAnalyzer.AnalyzeAsync(_media, rung.Path, cancellationToken);
+                var result = await SitiAnalyzer.AnalyzeAsync(job.Media, rung.Path, cancellationToken);
                 if (result.Success && result.Series != null) {
                     siti[rung.Variant.Label] = result.Series;
                 } else {
-                    _logger.LogWarning("SI/TI failed for {Label}: {Error}", rung.Variant.Label, result.ErrorMessage);
+                    Log(job).LogWarning("SI/TI failed for {Label}: {Error}", rung.Variant.Label, result.ErrorMessage);
                 }
             }
 
             foreach (var (id, label) in formats) {
                 var children = new List<AnalysisTreeNode> {
                     id == HlsId
-                        ? BuildHlsGeneralSection(profile, routeId, transcodeId, rungs.Count)
-                        : BuildDashGeneralSection(profile, routeId, transcodeId, representations)
+                        ? BuildHlsGeneralSection(job, profile, routeId, transcodeId, rungs.Count)
+                        : BuildDashGeneralSection(job, profile, routeId, transcodeId, representations)
                 };
 
                 foreach (var variant in profile.Variants) {
@@ -129,14 +114,14 @@ public sealed class TranscodeAnalysisCollector {
                 children.Add(BuildSitiSummary(id, siti, profile));
                 children.Add(BuildVmafSummary(id, new Dictionary<string, VmafSummary>(), profile, ranVmaf: false));
 
-                await _store.UpsertSectionAsync(
+                await job.Store.UpsertSectionAsync(
                     AnalysisOwner.Transcode,
                     transcodeId,
                     FormatSection(id, label, children, integrity),
                     cancellationToken);
             }
 
-            await _store.MergeSeriesAsync(
+            await job.Store.MergeSeriesAsync(
                 AnalysisOwner.Transcode,
                 transcodeId,
                 new AnalysisSeriesDocument {
@@ -148,28 +133,29 @@ public sealed class TranscodeAnalysisCollector {
                 cancellationToken);
 
             if (integrity.Passed) {
-                _logger.LogInformation(
+                Log(job).LogInformation(
                     "Packaging verified for {RouteId}/{TranscodeId}: {Rungs} rungs, identical bitstreams and segment tables",
                     routeId,
                     transcodeId,
                     integrity.Rungs.Count);
             } else {
-                _logger.LogWarning(
+                Log(job).LogWarning(
                     "Packaging integrity failed for {RouteId}/{TranscodeId}: {Problems}",
                     routeId,
                     transcodeId,
                     string.Join("; ", integrity.Problems));
             }
         } catch (Exception ex) {
-            _logger.LogWarning(ex, "Packaging analysis failed for {RouteId}/{TranscodeId}", routeId, transcodeId);
+            Log(job).LogWarning(ex, "Packaging analysis failed for {RouteId}/{TranscodeId}", routeId, transcodeId);
             foreach (var (id, label) in formats) {
-                await _store.MarkFailedAsync(AnalysisOwner.Transcode, transcodeId, id, label, TranscodeProbeSource, ex.Message, cancellationToken);
+                await job.Store.MarkFailedAsync(AnalysisOwner.Transcode, transcodeId, id, label, TranscodeProbeSource, ex.Message, cancellationToken);
             }
         }
     }
 
     /// <summary>Scores each encoded rung once with full-reference VMAF against the source.</summary>
-    public async Task CollectVmafAsync(
+    public static async Task CollectVmafAsync(
+        Job job,
         string routeId,
         Guid transcodeId,
         bool hasHls,
@@ -183,19 +169,20 @@ public sealed class TranscodeAnalysisCollector {
         }
 
         try {
-            var reference = await ResolveReferenceAsync(routeId, cancellationToken);
-            var rungs = await LocateRungsAsync(routeId, transcodeId, profile, describe: false, cancellationToken);
+            var reference = await ResolveReferenceAsync(job, routeId, cancellationToken);
+            var rungs = await LocateRungsAsync(job, routeId, transcodeId, profile, describe: false, cancellationToken);
 
             var series = new Dictionary<string, VmafSeriesData>(StringComparer.OrdinalIgnoreCase);
             foreach (var rung in rungs) {
-                await ScoreVmafAsync(rung, reference, series, cancellationToken);
+                await ScoreVmafAsync(job, rung, reference, series, cancellationToken);
             }
 
             var summaries = series.ToDictionary(pair => pair.Key, pair => pair.Value.Summary, StringComparer.OrdinalIgnoreCase);
-            var stored = await _store.TryGetAsync(AnalysisOwner.Transcode, transcodeId, cancellationToken);
+            var stored = await job.Store.TryGetAsync(AnalysisOwner.Transcode, transcodeId, cancellationToken);
 
             foreach (var (id, label) in formats) {
                 await MergeVmafIntoFormatSectionAsync(
+                    job,
                     stored,
                     transcodeId,
                     id,
@@ -205,7 +192,7 @@ public sealed class TranscodeAnalysisCollector {
                     cancellationToken);
             }
 
-            await _store.MergeSeriesAsync(
+            await job.Store.MergeSeriesAsync(
                 AnalysisOwner.Transcode,
                 transcodeId,
                 new AnalysisSeriesDocument {
@@ -216,16 +203,17 @@ public sealed class TranscodeAnalysisCollector {
                 },
                 cancellationToken);
 
-            _logger.LogInformation("VMAF completed for {RouteId}/{TranscodeId}: {Count} rungs", routeId, transcodeId, series.Count);
+            Log(job).LogInformation("VMAF completed for {RouteId}/{TranscodeId}: {Count} rungs", routeId, transcodeId, series.Count);
         } catch (Exception ex) {
-            _logger.LogWarning(ex, "VMAF collection failed for {RouteId}/{TranscodeId}", routeId, transcodeId);
+            Log(job).LogWarning(ex, "VMAF collection failed for {RouteId}/{TranscodeId}", routeId, transcodeId);
         }
     }
 
     private static List<(string Id, string Label)> Produced(bool hasHls, bool hasDash) =>
         AllFormats.Where(format => format.Id == HlsId ? hasHls : hasDash).ToList();
 
-    private async Task<List<EncodedRung>> LocateRungsAsync(
+    private static async Task<List<EncodedRung>> LocateRungsAsync(
+        Job job,
         string routeId,
         Guid transcodeId,
         TranscodeProfile profile,
@@ -234,9 +222,9 @@ public sealed class TranscodeAnalysisCollector {
         var rungs = new List<EncodedRung>();
 
         foreach (var variant in profile.Variants) {
-            var path = _paths.RenditionFile(routeId, transcodeId, variant.Label);
+            var path = job.Media.Paths.RenditionFile(routeId, transcodeId, variant.Label);
             if (!File.Exists(path)) {
-                _logger.LogWarning("Rendition not found for {Label} at {Path}", variant.Label, path);
+                Log(job).LogWarning("Rendition not found for {Label} at {Path}", variant.Label, path);
                 continue;
             }
 
@@ -244,15 +232,15 @@ public sealed class TranscodeAnalysisCollector {
                 variant,
                 path,
                 ParseResolution(variant.Resolution)?.Height ?? 0,
-                await MeasureVideoRateAsync(_media, path, cancellationToken, profile.SegmentDurationSeconds),
-                describe ? await DescribeAsync(path, cancellationToken) : null));
+                await MeasureVideoRateAsync(job.Media, path, cancellationToken, profile.SegmentDurationSeconds),
+                describe ? await DescribeAsync(job, path, cancellationToken) : null));
         }
 
         return rungs;
     }
 
-    private async Task<RungDescription?> DescribeAsync(string path, CancellationToken cancellationToken) {
-        var probe = await MediaProbe.ProbeAsync(_media, path, cancellationToken);
+    private static async Task<RungDescription?> DescribeAsync(Job job, string path, CancellationToken cancellationToken) {
+        var probe = await MediaProbe.ProbeAsync(job.Media, path, cancellationToken);
         if (!probe.Success || probe.ProbeData == null) {
             return null;
         }
@@ -288,7 +276,8 @@ public sealed class TranscodeAnalysisCollector {
 
     // —— Packaging integrity ——————————————————————————————————————————————
 
-    private async Task<PackagingIntegrityDocument> VerifyPackagingAsync(
+    private static async Task<PackagingIntegrityDocument> VerifyPackagingAsync(
+        Job job,
         string routeId,
         Guid transcodeId,
         List<EncodedRung> rungs,
@@ -305,9 +294,9 @@ public sealed class TranscodeAnalysisCollector {
             return document;
         }
 
-        var hlsDir = _paths.HlsDir(routeId, transcodeId);
-        var dashDir = _paths.DashDir(routeId, transcodeId);
-        var audioPath = _paths.SharedAudioFile(routeId);
+        var hlsDir = job.Media.Paths.HlsDir(routeId, transcodeId);
+        var dashDir = job.Media.Paths.DashDir(routeId, transcodeId);
+        var audioPath = job.Media.Paths.SharedAudioFile(routeId);
         var hasAudio = File.Exists(audioPath);
         var tempDir = NewTempDir("packaging-integrity");
 
@@ -320,8 +309,8 @@ public sealed class TranscodeAnalysisCollector {
             // legitimately move; the offset between the two streams must not.
             double? inputOffset = null;
             if (hasAudio) {
-                var videoStart = await FirstPtsAsync(rungs[0].Path, "v:0", cancellationToken);
-                var audioStart = await FirstPtsAsync(audioPath, "a:0", cancellationToken);
+                var videoStart = await FirstPtsAsync(job, rungs[0].Path, "v:0", cancellationToken);
+                var audioStart = await FirstPtsAsync(job, audioPath, "a:0", cancellationToken);
                 if (videoStart != null && audioStart != null) {
                     inputOffset = videoStart - audioStart;
                 }
@@ -331,7 +320,7 @@ public sealed class TranscodeAnalysisCollector {
             if (hasAudio && hasHls) {
                 var concat = Path.Combine(tempDir, "hls-audio.mp4");
                 if (await ConcatHlsAsync(hlsDir, MediaNames.HlsAudioName, concat, cancellationToken)) {
-                    hlsAudioStart = await FirstPtsAsync(concat, "a:0", cancellationToken);
+                    hlsAudioStart = await FirstPtsAsync(job, concat, "a:0", cancellationToken);
                 } else {
                     problems.Add("HLS audio segments could not be reassembled");
                 }
@@ -341,7 +330,7 @@ public sealed class TranscodeAnalysisCollector {
             if (hasAudio && hasDash) {
                 var concat = Path.Combine(tempDir, "dash-audio.mp4");
                 if (dashAudio != null && await ConcatDashAsync(dashDir, dashAudio.RepresentationId, concat, cancellationToken)) {
-                    dashAudioStart = await FirstPtsAsync(concat, "a:0", cancellationToken);
+                    dashAudioStart = await FirstPtsAsync(job, concat, "a:0", cancellationToken);
                 } else {
                     problems.Add("DASH audio segments could not be reassembled");
                 }
@@ -359,7 +348,7 @@ public sealed class TranscodeAnalysisCollector {
 
                 var frameMs = rung.Rate is { PacketCount: > 0 } rate ? rate.DurationSec / rate.PacketCount * 1000 : 1000 / 24.0;
 
-                check.RenditionSha256 = await StreamHashAsync(rung.Path, cancellationToken);
+                check.RenditionSha256 = await StreamHashAsync(job, rung.Path, cancellationToken);
                 if (check.RenditionSha256 == null) {
                     problems.Add($"{label}: the encoded rendition could not be hashed");
                 }
@@ -368,7 +357,7 @@ public sealed class TranscodeAnalysisCollector {
                     var concat = Path.Combine(tempDir, $"hls-{label}.mp4");
                     if (await ConcatHlsAsync(hlsDir, label, concat, cancellationToken)) {
                         (check.HlsSha256, check.HlsPackets, check.HlsAvDeltaMs) =
-                            await InspectPackagedAsync(concat, hlsAudioStart, inputOffset, cancellationToken);
+                            await InspectPackagedAsync(job, concat, hlsAudioStart, inputOffset, cancellationToken);
                     } else {
                         problems.Add($"{label}: HLS segments could not be reassembled");
                     }
@@ -393,7 +382,7 @@ public sealed class TranscodeAnalysisCollector {
                         var concat = Path.Combine(tempDir, $"dash-{label}.mp4");
                         if (await ConcatDashAsync(dashDir, representation.RepresentationId, concat, cancellationToken)) {
                             (check.DashSha256, check.DashPackets, check.DashAvDeltaMs) =
-                                await InspectPackagedAsync(concat, dashAudioStart, inputOffset, cancellationToken);
+                                await InspectPackagedAsync(job, concat, dashAudioStart, inputOffset, cancellationToken);
                         } else {
                             problems.Add($"{label}: DASH segments could not be reassembled");
                         }
@@ -443,12 +432,12 @@ public sealed class TranscodeAnalysisCollector {
                     $"{rung.Label} HLS {DescribeSegments(rung.HlsSegmentsSec)}, DASH {DescribeSegments(rung.DashSegmentsSec)}")));
             }
 
-            await VerifyForcedKeyframesAsync(document, rungs, segmentSeconds, frameSec, cancellationToken);
+            await VerifyForcedKeyframesAsync(job, document, rungs, segmentSeconds, frameSec, cancellationToken);
 
             document.Passed = problems.Count == 0;
             return document;
         } finally {
-            TryDeleteDirectory(tempDir, _logger);
+            TryDeleteDirectory(tempDir, Log(job));
         }
     }
 
@@ -470,7 +459,8 @@ public sealed class TranscodeAnalysisCollector {
     /// segments and never move a boundary.
     /// </para>
     /// </remarks>
-    private async Task VerifyForcedKeyframesAsync(
+    private static async Task VerifyForcedKeyframesAsync(
+        Job job,
         PackagingIntegrityDocument document,
         List<EncodedRung> rungs,
         int segmentSeconds,
@@ -484,7 +474,7 @@ public sealed class TranscodeAnalysisCollector {
 
         foreach (var rung in rungs) {
             var check = document.Rungs.FirstOrDefault(item => item.Label == rung.Variant.Label);
-            var packets = await MediaProbe.ProbePacketsAsync(_media, rung.Path, "v:0", cancellationToken);
+            var packets = await MediaProbe.ProbePacketsAsync(job.Media, rung.Path, "v:0", cancellationToken);
             if (packets is not { Count: > 0 }) {
                 problems.Add($"{rung.Variant.Label}: keyframes could not be read");
                 continue;
@@ -526,13 +516,14 @@ public sealed class TranscodeAnalysisCollector {
             string.Join(", ", times.Select(time => time.ToString("0.###", CultureInfo.InvariantCulture)));
     }
 
-    private async Task<(string? Hash, int? Packets, double? AvDeltaMs)> InspectPackagedAsync(
+    private static async Task<(string? Hash, int? Packets, double? AvDeltaMs)> InspectPackagedAsync(
+        Job job,
         string path,
         double? audioStart,
         double? inputOffset,
         CancellationToken cancellationToken) {
-        var hash = await StreamHashAsync(path, cancellationToken);
-        var packets = await MediaProbe.ProbePacketsAsync(_media, path, "v:0", cancellationToken);
+        var hash = await StreamHashAsync(job, path, cancellationToken);
+        var packets = await MediaProbe.ProbePacketsAsync(job.Media, path, "v:0", cancellationToken);
 
         double? delta = null;
         if (packets is { Count: > 0 } && audioStart != null && inputOffset != null) {
@@ -548,8 +539,8 @@ public sealed class TranscodeAnalysisCollector {
     /// later builds print a commented header followed by <c>0, &lt;size&gt;, &lt;hash&gt;</c>, where the
     /// header's <c>#extradata</c> line carries a hash of its own that must not be taken for the stream's.
     /// </remarks>
-    private async Task<string?> StreamHashAsync(string path, CancellationToken cancellationToken) {
-        var run = await _runner.RunAsync(
+    private static async Task<string?> StreamHashAsync(Job job, string path, CancellationToken cancellationToken) {
+        var run = await job.Media.Run.RunAsync(
             "ffmpeg",
             $@"-v error -i ""{path}"" -map 0:v:0 -c copy -f streamhash -hash sha256 -",
             timeout: TimeSpan.FromMinutes(5),
@@ -583,8 +574,8 @@ public sealed class TranscodeAnalysisCollector {
         return null;
     }
 
-    private async Task<double?> FirstPtsAsync(string path, string streamSelector, CancellationToken cancellationToken) {
-        var packets = await MediaProbe.ProbePacketsAsync(_media, path, streamSelector, cancellationToken);
+    private static async Task<double?> FirstPtsAsync(Job job, string path, string streamSelector, CancellationToken cancellationToken) {
+        var packets = await MediaProbe.ProbePacketsAsync(job.Media, path, streamSelector, cancellationToken);
         return packets is { Count: > 0 } ? packets.Min(packet => packet.PtsTime) : null;
     }
 
@@ -735,14 +726,15 @@ public sealed class TranscodeAnalysisCollector {
 
     // —— VMAF ——————————————————————————————————————————————————————————————
 
-    private async Task ScoreVmafAsync(
+    private static async Task ScoreVmafAsync(
+        Job job,
         EncodedRung rung,
         ReferenceVideo? reference,
         Dictionary<string, VmafSeriesData> series,
         CancellationToken cancellationToken) {
         var label = rung.Variant.Label;
         if (reference == null) {
-            _logger.LogWarning("Skipping VMAF for {Label}: source reference unavailable", label);
+            Log(job).LogWarning("Skipping VMAF for {Label}: source reference unavailable", label);
             return;
         }
 
@@ -754,7 +746,7 @@ public sealed class TranscodeAnalysisCollector {
         var target = TranscodeProfile.ParseBitrateKbps(rung.Variant.Bitrate) * 1000L;
 
         var result = await VmafAnalyzer.AnalyzeAsync(
-            _media,
+            job.Media,
             new VmafRequest {
                 ReferencePath = reference.Path,
                 DistortedPath = rung.Path,
@@ -768,7 +760,7 @@ public sealed class TranscodeAnalysisCollector {
             cancellationToken);
 
         if (!result.Success || result.Series == null) {
-            _logger.LogWarning("VMAF failed for {Label}: {Error}", label, result.ErrorMessage);
+            Log(job).LogWarning("VMAF failed for {Label}: {Error}", label, result.ErrorMessage);
             return;
         }
 
@@ -777,22 +769,22 @@ public sealed class TranscodeAnalysisCollector {
 
     private sealed record ReferenceVideo(string Path, int Width, int Height);
 
-    private async Task<ReferenceVideo?> ResolveReferenceAsync(string routeId, CancellationToken cancellationToken) {
-        var sourcePath = _paths.ResolveSource(routeId);
+    private static async Task<ReferenceVideo?> ResolveReferenceAsync(Job job, string routeId, CancellationToken cancellationToken) {
+        var sourcePath = job.Media.Paths.ResolveSource(routeId);
         if (sourcePath == null) {
-            _logger.LogWarning("Source path missing for VMAF reference {RouteId}", routeId);
+            Log(job).LogWarning("Source path missing for VMAF reference {RouteId}", routeId);
             return null;
         }
 
-        var probe = await MediaProbe.ProbeAsync(_media, sourcePath, cancellationToken);
+        var probe = await MediaProbe.ProbeAsync(job.Media, sourcePath, cancellationToken);
         if (!probe.Success || probe.ProbeData == null) {
-            _logger.LogWarning("Failed to probe source for VMAF reference {RouteId}: {Error}", routeId, probe.ErrorMessage);
+            Log(job).LogWarning("Failed to probe source for VMAF reference {RouteId}: {Error}", routeId, probe.ErrorMessage);
             return null;
         }
 
         using (probe.ProbeData) {
             if (!TryGetVideoResolution(probe.ProbeData, out var width, out var height)) {
-                _logger.LogWarning("Could not read source resolution for VMAF {RouteId}", routeId);
+                Log(job).LogWarning("Could not read source resolution for VMAF {RouteId}", routeId);
                 return null;
             }
 
@@ -804,7 +796,8 @@ public sealed class TranscodeAnalysisCollector {
     /// The VMAF pass runs after the probe pass, so it grafts its section into the format section
     /// the probe pass already wrote rather than replacing it.
     /// </summary>
-    private async Task MergeVmafIntoFormatSectionAsync(
+    private static async Task MergeVmafIntoFormatSectionAsync(
+        Job job,
         (AnalysisTreeDocument Tree, AnalysisSeriesDocument Series)? stored,
         Guid transcodeId,
         string formatId,
@@ -818,7 +811,7 @@ public sealed class TranscodeAnalysisCollector {
         children.RemoveAll(child => child.Id == vmafSection.Id);
         children.Add(vmafSection);
 
-        await _store.UpsertSectionAsync(
+        await job.Store.UpsertSectionAsync(
             AnalysisOwner.Transcode,
             transcodeId,
             FormatSection(formatId, formatLabel, children, integrity),
@@ -852,8 +845,8 @@ public sealed class TranscodeAnalysisCollector {
         Leaf($"{formatId}.general.encode", "Encoding", "Each rung encoded once, stream-copied into HLS and DASH")
     ];
 
-    private AnalysisTreeNode BuildHlsGeneralSection(TranscodeProfile profile, string routeId, Guid transcodeId, int rungCount) {
-        var masterExists = File.Exists(Path.Combine(_paths.HlsDir(routeId, transcodeId), MediaNames.HlsMaster));
+    private static AnalysisTreeNode BuildHlsGeneralSection(Job job, TranscodeProfile profile, string routeId, Guid transcodeId, int rungCount) {
+        var masterExists = File.Exists(Path.Combine(job.Media.Paths.HlsDir(routeId, transcodeId), MediaNames.HlsMaster));
 
         return Section("hls.general", "General", TranscodeProbeSource, AnalysisSectionStatus.Completed, children: [
             Leaf("hls.general.playlist", "Master playlist", $"hls/{MediaNames.HlsMaster}"),
@@ -865,12 +858,13 @@ public sealed class TranscodeAnalysisCollector {
         ]);
     }
 
-    private AnalysisTreeNode BuildDashGeneralSection(
+    private static AnalysisTreeNode BuildDashGeneralSection(
+        Job job,
         TranscodeProfile profile,
         string routeId,
         Guid transcodeId,
         IReadOnlyList<DashRepresentation> representations) {
-        var manifestPath = Path.Combine(_paths.DashDir(routeId, transcodeId), MediaNames.DashManifest);
+        var manifestPath = Path.Combine(job.Media.Paths.DashDir(routeId, transcodeId), MediaNames.DashManifest);
         var children = new List<AnalysisTreeNode> {
             Leaf("dash.general.manifest", "Manifest", $"dash/{MediaNames.DashManifest}"),
             Leaf("dash.general.format", "Format", "MPEG-DASH / fMP4, audio as a separate adaptation set"),
@@ -1095,8 +1089,8 @@ public sealed class TranscodeAnalysisCollector {
         string? InitSegment,
         List<double>? SegmentDurations);
 
-    private XDocument? LoadMpd(string routeId, Guid transcodeId) {
-        var path = Path.Combine(_paths.DashDir(routeId, transcodeId), MediaNames.DashManifest);
+    private static XDocument? LoadMpd(Job job, string routeId, Guid transcodeId) {
+        var path = Path.Combine(job.Media.Paths.DashDir(routeId, transcodeId), MediaNames.DashManifest);
         if (!File.Exists(path)) {
             return null;
         }
@@ -1104,7 +1098,7 @@ public sealed class TranscodeAnalysisCollector {
         try {
             return XDocument.Load(path);
         } catch (Exception ex) {
-            _logger.LogWarning(ex, "Could not parse MPD {Path}", path);
+            Log(job).LogWarning(ex, "Could not parse MPD {Path}", path);
             return null;
         }
     }

@@ -62,7 +62,6 @@ builder.Services.AddScoped<AnalysisStore>();
 builder.Services.AddScoped<Job>();
 builder.Services.AddScoped<UploadSessionService>();
 builder.Services.AddScoped<VideoCatalogService>();
-builder.Services.AddScoped<TranscodeAnalysisCollector>();
 builder.Services.AddScoped<PlaybackBenchmarkStore>();
 builder.Services.AddScoped<ProcessingPipeline>();
 
