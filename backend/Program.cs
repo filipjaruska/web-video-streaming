@@ -60,7 +60,6 @@ builder.Services.AddSingleton<NetworkLinks>();
 builder.Services.AddScoped<AnalysisStore>();
 // What a job or request may touch, for the static modules that read or write the database.
 builder.Services.AddScoped<Job>();
-builder.Services.AddScoped<UploadSessionService>();
 builder.Services.AddScoped<ProcessingPipeline>();
 
 builder.Services.Configure<FormOptions>(options =>

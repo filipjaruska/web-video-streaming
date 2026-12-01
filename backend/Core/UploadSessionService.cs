@@ -13,35 +13,18 @@ public sealed class SessionUploadResult {
     public Guid? VideoId { get; init; }
 }
 
-public sealed class UploadSessionService {
+public static class UploadSessionService {
     private static readonly string[] AllowedExtensions = [".mp4", ".mov", ".avi", ".mkv", ".webm"];
 
-    private readonly AppDbContext _dbContext;
-    private readonly MediaPaths _paths;
-    private readonly AnalysisStore _analysis;
-    private readonly ILogger<UploadSessionService> _logger;
-    private readonly TimeSpan _awaitingUploadTtl;
+    private static ILogger Log(Job job) => job.Logger(typeof(UploadSessionService));
 
-    public UploadSessionService(
-        AppDbContext dbContext,
-        MediaPaths paths,
-        AnalysisStore analysis,
-        IOptions<UploadOptions> options,
-        ILogger<UploadSessionService> logger) {
-        _dbContext = dbContext;
-        _paths = paths;
-        _analysis = analysis;
-        _logger = logger;
-        _awaitingUploadTtl = TimeSpan.FromMinutes(Math.Max(options.Value.AwaitingUploadTtlMinutes, 1));
-    }
-
-    public async Task<UploadSession> CreateSessionAsync(CancellationToken cancellationToken = default) {
-        await ExpireAbandonedSessionsAsync(cancellationToken);
+    public static async Task<UploadSession> CreateSessionAsync(Job job, UploadOptions options, CancellationToken cancellationToken = default) {
+        await ExpireAbandonedSessionsAsync(job, cancellationToken);
 
         var now = DateTime.UtcNow;
         var video = new Video {
             Id = Guid.NewGuid(),
-            RouteId = await GenerateUniqueRouteIdAsync(cancellationToken),
+            RouteId = await GenerateUniqueRouteIdAsync(job, cancellationToken),
             CreatedAtUtc = now,
             UpdatedAtUtc = now
         };
@@ -54,14 +37,14 @@ public sealed class UploadSessionService {
             ProgressPercent = 0,
             CreatedAtUtc = now,
             UpdatedAtUtc = now,
-            ExpiresAtUtc = now.Add(_awaitingUploadTtl)
+            ExpiresAtUtc = now.Add(options.AwaitingUploadTtl)
         };
 
-        _dbContext.Videos.Add(video);
-        _dbContext.UploadSessions.Add(session);
-        await _dbContext.SaveChangesAsync(cancellationToken);
+        job.Db.Videos.Add(video);
+        job.Db.UploadSessions.Add(session);
+        await job.Db.SaveChangesAsync(cancellationToken);
 
-        _logger.LogInformation(
+        Log(job).LogInformation(
             "Created upload session {SessionId} for draft video {VideoId} ({RouteId})",
             session.Id,
             video.Id,
@@ -69,19 +52,20 @@ public sealed class UploadSessionService {
         return session;
     }
 
-    public async Task<UploadSession?> GetSessionAsync(Guid sessionId, CancellationToken cancellationToken = default) {
-        await ExpireAbandonedSessionsAsync(cancellationToken);
-        return await FindLiveSessionAsync(sessionId, cancellationToken);
+    public static async Task<UploadSession?> GetSessionAsync(Job job, Guid sessionId, CancellationToken cancellationToken = default) {
+        await ExpireAbandonedSessionsAsync(job, cancellationToken);
+        return await FindLiveSessionAsync(job, sessionId, cancellationToken);
     }
 
-    public async Task<UploadSession?> UpdateVideoMetadataAsync(
+    public static async Task<UploadSession?> UpdateVideoMetadataAsync(
+        Job job,
         Guid sessionId,
         string? title,
         string? description,
         CancellationToken cancellationToken = default) {
-        await ExpireAbandonedSessionsAsync(cancellationToken);
+        await ExpireAbandonedSessionsAsync(job, cancellationToken);
 
-        var session = await FindLiveSessionAsync(sessionId, cancellationToken);
+        var session = await FindLiveSessionAsync(job, sessionId, cancellationToken);
         if (session == null) {
             return null;
         }
@@ -92,20 +76,21 @@ public sealed class UploadSessionService {
         session.Video.UpdatedAtUtc = now;
         session.UpdatedAtUtc = now;
 
-        await _dbContext.SaveChangesAsync(cancellationToken);
+        await job.Db.SaveChangesAsync(cancellationToken);
         return session;
     }
 
-    public async Task<SessionUploadResult> UploadFileAsync(
+    public static async Task<SessionUploadResult> UploadFileAsync(
+        Job job,
         Guid sessionId,
         Stream content,
         string fileName,
         long fileSize,
         string? contentType,
         CancellationToken cancellationToken = default) {
-        await ExpireAbandonedSessionsAsync(cancellationToken);
+        await ExpireAbandonedSessionsAsync(job, cancellationToken);
 
-        var session = await FindLiveSessionAsync(sessionId, cancellationToken);
+        var session = await FindLiveSessionAsync(job, sessionId, cancellationToken);
         if (session == null) {
             return Fail("NotFound", "Upload session not found");
         }
@@ -139,10 +124,10 @@ public sealed class UploadSessionService {
         session.ProgressPercent = 5;
         session.CurrentStep = "Uploading file";
         session.UpdatedAtUtc = DateTime.UtcNow;
-        await _dbContext.SaveChangesAsync(cancellationToken);
+        await job.Db.SaveChangesAsync(cancellationToken);
 
         try {
-            await _paths.SaveSourceAsync(session.Video.RouteId, content, cancellationToken);
+            await job.Media.Paths.SaveSourceAsync(session.Video.RouteId, content, cancellationToken);
 
             var uploadedAt = DateTime.UtcNow;
             // Processing starts when the worker reaches this video, which sets the status itself.
@@ -161,9 +146,9 @@ public sealed class UploadSessionService {
             session.Video.PublishedAtUtc = uploadedAt;
             session.Video.UpdatedAtUtc = uploadedAt;
 
-            await _dbContext.SaveChangesAsync(cancellationToken);
+            await job.Db.SaveChangesAsync(cancellationToken);
 
-            _logger.LogInformation(
+            Log(job).LogInformation(
                 "Uploaded source for session {SessionId} route {RouteId} ({Size} bytes)",
                 session.Id,
                 session.Video.RouteId,
@@ -175,12 +160,12 @@ public sealed class UploadSessionService {
                 VideoId = session.Video.Id
             };
         } catch (Exception ex) {
-            _logger.LogError(ex, "Upload failed for session {SessionId}", sessionId);
+            Log(job).LogError(ex, "Upload failed for session {SessionId}", sessionId);
             session.Status = UploadSessionStatus.Failed;
             session.CurrentStep = null;
             session.EstimatedRemainingSeconds = null;
             session.UpdatedAtUtc = DateTime.UtcNow;
-            await _dbContext.SaveChangesAsync(cancellationToken);
+            await job.Db.SaveChangesAsync(cancellationToken);
             return Fail("UploadFailed", ex.Message, session);
         }
     }
@@ -189,21 +174,21 @@ public sealed class UploadSessionService {
     /// How many videos the worker takes before this one: the one processing and every video queued
     /// earlier. Null when the session is not queued.
     /// </summary>
-    public async Task<int?> QueuePositionAsync(UploadSession session, CancellationToken cancellationToken = default) {
+    public static async Task<int?> QueuePositionAsync(Job job, UploadSession session, CancellationToken cancellationToken = default) {
         if (session.Status != UploadSessionStatus.Queued) {
             return null;
         }
 
         // The worker drains its queue in upload order.
-        return await _dbContext.UploadSessions.CountAsync(
+        return await job.Db.UploadSessions.CountAsync(
             other => other.Id != session.Id &&
                      (other.Status == UploadSessionStatus.Processing ||
                       (other.Status == UploadSessionStatus.Queued && other.UploadedAtUtc < session.UploadedAtUtc)),
             cancellationToken);
     }
 
-    private Task<UploadSession?> FindLiveSessionAsync(Guid sessionId, CancellationToken cancellationToken) {
-        return _dbContext.UploadSessions
+    private static Task<UploadSession?> FindLiveSessionAsync(Job job, Guid sessionId, CancellationToken cancellationToken) {
+        return job.Db.UploadSessions
             .Include(session => session.Video)
             .FirstOrDefaultAsync(
                 session => session.Id == sessionId && session.Status != UploadSessionStatus.Expired,
@@ -211,9 +196,9 @@ public sealed class UploadSessionService {
     }
 
     /// <summary>Reaps sessions that were created but never uploaded to, deleting their draft video.</summary>
-    private async Task ExpireAbandonedSessionsAsync(CancellationToken cancellationToken) {
+    private static async Task ExpireAbandonedSessionsAsync(Job job, CancellationToken cancellationToken) {
         var now = DateTime.UtcNow;
-        var stale = await _dbContext.UploadSessions
+        var stale = await job.Db.UploadSessions
             .Include(session => session.Video)
             .Where(session =>
                 session.Status == UploadSessionStatus.AwaitingUpload &&
@@ -225,27 +210,27 @@ public sealed class UploadSessionService {
         }
 
         foreach (var session in stale) {
-            _paths.DeleteVideoTree(session.Video.RouteId);
+            job.Media.Paths.DeleteVideoTree(session.Video.RouteId);
         }
 
         // Analysis reports have no FK, so they are removed explicitly before the cascade. A draft
         // that was never uploaded to should have none, but a crashed run could have left one.
-        await _analysis.DeleteForVideosAsync(
+        await job.Store.DeleteForVideosAsync(
             stale.Select(session => session.VideoId),
             [],
             cancellationToken);
 
-        _dbContext.UploadSessions.RemoveRange(stale);
-        _dbContext.Videos.RemoveRange(stale.Select(session => session.Video));
-        await _dbContext.SaveChangesAsync(cancellationToken);
+        job.Db.UploadSessions.RemoveRange(stale);
+        job.Db.Videos.RemoveRange(stale.Select(session => session.Video));
+        await job.Db.SaveChangesAsync(cancellationToken);
 
-        _logger.LogInformation("Expired {Count} abandoned upload sessions", stale.Count);
+        Log(job).LogInformation("Expired {Count} abandoned upload sessions", stale.Count);
     }
 
-    private async Task<string> GenerateUniqueRouteIdAsync(CancellationToken cancellationToken) {
+    private static async Task<string> GenerateUniqueRouteIdAsync(Job job, CancellationToken cancellationToken) {
         for (var attempt = 0; attempt < 10; attempt++) {
             var candidate = CreateRouteId();
-            if (!await _dbContext.Videos.AnyAsync(video => video.RouteId == candidate, cancellationToken)) {
+            if (!await job.Db.Videos.AnyAsync(video => video.RouteId == candidate, cancellationToken)) {
                 return candidate;
             }
         }

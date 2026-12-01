@@ -54,11 +54,13 @@ public sealed class UploadSessionResponse {
 [ApiController]
 [Route("api/uploadSessions")]
 public class UploadSessionsController : ControllerBase {
-    private readonly UploadSessionService _sessions;
+    private readonly Job _job;
+    private readonly IOptions<UploadOptions> _uploadOptions;
     private readonly ProcessingQueue _queue;
 
-    public UploadSessionsController(UploadSessionService sessions, ProcessingQueue queue) {
-        _sessions = sessions;
+    public UploadSessionsController(Job job, IOptions<UploadOptions> uploadOptions, ProcessingQueue queue) {
+        _job = job;
+        _uploadOptions = uploadOptions;
         _queue = queue;
     }
 
@@ -66,7 +68,7 @@ public class UploadSessionsController : ControllerBase {
     [HttpPost]
     [ProducesResponseType<UploadSessionResponse>(StatusCodes.Status201Created)]
     public async Task<IActionResult> CreateSession(CancellationToken cancellationToken) {
-        var session = await _sessions.CreateSessionAsync(cancellationToken);
+        var session = await UploadSessionService.CreateSessionAsync(_job, _uploadOptions.Value, cancellationToken);
         return CreatedAtAction(nameof(GetSession), new { sessionId = session.Id }, ToResponse(session, queuePosition: null));
     }
 
@@ -74,7 +76,7 @@ public class UploadSessionsController : ControllerBase {
     [ProducesResponseType<UploadSessionResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> GetSession(Guid sessionId, CancellationToken cancellationToken) {
-        var session = await _sessions.GetSessionAsync(sessionId, cancellationToken);
+        var session = await UploadSessionService.GetSessionAsync(_job, sessionId, cancellationToken);
         return session == null
             ? NotFound(new { message = "Upload session not found" })
             : Ok(await RespondAsync(session, cancellationToken));
@@ -88,7 +90,8 @@ public class UploadSessionsController : ControllerBase {
         Guid sessionId,
         [FromBody] UpdateUploadSessionVideoRequest request,
         CancellationToken cancellationToken) {
-        var session = await _sessions.UpdateVideoMetadataAsync(
+        var session = await UploadSessionService.UpdateVideoMetadataAsync(
+            _job,
             sessionId,
             request.Title,
             request.Description,
@@ -112,7 +115,8 @@ public class UploadSessionsController : ControllerBase {
         }
 
         await using var stream = file.OpenReadStream();
-        var result = await _sessions.UploadFileAsync(
+        var result = await UploadSessionService.UploadFileAsync(
+            _job,
             sessionId,
             stream,
             file.FileName,
@@ -137,7 +141,7 @@ public class UploadSessionsController : ControllerBase {
     }
 
     private async Task<UploadSessionResponse> RespondAsync(UploadSession session, CancellationToken cancellationToken) =>
-        ToResponse(session, await _sessions.QueuePositionAsync(session, cancellationToken));
+        ToResponse(session, await UploadSessionService.QueuePositionAsync(_job, session, cancellationToken));
 
     private static UploadSessionResponse ToResponse(UploadSession session, int? queuePosition) {
         var step = ProcessingEta.ParseLabel(session.CurrentStep);

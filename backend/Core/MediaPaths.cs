@@ -59,6 +59,9 @@ public sealed class UploadOptions {
 
     /// <summary>How long a session may sit in AwaitingUpload before it is reaped.</summary>
     public int AwaitingUploadTtlMinutes { get; set; } = 120;
+
+    /// <summary><see cref="AwaitingUploadTtlMinutes"/>, never under a minute.</summary>
+    public TimeSpan AwaitingUploadTtl => TimeSpan.FromMinutes(Math.Max(AwaitingUploadTtlMinutes, 1));
 }
 
 /// <summary>
