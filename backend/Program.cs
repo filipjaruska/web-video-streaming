@@ -53,7 +53,6 @@ builder.Services.AddSingleton<MediaPaths>();
 // The two together, handed to the static media modules.
 builder.Services.AddSingleton<Media>();
 builder.Services.AddSingleton<Transcoder>();
-builder.Services.AddSingleton<VmafAnalyzer>();
 builder.Services.AddSingleton<ProcessingQueue>();
 builder.Services.AddHostedService<ProcessingWorker>();
 builder.Services.AddSingleton<NetworkLinks>();

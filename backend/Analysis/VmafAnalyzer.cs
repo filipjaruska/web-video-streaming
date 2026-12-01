@@ -56,7 +56,7 @@ public sealed class VmafResult {
 }
 
 /// <summary>Full-reference VMAF via ffmpeg libvmaf. Soft-fails when libvmaf is unavailable.</summary>
-public sealed class VmafAnalyzer {
+public static class VmafAnalyzer {
     /// <summary>
     /// The classic model plus NEG. NEG ("no enhancement gain") refuses to reward sharpening and
     /// contrast enhancement that raise the score without restoring source detail, so it is the
@@ -72,17 +72,9 @@ public sealed class VmafAnalyzer {
     public const string PrimaryModelName = "vmaf";
     public const string NegModelName = "neg";
 
-    private readonly ProcessRunner _runner;
-    private readonly Media _media;
-    private readonly ILogger<VmafAnalyzer> _logger;
+    public static async Task<VmafResult> AnalyzeAsync(Media media, VmafRequest request, CancellationToken cancellationToken = default) {
+        var logger = media.Logger(typeof(VmafAnalyzer));
 
-    public VmafAnalyzer(ProcessRunner runner, Media media, ILogger<VmafAnalyzer> logger) {
-        _runner = runner;
-        _media = media;
-        _logger = logger;
-    }
-
-    public async Task<VmafResult> AnalyzeAsync(VmafRequest request, CancellationToken cancellationToken = default) {
         if (!File.Exists(request.ReferencePath)) {
             return Fail($"Reference file not found: {request.ReferencePath}");
         }
@@ -101,29 +93,29 @@ public sealed class VmafAnalyzer {
         var logPath = Path.Combine(tempDir, logName);
 
         try {
-            await _runner.EnsureAvailableAsync("ffmpeg", cancellationToken);
+            await media.Run.EnsureAvailableAsync("ffmpeg", cancellationToken);
 
             var models = request.Models is { Count: > 0 } ? request.Models : DefaultModels;
 
             var frameRate = request.FrameAlignment == VmafFrameAlignment.NormalizeToReference
-                ? await TryGetFrameRateAsync(_media, request.ReferencePath, cancellationToken)
+                ? await TryGetFrameRateAsync(media, request.ReferencePath, cancellationToken)
                 : null;
 
             if (frameRate == null && request.FrameAlignment == VmafFrameAlignment.NormalizeToReference) {
-                _logger.LogWarning(
+                logger.LogWarning(
                     "No frame rate readable from {Reference}; VMAF frames may not align",
                     request.ReferencePath);
             }
 
             var withCambi = true;
-            var run = await RunAsync(request, models, frameRate, withCambi, tempDir, logName, cancellationToken);
+            var run = await RunAsync(media, request, models, frameRate, withCambi, tempDir, logName, cancellationToken);
 
             // Multi-model syntax and the CAMBI feature both need libvmaf 2.x, and the model option
             // survives some fiddly filter-option escaping. Rather than guess at the build, fall back
             // to the primary model with no extra feature and keep going with a usable score — NEG
             // and CAMBI are bonuses, not dependencies.
             if (!run.Success && (models.Count > 1 || withCambi)) {
-                _logger.LogWarning(
+                logger.LogWarning(
                     "Extended VMAF run failed, retrying with {Model} alone: {Error}",
                     models[0].Version,
                     DescribeFailure(run.ErrorMessage ?? run.StdErr));
@@ -131,12 +123,12 @@ public sealed class VmafAnalyzer {
                 TryDeleteFile(logPath);
                 models = [models[0]];
                 withCambi = false;
-                run = await RunAsync(request, models, frameRate, withCambi, tempDir, logName, cancellationToken);
+                run = await RunAsync(media, request, models, frameRate, withCambi, tempDir, logName, cancellationToken);
             }
 
             if (!run.Success) {
                 var message = DescribeFailure(run.ErrorMessage ?? run.StdErr);
-                _logger.LogWarning(
+                logger.LogWarning(
                     "VMAF failed for distorted={Distorted} ref={Reference}: {Error}",
                     request.DistortedPath,
                     request.ReferencePath,
@@ -161,14 +153,15 @@ public sealed class VmafAnalyzer {
 
             return new VmafResult { Success = true, Series = series };
         } catch (Exception ex) {
-            _logger.LogWarning(ex, "VMAF analysis threw for {Distorted}", request.DistortedPath);
+            logger.LogWarning(ex, "VMAF analysis threw for {Distorted}", request.DistortedPath);
             return Fail(ex.Message);
         } finally {
-            TryDeleteDirectory(tempDir, _logger);
+            TryDeleteDirectory(tempDir, logger);
         }
     }
 
-    private async Task<ProcessResult> RunAsync(
+    private static async Task<ProcessResult> RunAsync(
+        Media media,
         VmafRequest request,
         IReadOnlyList<VmafModel> models,
         string? frameRate,
@@ -207,7 +200,7 @@ public sealed class VmafAnalyzer {
             $@"-hide_banner -y -i ""{request.DistortedPath}"" -i ""{request.ReferencePath}"" " +
             $@"-lavfi ""{filter}"" -f null -";
 
-        return await _runner.RunAsync(
+        return await media.Run.RunAsync(
             "ffmpeg",
             args,
             workingDirectory: tempDir,

@@ -28,7 +28,6 @@ public sealed class ProcessingPipeline {
     private readonly MediaPaths _paths;
     private readonly Transcoder _transcoder;
     private readonly Media _media;
-    private readonly VmafAnalyzer _vmaf;
     private readonly SubtitleExtractor _subtitles;
     private readonly AnalysisStore _analysis;
     private readonly TranscodeAnalysisCollector _collector;
@@ -47,7 +46,6 @@ public sealed class ProcessingPipeline {
         MediaPaths paths,
         Transcoder transcoder,
         Media media,
-        VmafAnalyzer vmaf,
         SubtitleExtractor subtitles,
         AnalysisStore analysis,
         TranscodeAnalysisCollector collector,
@@ -61,7 +59,6 @@ public sealed class ProcessingPipeline {
         _paths = paths;
         _transcoder = transcoder;
         _media = media;
-        _vmaf = vmaf;
         _subtitles = subtitles;
         _analysis = analysis;
         _collector = collector;
@@ -312,7 +309,8 @@ public sealed class ProcessingPipeline {
             return StepOutcome.Failed("Source resolution unknown");
         }
 
-        var result = await _vmaf.AnalyzeAsync(
+        var result = await VmafAnalyzer.AnalyzeAsync(
+            _media,
             new VmafRequest {
                 ReferencePath = sourcePath,
                 DistortedPath = sourcePath,

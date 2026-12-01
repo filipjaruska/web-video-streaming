@@ -37,7 +37,6 @@ public sealed class TranscodeAnalysisCollector {
     private readonly MediaPaths _paths;
     private readonly Media _media;
     private readonly ProcessRunner _runner;
-    private readonly VmafAnalyzer _vmaf;
     private readonly AnalysisStore _store;
     private readonly ILogger<TranscodeAnalysisCollector> _logger;
 
@@ -45,13 +44,11 @@ public sealed class TranscodeAnalysisCollector {
         MediaPaths paths,
         Media media,
         ProcessRunner runner,
-        VmafAnalyzer vmaf,
         AnalysisStore store,
         ILogger<TranscodeAnalysisCollector> logger) {
         _paths = paths;
         _media = media;
         _runner = runner;
-        _vmaf = vmaf;
         _store = store;
         _logger = logger;
     }
@@ -756,7 +753,8 @@ public sealed class TranscodeAnalysisCollector {
         var measured = rung.Rate?.AverageBps ?? 0;
         var target = TranscodeProfile.ParseBitrateKbps(rung.Variant.Bitrate) * 1000L;
 
-        var result = await _vmaf.AnalyzeAsync(
+        var result = await VmafAnalyzer.AnalyzeAsync(
+            _media,
             new VmafRequest {
                 ReferencePath = reference.Path,
                 DistortedPath = rung.Path,

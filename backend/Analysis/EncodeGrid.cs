@@ -43,19 +43,16 @@ public sealed class EncodeGrid {
     private const double VertexRateTolerance = 0.01;
 
     private readonly Transcoder _transcoder;
-    private readonly VmafAnalyzer _vmaf;
     private readonly Media _media;
     private readonly AnalysisStore _store;
     private readonly ILogger<EncodeGrid> _logger;
 
     public EncodeGrid(
         Transcoder transcoder,
-        VmafAnalyzer vmaf,
         Media media,
         AnalysisStore store,
         ILogger<EncodeGrid> logger) {
         _transcoder = transcoder;
-        _vmaf = vmaf;
         _media = media;
         _store = store;
         _logger = logger;
@@ -519,7 +516,8 @@ public sealed class EncodeGrid {
 
             point.BitrateBps = bitrateBps;
 
-            var vmaf = await _vmaf.AnalyzeAsync(
+            var vmaf = await VmafAnalyzer.AnalyzeAsync(
+                _media,
                 new VmafRequest {
                     ReferencePath = sourcePath,
                     DistortedPath = outPath,
