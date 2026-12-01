@@ -41,19 +41,16 @@ public class VideosController : ControllerBase {
     private static readonly JsonSerializerOptions ManifestJson = new() { PropertyNameCaseInsensitive = true };
 
     private readonly Job _job;
-    private readonly VideoCatalogService _catalog;
     private readonly AnalysisStore _analysis;
     private readonly MediaPaths _paths;
     private readonly ILogger<VideosController> _logger;
 
     public VideosController(
         Job job,
-        VideoCatalogService catalog,
         AnalysisStore analysis,
         MediaPaths paths,
         ILogger<VideosController> logger) {
         _job = job;
-        _catalog = catalog;
         _analysis = analysis;
         _paths = paths;
         _logger = logger;
@@ -63,7 +60,7 @@ public class VideosController : ControllerBase {
     [ProducesResponseType<ListVideosResponse>(StatusCodes.Status200OK)]
     [ConditionalJson]
     public async Task<IActionResult> ListVideos(CancellationToken cancellationToken) {
-        return Ok(await _catalog.ListPublishedAsync(cancellationToken));
+        return Ok(await VideoCatalogService.ListPublishedAsync(_job, cancellationToken));
     }
 
     [HttpGet("{routeId}/transcodes")]
@@ -71,7 +68,7 @@ public class VideosController : ControllerBase {
     [ProducesResponseType<VideoTranscodesResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> ListTranscodes(string routeId, CancellationToken cancellationToken) {
-        var response = await _catalog.ListTranscodesAsync(routeId, cancellationToken);
+        var response = await VideoCatalogService.ListTranscodesAsync(_job, routeId, cancellationToken);
         return response == null ? NotFound(new { message = "Video not found" }) : Ok(response);
     }
 
@@ -106,7 +103,7 @@ public class VideosController : ControllerBase {
     [ProducesResponseType<VideoSubtitlesResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> ListSubtitles(string routeId, CancellationToken cancellationToken) {
-        var video = await _catalog.GetByRouteIdAsync(routeId, cancellationToken);
+        var video = await VideoCatalogService.GetByRouteIdAsync(_job, routeId, cancellationToken);
         if (video == null) {
             return NotFound(new { message = "Video not found" });
         }
@@ -147,7 +144,7 @@ public class VideosController : ControllerBase {
         string routeId,
         string fileName,
         CancellationToken cancellationToken) {
-        var video = await _catalog.GetByRouteIdAsync(routeId, cancellationToken);
+        var video = await VideoCatalogService.GetByRouteIdAsync(_job, routeId, cancellationToken);
         if (video == null) {
             return NotFound();
         }
@@ -165,7 +162,7 @@ public class VideosController : ControllerBase {
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> GetThumbnail(string routeId, CancellationToken cancellationToken) {
-        var video = await _catalog.GetByRouteIdAsync(routeId, cancellationToken);
+        var video = await VideoCatalogService.GetByRouteIdAsync(_job, routeId, cancellationToken);
         if (video == null) {
             return NotFound();
         }
@@ -200,7 +197,8 @@ public class VideosController : ControllerBase {
         string routeId,
         [FromBody] UpdateVideoRequest request,
         CancellationToken cancellationToken) {
-        var video = await _catalog.UpdateMetadataAsync(
+        var video = await VideoCatalogService.UpdateMetadataAsync(
+            _job,
             routeId,
             request.Title,
             request.Description,
@@ -294,7 +292,7 @@ public class VideosController : ControllerBase {
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> DeleteVideo(string routeId, CancellationToken cancellationToken) {
         try {
-            var deleted = await _catalog.DeleteByRouteIdAsync(routeId, cancellationToken);
+            var deleted = await VideoCatalogService.DeleteByRouteIdAsync(_job, routeId, cancellationToken);
             if (!deleted) {
                 return NotFound(new { message = "Video not found" });
             }

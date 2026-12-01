@@ -13,11 +13,11 @@ public class StreamingController : ControllerBase {
     private const string HlsPlaylistType = "application/vnd.apple.mpegurl";
     private const string DashManifestType = "application/dash+xml";
 
-    private readonly VideoCatalogService _catalog;
+    private readonly Job _job;
     private readonly MediaPaths _paths;
 
-    public StreamingController(VideoCatalogService catalog, MediaPaths paths) {
-        _catalog = catalog;
+    public StreamingController(Job job, MediaPaths paths) {
+        _job = job;
         _paths = paths;
     }
 
@@ -149,7 +149,8 @@ public class StreamingController : ControllerBase {
             parsed = guid;
         }
 
-        return await _catalog.ResolveStreamTranscodeIdAsync(
+        return await VideoCatalogService.ResolveStreamTranscodeIdAsync(
+            _job,
             routeId,
             parsed,
             requireHls: requireHls,

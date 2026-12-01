@@ -16,17 +16,17 @@ public class HttpRangeController : ControllerBase {
     /// <summary>ffprobe once per source file version, not once per HEAD — a benchmark sends one per run.</summary>
     private static readonly ConcurrentDictionary<string, string> CodecCache = new();
 
-    private readonly VideoCatalogService _catalog;
+    private readonly Job _job;
     private readonly MediaPaths _paths;
     private readonly Media _media;
     private readonly ILogger<HttpRangeController> _logger;
 
     public HttpRangeController(
-        VideoCatalogService catalog,
+        Job job,
         MediaPaths paths,
         Media media,
         ILogger<HttpRangeController> logger) {
-        _catalog = catalog;
+        _job = job;
         _paths = paths;
         _media = media;
         _logger = logger;
@@ -36,7 +36,7 @@ public class HttpRangeController : ControllerBase {
     [HttpHead("{routeId}")]
     public async Task<IActionResult> StreamVideo(string routeId, CancellationToken cancellationToken) {
         try {
-            var video = await _catalog.GetByRouteIdAsync(routeId, cancellationToken);
+            var video = await VideoCatalogService.GetByRouteIdAsync(_job, routeId, cancellationToken);
             if (video == null || video.PublishedAtUtc == null) {
                 _logger.LogWarning("Video not found for {RouteId}", routeId);
                 return NotFound(new { message = "Video not found" });

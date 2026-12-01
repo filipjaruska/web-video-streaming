@@ -55,25 +55,11 @@ public sealed class VideoTranscodesResponse {
     public required IReadOnlyList<VideoTranscodeListItem> Transcodes { get; init; }
 }
 
-public sealed class VideoCatalogService {
-    private readonly AppDbContext _dbContext;
-    private readonly MediaPaths _paths;
-    private readonly AnalysisStore _analysis;
-    private readonly ILogger<VideoCatalogService> _logger;
+public static class VideoCatalogService {
+    private static ILogger Log(Job job) => job.Logger(typeof(VideoCatalogService));
 
-    public VideoCatalogService(
-        AppDbContext dbContext,
-        MediaPaths paths,
-        AnalysisStore analysis,
-        ILogger<VideoCatalogService> logger) {
-        _dbContext = dbContext;
-        _paths = paths;
-        _analysis = analysis;
-        _logger = logger;
-    }
-
-    public Task<Video?> GetByRouteIdAsync(string routeId, CancellationToken cancellationToken = default) {
-        return _dbContext.Videos
+    public static Task<Video?> GetByRouteIdAsync(Job job, string routeId, CancellationToken cancellationToken = default) {
+        return job.Db.Videos
             .Include(video => video.ActiveTranscode)
             .FirstOrDefaultAsync(video => video.RouteId == routeId, cancellationToken);
     }
@@ -86,12 +72,13 @@ public sealed class VideoCatalogService {
     /// a published video's session id is never exposed — so without this there is no way to rename
     /// a clip after upload. Length limits match the column constraints and the upload path.
     /// </remarks>
-    public async Task<Video?> UpdateMetadataAsync(
+    public static async Task<Video?> UpdateMetadataAsync(
+        Job job,
         string routeId,
         string? title,
         string? description,
         CancellationToken cancellationToken = default) {
-        var video = await _dbContext.Videos
+        var video = await job.Db.Videos
             .FirstOrDefaultAsync(item => item.RouteId == routeId, cancellationToken);
 
         if (video == null) {
@@ -102,7 +89,7 @@ public sealed class VideoCatalogService {
         video.Description = Trim(description, 4000);
         video.UpdatedAtUtc = DateTime.UtcNow;
 
-        await _dbContext.SaveChangesAsync(cancellationToken);
+        await job.Db.SaveChangesAsync(cancellationToken);
         return video;
     }
 
@@ -121,8 +108,8 @@ public sealed class VideoCatalogService {
         _ => "ready"
     };
 
-    public async Task<ListVideosResponse> ListPublishedAsync(CancellationToken cancellationToken = default) {
-        var videos = await _dbContext.Videos
+    public static async Task<ListVideosResponse> ListPublishedAsync(Job job, CancellationToken cancellationToken = default) {
+        var videos = await job.Db.Videos
             .AsNoTracking()
             .Include(video => video.ActiveTranscode)
             .Where(video => video.PublishedAtUtc != null)
@@ -131,7 +118,7 @@ public sealed class VideoCatalogService {
 
         // The latest session decides whether a published clip is still being processed. The table
         // holds one row per upload, so reading it whole is cheaper than a grouped query.
-        var sessions = await _dbContext.UploadSessions
+        var sessions = await job.Db.UploadSessions
             .AsNoTracking()
             .Select(session => new { session.VideoId, session.Status, session.CreatedAtUtc })
             .ToListAsync(cancellationToken);
@@ -156,10 +143,11 @@ public sealed class VideoCatalogService {
         return new ListVideosResponse { Count = items.Count, Videos = items };
     }
 
-    public async Task<VideoTranscodesResponse?> ListTranscodesAsync(
+    public static async Task<VideoTranscodesResponse?> ListTranscodesAsync(
+        Job job,
         string routeId,
         CancellationToken cancellationToken = default) {
-        var video = await _dbContext.Videos
+        var video = await job.Db.Videos
             .AsNoTracking()
             .Include(item => item.Transcodes)
             .FirstOrDefaultAsync(
@@ -197,13 +185,14 @@ public sealed class VideoCatalogService {
     /// Picks which packaging run should serve a stream: the requested one, or the active one when
     /// none was asked for. Returns null unless it succeeded and produced the required format.
     /// </summary>
-    public async Task<Guid?> ResolveStreamTranscodeIdAsync(
+    public static async Task<Guid?> ResolveStreamTranscodeIdAsync(
+        Job job,
         string routeId,
         Guid? requestedTranscodeId,
         bool requireHls,
         bool requireDash,
         CancellationToken cancellationToken = default) {
-        var video = await _dbContext.Videos
+        var video = await job.Db.Videos
             .AsNoTracking()
             .Include(item => item.Transcodes)
             .FirstOrDefaultAsync(
@@ -229,8 +218,8 @@ public sealed class VideoCatalogService {
         return transcode.Id;
     }
 
-    public async Task<bool> DeleteByRouteIdAsync(string routeId, CancellationToken cancellationToken = default) {
-        var video = await _dbContext.Videos
+    public static async Task<bool> DeleteByRouteIdAsync(Job job, string routeId, CancellationToken cancellationToken = default) {
+        var video = await job.Db.Videos
             .Include(item => item.Transcodes)
             .FirstOrDefaultAsync(item => item.RouteId == routeId, cancellationToken);
 
@@ -239,20 +228,20 @@ public sealed class VideoCatalogService {
         }
 
         // Analysis reports have no FK, so they are removed explicitly before the cascade.
-        await _analysis.DeleteForVideoAsync(
+        await job.Store.DeleteForVideoAsync(
             video.Id,
             video.Transcodes.Select(item => item.Id),
             cancellationToken);
 
         // Break the self-reference first — the FK is SetNull, not Cascade.
         video.ActiveTranscodeId = null;
-        await _dbContext.SaveChangesAsync(cancellationToken);
+        await job.Db.SaveChangesAsync(cancellationToken);
 
-        _dbContext.Videos.Remove(video);
-        await _dbContext.SaveChangesAsync(cancellationToken);
+        job.Db.Videos.Remove(video);
+        await job.Db.SaveChangesAsync(cancellationToken);
 
-        _paths.DeleteVideoTree(routeId);
-        _logger.LogInformation("Deleted video {RouteId} from catalog and storage", routeId);
+        job.Media.Paths.DeleteVideoTree(routeId);
+        Log(job).LogInformation("Deleted video {RouteId} from catalog and storage", routeId);
         return true;
     }
 }
