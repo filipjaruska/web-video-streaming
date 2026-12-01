@@ -65,7 +65,7 @@ public sealed class LadderDerivationResult {
 /// the bitrate where the next one up takes over — such a rung sits off the hull, where a higher
 /// resolution is several VMAF points better at the same rate, and the ladder loses to a fixed one.
 /// </remarks>
-public sealed class LadderDerivation {
+public static class LadderDerivation {
     /// <summary>
     /// The trade-off the whole ladder is built at, in harmonic-mean VMAF per doubling of bitrate.
     /// </summary>
@@ -217,20 +217,15 @@ public sealed class LadderDerivation {
     /// <summary>CAMBI weights the animation ladder is re-derived under, to show how much the chosen weight matters.</summary>
     internal static readonly double[] SensitivityWeights = [0, 0.5, 1, 2];
 
-    private readonly AnalysisStore _store;
-    private readonly ILogger<LadderDerivation> _logger;
-
-    public LadderDerivation(AnalysisStore store, ILogger<LadderDerivation> logger) {
-        _store = store;
-        _logger = logger;
-    }
+    private static ILogger Log(Job job) => job.Logger(typeof(LadderDerivation));
 
     /// <param name="points">This run's own grid — the one stored with the ladder.</param>
     /// <param name="defaultGrid">
     /// The default grid, pooled with <paramref name="points"/> when <see cref="LadderDerivationOptions.Pooled"/>
     /// is set. Read through tagged copies, so the default ladder's stored grid is left as it was.
     /// </param>
-    public async Task<LadderDerivationResult> DeriveAsync(
+    public static async Task<LadderDerivationResult> DeriveAsync(
+        Job job,
         Guid staticTranscodeId,
         IReadOnlyList<EncodeGridPoint> points,
         LadderDerivationOptions options,
@@ -254,7 +249,7 @@ public sealed class LadderDerivation {
             MarkGlobalHull(plan.PooledHull, points);
 
             foreach (var rung in plan.Rungs) {
-                _logger.LogInformation(
+                Log(job).LogInformation(
                     "{Name} {Label}: {Bitrate} kb/s by {Placement} rule{CambiLimit}, setting {Setting} — λ point {LambdaPoint} kb/s, interval [{Low}, {High}] kb/s, predicted harm. VMAF {Predicted:0.##}, CAMBI {Cambi:0.##}",
                     options.ProfileName,
                     rung.Hull.Label,
@@ -291,7 +286,7 @@ public sealed class LadderDerivation {
             var sensitivity = options.CambiPenaltyWeight > 0 ? Sensitivity(candidates, options.CambiLimit) : null;
 
             var animation = options.SeriesKey != "derivedLadder";
-            await _store.MergeSeriesAsync(
+            await job.Store.MergeSeriesAsync(
                 AnalysisOwner.Transcode,
                 staticTranscodeId,
                 animation
@@ -303,13 +298,13 @@ public sealed class LadderDerivation {
                     : new AnalysisSeriesDocument { EncodeGrid = points.ToList(), DerivedLadder = document },
                 cancellationToken);
 
-            await _store.UpsertSectionAsync(
+            await job.Store.UpsertSectionAsync(
                 AnalysisOwner.Transcode,
                 staticTranscodeId,
                 BuildSection(document, options),
                 cancellationToken);
 
-            _logger.LogInformation(
+            Log(job).LogInformation(
                 "Derived {Name} ladder with {Count} rungs at lambda={Lambda:0.###} for static transcode {TranscodeId}; dropped: {Dropped}; warnings: {Warnings}",
                 options.ProfileName,
                 plan.Rungs.Count,
@@ -324,7 +319,7 @@ public sealed class LadderDerivation {
                 Document = document
             };
         } catch (Exception ex) {
-            _logger.LogWarning(ex, "Ladder derivation failed for {TranscodeId}", staticTranscodeId);
+            Log(job).LogWarning(ex, "Ladder derivation failed for {TranscodeId}", staticTranscodeId);
             return Fail(ex.Message);
         }
     }

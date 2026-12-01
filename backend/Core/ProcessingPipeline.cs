@@ -31,7 +31,6 @@ public sealed class ProcessingPipeline {
     private readonly AnalysisStore _analysis;
     private readonly TranscodeAnalysisCollector _collector;
     private readonly EncodeGrid _encodeGrid;
-    private readonly LadderDerivation _ladderDerivation;
     private readonly LadderDerivationSettings _ladderSettings;
     private readonly ILogger<ProcessingPipeline> _logger;
 
@@ -46,7 +45,6 @@ public sealed class ProcessingPipeline {
         AnalysisStore analysis,
         TranscodeAnalysisCollector collector,
         EncodeGrid encodeGrid,
-        LadderDerivation ladderDerivation,
         IOptions<LadderDerivationSettings> ladderSettings,
         ILogger<ProcessingPipeline> logger) {
         _dbContext = dbContext;
@@ -56,7 +54,6 @@ public sealed class ProcessingPipeline {
         _analysis = analysis;
         _collector = collector;
         _encodeGrid = encodeGrid;
-        _ladderDerivation = ladderDerivation;
         _ladderSettings = ladderSettings.Value;
         _logger = logger;
     }
@@ -724,7 +721,8 @@ public sealed class ProcessingPipeline {
         }
 
         await ReportAsync(video, pass.DeriveStep, cancellationToken);
-        var derived = await _ladderDerivation.DeriveAsync(
+        var derived = await LadderDerivation.DeriveAsync(
+            _job,
             staticTranscodeId,
             grid.Points,
             pass.Options,
@@ -874,7 +872,8 @@ public sealed class ProcessingPipeline {
         var facts = await ReadSourceFactsAsync(context.SourcePath, cancellationToken);
         var audio = await EncodeSharedAudioAsync(video, context.SourcePath, cancellationToken);
 
-        var derived = await _ladderDerivation.DeriveAsync(
+        var derived = await LadderDerivation.DeriveAsync(
+            _job,
             context.StaticTranscode.Id,
             grid,
             pass.Options,
