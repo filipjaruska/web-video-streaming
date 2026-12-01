@@ -6,6 +6,9 @@
 //                                                    running backend into data/inputs/ (once)
 //   dotnet run --project checks                      compare every case with data/snapshots/
 //   dotnet run --project checks -- --update          accept the current output as the new snapshot
+//   dotnet run --project checks -- normalize <log> <storageRoot>
+//                                                    mask paths and ids in a PROCESS_LOG command log;
+//                                                    checks/run-commands.ps1 drives the whole run
 //
 // `vp run checks` is the same as the second line. Everything under checks/data/ is measurement data
 // and stays out of git. The inputs are frozen on purpose: re-recording the API goldens must never
@@ -15,6 +18,7 @@ using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
+using System.Text.RegularExpressions;
 using WebWVideoStreamingAPI.Analysis;
 using WebWVideoStreamingAPI.Core;
 using WebWVideoStreamingAPI.Data;
@@ -30,6 +34,10 @@ var dump = new JsonSerializerOptions(AnalysisSchema.Json) {
 
 if (args is ["freeze", var apiUrl]) {
     return await Freeze(apiUrl.TrimEnd('/'));
+}
+
+if (args is ["normalize", var logPath, var storageRoot]) {
+    return Normalize(logPath, storageRoot);
 }
 
 var update = args.Contains("--update");
@@ -245,6 +253,34 @@ List<(string Id, AnalysisSeriesDocument Series, AnalysisSeriesDocument Source)> 
             return (item.Id, packaged.Series, source.Series);
         })
         .ToList();
+}
+
+// ---- Command log ---------------------------------------------------------------------------
+
+// Masks what legitimately differs between two runs over the same upload — where the media lives,
+// generated ids, the temp folder — so the rest can be compared as text. Writes <log>.norm.
+int Normalize(string logPath, string storageRoot) {
+    var text = File.ReadAllText(logPath);
+
+    foreach (var (path, placeholder) in new[] {
+                 (Path.GetFullPath(storageRoot), "<media>"),
+                 (Path.GetFullPath(Path.GetTempPath()), "<temp>")
+             }) {
+        var trimmed = path.TrimEnd('\\', '/');
+        var forward = trimmed.Replace('\\', '/');
+        // Longest form first: the lavfi-escaped one (movie= and VMAF filter arguments) contains the others' tail.
+        foreach (var form in new[] { forward.Replace(":", "\\:"), trimmed, forward }) {
+            text = text.Replace(form, placeholder, StringComparison.OrdinalIgnoreCase);
+        }
+    }
+
+    text = Regex.Replace(text, @"<media>([\\/])[A-Za-z0-9_-]{11}(?=[\\/""'])", "<media>$1<route>");
+    text = Regex.Replace(text, @"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}", "<guid>");
+    text = Regex.Replace(text, @"(?<![0-9a-fA-F])[0-9a-fA-F]{32}(?![0-9a-fA-F])", "<guid>");
+
+    File.WriteAllText(logPath + ".norm", text);
+    Console.WriteLine($"{text.Count(c => c == '\n')} commands -> {logPath}.norm");
+    return 0;
 }
 
 // ---- Helpers -------------------------------------------------------------------------------
