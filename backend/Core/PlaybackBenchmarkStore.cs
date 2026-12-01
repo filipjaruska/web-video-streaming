@@ -135,20 +135,15 @@ public sealed class SaveBenchmarkResult {
 /// throttled in the background, or one that slept, can report a ratio above one or a negative
 /// duration, and a single such row would quietly distort a reported mean.
 /// </remarks>
-public sealed class PlaybackBenchmarkStore {
-    private readonly AppDbContext _dbContext;
-    private readonly ILogger<PlaybackBenchmarkStore> _logger;
+public static class PlaybackBenchmarkStore {
+    private static ILogger Log(Job job) => job.Logger(typeof(PlaybackBenchmarkStore));
 
-    public PlaybackBenchmarkStore(AppDbContext dbContext, ILogger<PlaybackBenchmarkStore> logger) {
-        _dbContext = dbContext;
-        _logger = logger;
-    }
-
-    public async Task<SaveBenchmarkResult> SaveAsync(
+    public static async Task<SaveBenchmarkResult> SaveAsync(
+        Job job,
         string routeId,
         PlaybackBenchmark benchmark,
         CancellationToken cancellationToken = default) {
-        var video = await _dbContext.Videos
+        var video = await job.Db.Videos
             .FirstOrDefaultAsync(item => item.RouteId == routeId, cancellationToken);
 
         if (video == null) {
@@ -174,10 +169,10 @@ public sealed class PlaybackBenchmarkStore {
         benchmark.RecoveryMs = benchmark.RecoveryMs is { } recovery && recovery >= 0 ? recovery : null;
         benchmark.ErrorMessage = Trim(benchmark.ErrorMessage, 2000);
 
-        _dbContext.PlaybackBenchmarks.Add(benchmark);
-        await _dbContext.SaveChangesAsync(cancellationToken);
+        job.Db.PlaybackBenchmarks.Add(benchmark);
+        await job.Db.SaveChangesAsync(cancellationToken);
 
-        _logger.LogInformation(
+        Log(job).LogInformation(
             "Benchmark stored for {RouteId}: {Protocol}/{Algorithm} rep {Repetition} on {Profile}",
             routeId,
             benchmark.Protocol,
@@ -188,10 +183,11 @@ public sealed class PlaybackBenchmarkStore {
         return new SaveBenchmarkResult { Success = true, Benchmark = benchmark };
     }
 
-    public async Task<VideoBenchmarksResponse?> ListAsync(
+    public static async Task<VideoBenchmarksResponse?> ListAsync(
+        Job job,
         string routeId,
         CancellationToken cancellationToken = default) {
-        var video = await _dbContext.Videos
+        var video = await job.Db.Videos
             .AsNoTracking()
             .FirstOrDefaultAsync(item => item.RouteId == routeId, cancellationToken);
 
@@ -199,7 +195,7 @@ public sealed class PlaybackBenchmarkStore {
             return null;
         }
 
-        var rows = await _dbContext.PlaybackBenchmarks
+        var rows = await job.Db.PlaybackBenchmarks
             .AsNoTracking()
             .Where(benchmark => benchmark.VideoId == video.Id)
             .OrderBy(benchmark => benchmark.CreatedAtUtc)
@@ -216,10 +212,11 @@ public sealed class PlaybackBenchmarkStore {
     /// Every run's recorded trace, for metrics derived from the samples themselves (such as the
     /// steady-state quality after the first segment) rather than from the stored per-run columns.
     /// </summary>
-    public async Task<VideoBenchmarkTracesResponse?> ListTracesAsync(
+    public static async Task<VideoBenchmarkTracesResponse?> ListTracesAsync(
+        Job job,
         string routeId,
         CancellationToken cancellationToken = default) {
-        var video = await _dbContext.Videos
+        var video = await job.Db.Videos
             .AsNoTracking()
             .FirstOrDefaultAsync(item => item.RouteId == routeId, cancellationToken);
 
@@ -227,7 +224,7 @@ public sealed class PlaybackBenchmarkStore {
             return null;
         }
 
-        var rows = await _dbContext.PlaybackBenchmarks
+        var rows = await job.Db.PlaybackBenchmarks
             .AsNoTracking()
             .Where(benchmark => benchmark.VideoId == video.Id)
             .OrderBy(benchmark => benchmark.CreatedAtUtc)

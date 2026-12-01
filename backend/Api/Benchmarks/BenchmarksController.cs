@@ -32,11 +32,11 @@ public sealed class SubmitBenchmarkRequest {
 [ApiController]
 [Route("api/benchmarks")]
 public class BenchmarksController : ControllerBase {
-    private readonly PlaybackBenchmarkStore _benchmarks;
+    private readonly Job _job;
     private readonly NetworkLinks _links;
 
-    public BenchmarksController(PlaybackBenchmarkStore benchmarks, NetworkLinks links) {
-        _benchmarks = benchmarks;
+    public BenchmarksController(Job job, NetworkLinks links) {
+        _job = job;
         _links = links;
     }
 
@@ -87,7 +87,7 @@ public class BenchmarksController : ControllerBase {
                 : null
         };
 
-        var result = await _benchmarks.SaveAsync(request.RouteId, benchmark, cancellationToken);
+        var result = await PlaybackBenchmarkStore.SaveAsync(_job, request.RouteId, benchmark, cancellationToken);
         if (!result.Success) {
             return result.ErrorCode switch {
                 "NotFound" => NotFound(new { message = result.Message }),
