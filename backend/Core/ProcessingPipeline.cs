@@ -27,7 +27,7 @@ public sealed class ProcessingPipeline {
     private readonly AppDbContext _dbContext;
     private readonly MediaPaths _paths;
     private readonly Transcoder _transcoder;
-    private readonly MediaProbe _probe;
+    private readonly Media _media;
     private readonly SitiAnalyzer _siti;
     private readonly VmafAnalyzer _vmaf;
     private readonly SubtitleExtractor _subtitles;
@@ -47,7 +47,7 @@ public sealed class ProcessingPipeline {
         AppDbContext dbContext,
         MediaPaths paths,
         Transcoder transcoder,
-        MediaProbe probe,
+        Media media,
         SitiAnalyzer siti,
         VmafAnalyzer vmaf,
         SubtitleExtractor subtitles,
@@ -62,7 +62,7 @@ public sealed class ProcessingPipeline {
         _dbContext = dbContext;
         _paths = paths;
         _transcoder = transcoder;
-        _probe = probe;
+        _media = media;
         _siti = siti;
         _vmaf = vmaf;
         _subtitles = subtitles;
@@ -167,7 +167,7 @@ public sealed class ProcessingPipeline {
     }
 
     private async Task<SourceFacts> ReadSourceFactsAsync(string sourcePath, CancellationToken cancellationToken) {
-        var probe = await _probe.ProbeAsync(sourcePath, cancellationToken);
+        var probe = await MediaProbe.ProbeAsync(_media, sourcePath, cancellationToken);
         if (!probe.Success || probe.ProbeData == null) {
             return SourceFacts.Unknown;
         }
@@ -263,7 +263,7 @@ public sealed class ProcessingPipeline {
         try {
             await ReportAsync(video, PipelineStep.MediaInfo, cancellationToken);
             await RunSourceStepAsync(video, "general", "General", "ffprobe", async ct => {
-                var probe = await _probe.ProbeAsync(sourcePath, ct);
+                var probe = await MediaProbe.ProbeAsync(_media, sourcePath, ct);
                 if (!probe.Success || probe.ProbeData == null) {
                     return StepOutcome.Failed(probe.ErrorMessage ?? "Media probe failed");
                 }
@@ -451,7 +451,7 @@ public sealed class ProcessingPipeline {
             return null;
         }
 
-        var rate = await MediaFormatting.MeasureStreamRateAsync(_probe, path, "a:0", cancellationToken, profile.SegmentDurationSeconds);
+        var rate = await MediaFormatting.MeasureStreamRateAsync(_media, path, "a:0", cancellationToken, profile.SegmentDurationSeconds);
         var nominal = TranscodeProfile.ParseBitrateKbps(profile.AudioBitrate) * 1000L;
 
         return new EncodedAudio(
@@ -584,7 +584,7 @@ public sealed class ProcessingPipeline {
                 continue;
             }
 
-            var rate = await MediaFormatting.MeasureVideoRateAsync(_probe, output, cancellationToken, profile.SegmentDurationSeconds);
+            var rate = await MediaFormatting.MeasureVideoRateAsync(_media, output, cancellationToken, profile.SegmentDurationSeconds);
             encoded.Add(new EncodedRendition(variant, output, rate));
 
             _logger.LogInformation(

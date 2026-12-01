@@ -18,17 +18,17 @@ public class HttpRangeController : ControllerBase {
 
     private readonly VideoCatalogService _catalog;
     private readonly MediaPaths _paths;
-    private readonly MediaProbe _probe;
+    private readonly Media _media;
     private readonly ILogger<HttpRangeController> _logger;
 
     public HttpRangeController(
         VideoCatalogService catalog,
         MediaPaths paths,
-        MediaProbe probe,
+        Media media,
         ILogger<HttpRangeController> logger) {
         _catalog = catalog;
         _paths = paths;
-        _probe = probe;
+        _media = media;
         _logger = logger;
     }
 
@@ -81,7 +81,7 @@ public class HttpRangeController : ControllerBase {
             return cached;
         }
 
-        var probe = await _probe.ProbeAsync(file.FullName, cancellationToken);
+        var probe = await MediaProbe.ProbeAsync(_media, file.FullName, cancellationToken);
         using var document = probe.ProbeData;
         if (document == null || !document.RootElement.TryGetProperty("streams", out var streams)) {
             return null;

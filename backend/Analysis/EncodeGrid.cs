@@ -44,19 +44,19 @@ public sealed class EncodeGrid {
 
     private readonly Transcoder _transcoder;
     private readonly VmafAnalyzer _vmaf;
-    private readonly MediaProbe _probe;
+    private readonly Media _media;
     private readonly AnalysisStore _store;
     private readonly ILogger<EncodeGrid> _logger;
 
     public EncodeGrid(
         Transcoder transcoder,
         VmafAnalyzer vmaf,
-        MediaProbe probe,
+        Media media,
         AnalysisStore store,
         ILogger<EncodeGrid> logger) {
         _transcoder = transcoder;
         _vmaf = vmaf;
-        _probe = probe;
+        _media = media;
         _store = store;
         _logger = logger;
     }
@@ -511,7 +511,7 @@ public sealed class EncodeGrid {
                 return point;
             }
 
-            var bitrateBps = await MeasureVideoBitrateBpsAsync(_probe, outPath, cancellationToken);
+            var bitrateBps = await MeasureVideoBitrateBpsAsync(_media, outPath, cancellationToken);
             if (bitrateBps <= 0) {
                 point.Error = "Could not measure encoded bitrate";
                 return point;
@@ -565,7 +565,7 @@ public sealed class EncodeGrid {
     private async Task<(int Width, int Height)?> ResolveReferenceResolutionAsync(
         string sourcePath,
         CancellationToken cancellationToken) {
-        var probe = await _probe.ProbeAsync(sourcePath, cancellationToken);
+        var probe = await MediaProbe.ProbeAsync(_media, sourcePath, cancellationToken);
         if (!probe.Success || probe.ProbeData == null) {
             return null;
         }

@@ -73,12 +73,12 @@ public sealed class VmafAnalyzer {
     public const string NegModelName = "neg";
 
     private readonly ProcessRunner _runner;
-    private readonly MediaProbe _probe;
+    private readonly Media _media;
     private readonly ILogger<VmafAnalyzer> _logger;
 
-    public VmafAnalyzer(ProcessRunner runner, MediaProbe probe, ILogger<VmafAnalyzer> logger) {
+    public VmafAnalyzer(ProcessRunner runner, Media media, ILogger<VmafAnalyzer> logger) {
         _runner = runner;
-        _probe = probe;
+        _media = media;
         _logger = logger;
     }
 
@@ -106,7 +106,7 @@ public sealed class VmafAnalyzer {
             var models = request.Models is { Count: > 0 } ? request.Models : DefaultModels;
 
             var frameRate = request.FrameAlignment == VmafFrameAlignment.NormalizeToReference
-                ? await TryGetFrameRateAsync(_probe, request.ReferencePath, cancellationToken)
+                ? await TryGetFrameRateAsync(_media, request.ReferencePath, cancellationToken)
                 : null;
 
             if (frameRate == null && request.FrameAlignment == VmafFrameAlignment.NormalizeToReference) {

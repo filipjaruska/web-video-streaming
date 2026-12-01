@@ -111,20 +111,13 @@ public static class VideoRate {
     }
 }
 
-public sealed class MediaProbe {
-    private readonly ProcessRunner _runner;
-    private readonly ILogger<MediaProbe> _logger;
-
-    public MediaProbe(ProcessRunner runner, ILogger<MediaProbe> logger) {
-        _runner = runner;
-        _logger = logger;
-    }
-
-    public async Task<MediaProbeResult> ProbeAsync(string sourcePath, CancellationToken cancellationToken = default) {
+/// <summary>ffprobe: stream metadata and packet lists.</summary>
+public static class MediaProbe {
+    public static async Task<MediaProbeResult> ProbeAsync(Media media, string sourcePath, CancellationToken cancellationToken = default) {
         var args = $"-v quiet -print_format json -show_format -show_streams -show_chapters \"{sourcePath}\"";
 
         try {
-            var result = await _runner.RunAsync(
+            var result = await media.Run.RunAsync(
                 "ffprobe",
                 args,
                 timeout: TimeSpan.FromMinutes(5),
@@ -143,26 +136,28 @@ public sealed class MediaProbe {
                 ProbeData = JsonDocument.Parse(result.StdOut)
             };
         } catch (Exception ex) {
-            _logger.LogWarning(ex, "Media probe failed for {SourcePath}", sourcePath);
+            media.Logger(typeof(MediaProbe)).LogWarning(ex, "Media probe failed for {SourcePath}", sourcePath);
             return Fail(ex.Message);
         }
     }
 
     /// <summary>Every packet of the first video stream, or null when the file cannot be read.</summary>
-    public Task<IReadOnlyList<VideoPacket>?> ProbeVideoPacketsAsync(
+    public static Task<IReadOnlyList<VideoPacket>?> ProbeVideoPacketsAsync(
+        Media media,
         string path,
         CancellationToken cancellationToken = default) =>
-        ProbePacketsAsync(path, "v:0", cancellationToken);
+        ProbePacketsAsync(media, path, "v:0", cancellationToken);
 
     /// <summary>Every packet of one stream (an ffprobe selector such as <c>v:0</c> or <c>a:0</c>), or null.</summary>
-    public async Task<IReadOnlyList<VideoPacket>?> ProbePacketsAsync(
+    public static async Task<IReadOnlyList<VideoPacket>?> ProbePacketsAsync(
+        Media media,
         string path,
         string streamSelector,
         CancellationToken cancellationToken = default) {
         var args = $"-v error -select_streams {streamSelector} -show_entries packet=pts_time,duration_time,size,flags -of json \"{path}\"";
 
         try {
-            var result = await _runner.RunAsync(
+            var result = await media.Run.RunAsync(
                 "ffprobe",
                 args,
                 timeout: TimeSpan.FromMinutes(5),
@@ -193,7 +188,7 @@ public sealed class MediaProbe {
 
             return list;
         } catch (Exception ex) {
-            _logger.LogWarning(ex, "Packet probe failed for {Path}", path);
+            media.Logger(typeof(MediaProbe)).LogWarning(ex, "Packet probe failed for {Path}", path);
             return null;
         }
     }

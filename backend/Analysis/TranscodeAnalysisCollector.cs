@@ -35,7 +35,7 @@ public sealed class TranscodeAnalysisCollector {
     private static readonly (string Id, string Label)[] AllFormats = [(HlsId, "HLS"), (DashId, "DASH")];
 
     private readonly MediaPaths _paths;
-    private readonly MediaProbe _probe;
+    private readonly Media _media;
     private readonly ProcessRunner _runner;
     private readonly SitiAnalyzer _siti;
     private readonly VmafAnalyzer _vmaf;
@@ -44,14 +44,14 @@ public sealed class TranscodeAnalysisCollector {
 
     public TranscodeAnalysisCollector(
         MediaPaths paths,
-        MediaProbe probe,
+        Media media,
         ProcessRunner runner,
         SitiAnalyzer siti,
         VmafAnalyzer vmaf,
         AnalysisStore store,
         ILogger<TranscodeAnalysisCollector> logger) {
         _paths = paths;
-        _probe = probe;
+        _media = media;
         _runner = runner;
         _siti = siti;
         _vmaf = vmaf;
@@ -250,7 +250,7 @@ public sealed class TranscodeAnalysisCollector {
                 variant,
                 path,
                 ParseResolution(variant.Resolution)?.Height ?? 0,
-                await MeasureVideoRateAsync(_probe, path, cancellationToken, profile.SegmentDurationSeconds),
+                await MeasureVideoRateAsync(_media, path, cancellationToken, profile.SegmentDurationSeconds),
                 describe ? await DescribeAsync(path, cancellationToken) : null));
         }
 
@@ -258,7 +258,7 @@ public sealed class TranscodeAnalysisCollector {
     }
 
     private async Task<RungDescription?> DescribeAsync(string path, CancellationToken cancellationToken) {
-        var probe = await _probe.ProbeAsync(path, cancellationToken);
+        var probe = await MediaProbe.ProbeAsync(_media, path, cancellationToken);
         if (!probe.Success || probe.ProbeData == null) {
             return null;
         }
@@ -490,7 +490,7 @@ public sealed class TranscodeAnalysisCollector {
 
         foreach (var rung in rungs) {
             var check = document.Rungs.FirstOrDefault(item => item.Label == rung.Variant.Label);
-            var packets = await _probe.ProbePacketsAsync(rung.Path, "v:0", cancellationToken);
+            var packets = await MediaProbe.ProbePacketsAsync(_media, rung.Path, "v:0", cancellationToken);
             if (packets is not { Count: > 0 }) {
                 problems.Add($"{rung.Variant.Label}: keyframes could not be read");
                 continue;
@@ -538,7 +538,7 @@ public sealed class TranscodeAnalysisCollector {
         double? inputOffset,
         CancellationToken cancellationToken) {
         var hash = await StreamHashAsync(path, cancellationToken);
-        var packets = await _probe.ProbePacketsAsync(path, "v:0", cancellationToken);
+        var packets = await MediaProbe.ProbePacketsAsync(_media, path, "v:0", cancellationToken);
 
         double? delta = null;
         if (packets is { Count: > 0 } && audioStart != null && inputOffset != null) {
@@ -590,7 +590,7 @@ public sealed class TranscodeAnalysisCollector {
     }
 
     private async Task<double?> FirstPtsAsync(string path, string streamSelector, CancellationToken cancellationToken) {
-        var packets = await _probe.ProbePacketsAsync(path, streamSelector, cancellationToken);
+        var packets = await MediaProbe.ProbePacketsAsync(_media, path, streamSelector, cancellationToken);
         return packets is { Count: > 0 } ? packets.Min(packet => packet.PtsTime) : null;
     }
 
@@ -789,7 +789,7 @@ public sealed class TranscodeAnalysisCollector {
             return null;
         }
 
-        var probe = await _probe.ProbeAsync(sourcePath, cancellationToken);
+        var probe = await MediaProbe.ProbeAsync(_media, sourcePath, cancellationToken);
         if (!probe.Success || probe.ProbeData == null) {
             _logger.LogWarning("Failed to probe source for VMAF reference {RouteId}: {Error}", routeId, probe.ErrorMessage);
             return null;

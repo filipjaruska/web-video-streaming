@@ -234,10 +234,10 @@ public static class MediaFormatting {
     /// or null when the file carries no usable rate.
     /// </summary>
     public static async Task<string?> TryGetFrameRateAsync(
-        MediaProbe probe,
+        Media media,
         string path,
         CancellationToken cancellationToken) {
-        var result = await probe.ProbeAsync(path, cancellationToken);
+        var result = await MediaProbe.ProbeAsync(media, path, cancellationToken);
         if (!result.Success || result.ProbeData == null) {
             return null;
         }
@@ -266,10 +266,10 @@ public static class MediaFormatting {
     /// must measure it the same way for their rate-quality points to be comparable.
     /// </summary>
     public static async Task<long> MeasureBitrateBpsAsync(
-        MediaProbe probe,
+        Media media,
         string path,
         CancellationToken cancellationToken) {
-        var result = await probe.ProbeAsync(path, cancellationToken);
+        var result = await MediaProbe.ProbeAsync(media, path, cancellationToken);
         if (!result.Success || result.ProbeData == null) {
             return 0;
         }
@@ -296,31 +296,31 @@ public static class MediaFormatting {
     /// always sit on the same basis. See <see cref="VideoRate.Compute"/>.
     /// </summary>
     public static async Task<long> MeasureVideoBitrateBpsAsync(
-        MediaProbe probe,
+        Media media,
         string path,
         CancellationToken cancellationToken) {
-        var stats = await MeasureVideoRateAsync(probe, path, cancellationToken);
+        var stats = await MeasureVideoRateAsync(media, path, cancellationToken);
         return stats?.AverageBps ?? 0;
     }
 
     /// <summary>Average and per-segment peak of the first video stream, or null when it cannot be read.</summary>
     public static async Task<VideoRateStats?> MeasureVideoRateAsync(
-        MediaProbe probe,
+        Media media,
         string path,
         CancellationToken cancellationToken,
         double segmentSeconds = 6) {
-        var packets = await probe.ProbeVideoPacketsAsync(path, cancellationToken);
+        var packets = await MediaProbe.ProbeVideoPacketsAsync(media, path, cancellationToken);
         return packets == null ? null : VideoRate.Compute(packets, segmentSeconds);
     }
 
     /// <summary>The same measurement for any one stream — used for the shared audio track.</summary>
     public static async Task<VideoRateStats?> MeasureStreamRateAsync(
-        MediaProbe probe,
+        Media media,
         string path,
         string streamSelector,
         CancellationToken cancellationToken,
         double segmentSeconds = 6) {
-        var packets = await probe.ProbePacketsAsync(path, streamSelector, cancellationToken);
+        var packets = await MediaProbe.ProbePacketsAsync(media, path, streamSelector, cancellationToken);
         return packets == null ? null : VideoRate.Compute(packets, segmentSeconds);
     }
 }

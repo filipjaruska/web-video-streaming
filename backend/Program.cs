@@ -52,7 +52,6 @@ builder.Services.AddSingleton<ProcessRunner>();
 builder.Services.AddSingleton<MediaPaths>();
 // The two together, handed to the static media modules.
 builder.Services.AddSingleton<Media>();
-builder.Services.AddSingleton<MediaProbe>();
 builder.Services.AddSingleton<Transcoder>();
 builder.Services.AddSingleton<SitiAnalyzer>();
 builder.Services.AddSingleton<VmafAnalyzer>();

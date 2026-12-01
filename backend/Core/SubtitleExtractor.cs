@@ -62,17 +62,17 @@ public sealed class SubtitleExtractor {
     };
 
     private readonly MediaPaths _paths;
-    private readonly MediaProbe _probe;
+    private readonly Media _media;
     private readonly ProcessRunner _runner;
     private readonly ILogger<SubtitleExtractor> _logger;
 
     public SubtitleExtractor(
         MediaPaths paths,
-        MediaProbe probe,
+        Media media,
         ProcessRunner runner,
         ILogger<SubtitleExtractor> logger) {
         _paths = paths;
-        _probe = probe;
+        _media = media;
         _runner = runner;
         _logger = logger;
     }
@@ -84,7 +84,7 @@ public sealed class SubtitleExtractor {
         try {
             await _runner.EnsureAvailableAsync("ffmpeg", cancellationToken);
 
-            var probe = await _probe.ProbeAsync(sourcePath, cancellationToken);
+            var probe = await MediaProbe.ProbeAsync(_media, sourcePath, cancellationToken);
             if (!probe.Success || probe.ProbeData == null) {
                 return Fail(probe.ErrorMessage ?? "Media probe failed");
             }
