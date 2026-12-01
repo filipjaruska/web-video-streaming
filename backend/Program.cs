@@ -50,6 +50,8 @@ builder.Services.AddDbContext<AppDbContext>((services, options) => options
 // Stateless wrappers around ffmpeg/ffprobe and the media root — safe to share.
 builder.Services.AddSingleton<ProcessRunner>();
 builder.Services.AddSingleton<MediaPaths>();
+// The two together, handed to the static media modules.
+builder.Services.AddSingleton<Media>();
 builder.Services.AddSingleton<MediaProbe>();
 builder.Services.AddSingleton<Transcoder>();
 builder.Services.AddSingleton<SitiAnalyzer>();
@@ -60,6 +62,8 @@ builder.Services.AddSingleton<NetworkLinks>();
 
 // Everything below touches AppDbContext, so it follows the request/job scope.
 builder.Services.AddScoped<AnalysisStore>();
+// What a job or request may touch, for the static modules that read or write the database.
+builder.Services.AddScoped<Job>();
 builder.Services.AddScoped<UploadSessionService>();
 builder.Services.AddScoped<VideoCatalogService>();
 builder.Services.AddScoped<SubtitleExtractor>();
