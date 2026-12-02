@@ -38,6 +38,52 @@ public static class ProcessingPipeline {
 
     private static ILogger Log(PipelineRun run) => run.Job.Logger(typeof(ProcessingPipeline));
 
+    /// <summary>
+    /// What a run knows so far. Each step takes it and returns it with what that step added; nothing
+    /// else passes from one step to the next.
+    /// </summary>
+    private sealed record RunState(Video Video, string SourcePath) {
+        /// <summary>Sizes the time estimate and the encode timeouts.</summary>
+        public SourceFacts Facts { get; init; } = SourceFacts.Unknown;
+
+        /// <summary>The soft failures so far, joined — the run's error message.</summary>
+        public string? Error { get; init; }
+
+        /// <summary>The audio every ladder shares; null without audio, or when encoding it failed.</summary>
+        public EncodedAudio? Audio { get; init; }
+
+        /// <summary>The static ladder. Whether it succeeded is whether the run did.</summary>
+        public PackageResult? Static { get; init; }
+
+        /// <summary>The derived ladders; null when the static ladder failed, so none were attempted.</summary>
+        public DerivedLadderOutcome? Derived { get; init; }
+    }
+
+    private delegate Task<RunState> RunStep(PipelineRun run, RunState state, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// A full run, in order. Each step handles its own failures: a source step marks its section
+    /// failed and the run goes on, a failed ladder is recorded on its transcode, and only an
+    /// exception a step does not catch ends the run.
+    /// </summary>
+    private static readonly RunStep[] Steps = [
+        // Subtitles have to be lifted out first. Normalization maps only video and audio and passes
+        // -sn, then overwrites the source in place, so any subtitle stream not taken before it runs
+        // is gone for good — and MP4 cannot carry the text codecs anyway, which is why the tracks
+        // are served as separate WebVTT side-cars.
+        ExtractSubtitlesAsync,
+
+        // Must run before anything measures the source: it rewrites the file in place, and every
+        // later step (probe, SI/TI, VMAF reference, packaging) should see the normalized copy.
+        NormalizeSourceAsync,
+
+        ReadSourceFactsAsync,
+        AnalyzeSourceAsync,
+        EncodeSharedAudioAsync,
+        PackageStaticLadderAsync,
+        RunDerivedLaddersAsync
+    ];
+
     public static async Task<ProcessingResult> RunAsync(
         Job job,
         LadderRules rules,
@@ -62,63 +108,20 @@ public static class ProcessingPipeline {
         try {
             await ReportAsync(run, video, PipelineStep.Starting, cancellationToken);
 
-            // Subtitles have to be lifted out first. Normalization maps only video and audio and passes
-            // -sn, then overwrites the source in place, so any subtitle stream not taken before it runs
-            // is gone for good — and MP4 cannot carry the text codecs anyway, which is why the tracks
-            // are served as separate WebVTT side-cars.
-            await ExtractSubtitlesAsync(run, video, sourcePath, cancellationToken);
-
-            // Must run before anything measures the source: it rewrites the file in place, and every
-            // later step (probe, SI/TI, VMAF reference, packaging) should see the normalized copy.
-            await NormalizeSourceAsync(run, video, sourcePath, cancellationToken);
-
-            var facts = await ReadSourceFactsAsync(run, sourcePath, cancellationToken);
-            run.Eta.SetWorkload(facts.Frames, (long)facts.Width * facts.Height);
-
-            var error = await RunSourceAnalysisAsync(run, video, sourcePath, facts, cancellationToken);
-
-            await ReportAsync(run, video, PipelineStep.AudioEncode, cancellationToken);
-            var audio = await EncodeSharedAudioAsync(run, video, sourcePath, cancellationToken);
-
-            var staticPackage = await PackageAndAnalyzeAsync(
-                run,
-                video,
-                sourcePath,
-                LadderKind.Static,
-                TranscodeProfile.Default,
-                derivedFrom: null,
-                StaticSteps,
-                audio,
-                facts,
-                cancellationToken);
-
-            error = Combine(error, staticPackage.ErrorMessage);
-
-            Guid? dynamicTranscodeId = null;
-            if (staticPackage.Succeeded) {
-                video.ActiveTranscodeId = staticPackage.Transcode.Id;
-                await run.Job.Db.SaveChangesAsync(cancellationToken);
-
-                var derived = await RunDerivedLaddersAsync(
-                    run,
-                    video,
-                    sourcePath,
-                    staticPackage.Transcode.Id,
-                    audio,
-                    facts,
-                    cancellationToken);
-
-                dynamicTranscodeId = derived.AnimationTranscodeId ?? derived.DynamicTranscodeId;
+            var state = new RunState(video, sourcePath);
+            foreach (var step in Steps) {
+                state = await step(run, state, cancellationToken);
             }
 
+            var staticPackage = state.Static ?? throw new InvalidOperationException("The run ended without a static ladder");
             run.Eta.Finish(DateTime.UtcNow);
             await CompleteSessionsAsync(run, video, staticPackage.Succeeded, cancellationToken);
 
             return new ProcessingResult {
                 Success = staticPackage.Succeeded,
                 TranscodeId = staticPackage.Transcode.Id,
-                DynamicTranscodeId = dynamicTranscodeId,
-                ErrorMessage = error,
+                DynamicTranscodeId = state.Derived?.AnimationTranscodeId ?? state.Derived?.DynamicTranscodeId,
+                ErrorMessage = state.Error,
                 HasHls = staticPackage.HasHls,
                 HasDash = staticPackage.HasDash
             };
@@ -133,6 +136,12 @@ public static class ProcessingPipeline {
     /// <summary>What the rest of the run is sized by: the time estimate's workload and the encode timeouts.</summary>
     private sealed record SourceFacts(int Width, int Height, double DurationSec, long Frames) {
         public static readonly SourceFacts Unknown = new(0, 0, 0, 0);
+    }
+
+    private static async Task<RunState> ReadSourceFactsAsync(PipelineRun run, RunState state, CancellationToken cancellationToken) {
+        var facts = await ReadSourceFactsAsync(run, state.SourcePath, cancellationToken);
+        run.Eta.SetWorkload(facts.Frames, (long)facts.Width * facts.Height);
+        return state with { Facts = facts };
     }
 
     private static async Task<SourceFacts> ReadSourceFactsAsync(PipelineRun run, string sourcePath, CancellationToken cancellationToken) {
@@ -191,12 +200,13 @@ public static class ProcessingPipeline {
     /// Rewrites the upload as a faststart MP4 so the browser can play it progressively. The video
     /// and audio bitstreams are copied, so this changes no measurement downstream.
     /// </summary>
-    private static async Task NormalizeSourceAsync(PipelineRun run, Video video, string sourcePath, CancellationToken cancellationToken) {
-        if (!await Transcoder.NormalizeSourceAsync(run.Job.Media, sourcePath, cancellationToken)) {
+    private static async Task<RunState> NormalizeSourceAsync(PipelineRun run, RunState state, CancellationToken cancellationToken) {
+        var video = state.Video;
+        if (!await Transcoder.NormalizeSourceAsync(run.Job.Media, state.SourcePath, cancellationToken)) {
             Log(run).LogWarning(
                 "Source for {RouteId} could not be normalized to MP4; progressive playback may not work",
                 video.RouteId);
-            return;
+            return state;
         }
 
         // The stored type describes what is on disk, not what was uploaded — the httprange
@@ -204,6 +214,7 @@ public static class ProcessingPipeline {
         video.SourceContentType = "video/mp4";
         video.UpdatedAtUtc = DateTime.UtcNow;
         await run.Job.Db.SaveChangesAsync(cancellationToken);
+        return state;
     }
 
     // —— Source analysis ——————————————————————————————————————————————————
@@ -213,7 +224,8 @@ public static class ProcessingPipeline {
     /// the streams. Soft-fails like the other source steps, so a video with unreadable subtitles
     /// still processes.
     /// </summary>
-    private static async Task ExtractSubtitlesAsync(PipelineRun run, Video video, string sourcePath, CancellationToken cancellationToken) {
+    private static async Task<RunState> ExtractSubtitlesAsync(PipelineRun run, RunState state, CancellationToken cancellationToken) {
+        var (video, sourcePath) = (state.Video, state.SourcePath);
         await ReportAsync(run, video, PipelineStep.Subtitles, cancellationToken);
         await RunSourceStepAsync(run, video, "subtitles", "Subtitles", "ffmpeg-webvtt", async ct => {
             var result = await SubtitleExtractor.ExtractAsync(run.Job.Media, video.RouteId, sourcePath, ct);
@@ -222,9 +234,19 @@ public static class ProcessingPipeline {
                 ? StepOutcome.Ok(sections)
                 : StepOutcome.Failed(result.ErrorMessage ?? "Subtitle extraction failed", sections);
         }, cancellationToken);
+        return state;
     }
 
-    private static async Task<string?> RunSourceAnalysisAsync(
+    /// <summary>
+    /// Media info, SI/TI, the source's CAMBI and the thumbnail. Each is soft on its own; anything
+    /// that escapes them still only adds to the run's error.
+    /// </summary>
+    private static async Task<RunState> AnalyzeSourceAsync(PipelineRun run, RunState state, CancellationToken cancellationToken) {
+        var error = await AnalyzeSourceAsync(run, state.Video, state.SourcePath, state.Facts, cancellationToken);
+        return state with { Error = Combine(state.Error, error) };
+    }
+
+    private static async Task<string?> AnalyzeSourceAsync(
         PipelineRun run,
         Video video,
         string sourcePath,
@@ -411,6 +433,11 @@ public static class ProcessingPipeline {
     /// Null when the source has no audio — or when encoding it failed, in which case the ladders
     /// still package, silently, rather than failing the whole run.
     /// </summary>
+    private static async Task<RunState> EncodeSharedAudioAsync(PipelineRun run, RunState state, CancellationToken cancellationToken) {
+        await ReportAsync(run, state.Video, PipelineStep.AudioEncode, cancellationToken);
+        return state with { Audio = await EncodeSharedAudioAsync(run, state.Video, state.SourcePath, cancellationToken) };
+    }
+
     private static async Task<EncodedAudio?> EncodeSharedAudioAsync(PipelineRun run, Video video, string sourcePath, CancellationToken cancellationToken) {
         var profile = TranscodeProfile.Default;
         var path = run.Job.Media.Paths.SharedAudioFile(video.RouteId);
@@ -441,6 +468,31 @@ public static class ProcessingPipeline {
 
     private static readonly LadderSteps StaticSteps = new(
         PipelineStep.StaticEncode, PipelineStep.StaticPackage, PipelineStep.StaticSiti, PipelineStep.StaticVmaf);
+
+    /// <summary>
+    /// The fixed reference ladder. It serves as soon as it is packaged; whether it succeeded is
+    /// whether the run did.
+    /// </summary>
+    private static async Task<RunState> PackageStaticLadderAsync(PipelineRun run, RunState state, CancellationToken cancellationToken) {
+        var package = await PackageAndAnalyzeAsync(
+            run,
+            state.Video,
+            state.SourcePath,
+            LadderKind.Static,
+            TranscodeProfile.Default,
+            derivedFrom: null,
+            StaticSteps,
+            state.Audio,
+            state.Facts,
+            cancellationToken);
+
+        if (package.Succeeded) {
+            state.Video.ActiveTranscodeId = package.Transcode.Id;
+            await run.Job.Db.SaveChangesAsync(cancellationToken);
+        }
+
+        return state with { Static = package, Error = Combine(state.Error, package.ErrorMessage) };
+    }
 
     private sealed record PackageResult(
         Transcode Transcode,
@@ -616,6 +668,23 @@ public static class ProcessingPipeline {
     /// Entirely soft-fail: the static ladder is already serving, so anything here that goes wrong
     /// is logged and the run still counts as a success.
     /// </remarks>
+    private static async Task<RunState> RunDerivedLaddersAsync(PipelineRun run, RunState state, CancellationToken cancellationToken) {
+        if (state.Static is not { Succeeded: true } staticPackage) {
+            return state;
+        }
+
+        return state with {
+            Derived = await RunDerivedLaddersAsync(
+                run,
+                state.Video,
+                state.SourcePath,
+                staticPackage.Transcode.Id,
+                state.Audio,
+                state.Facts,
+                cancellationToken)
+        };
+    }
+
     private static async Task<DerivedLadderOutcome> RunDerivedLaddersAsync(
         PipelineRun run,
         Video video,
