@@ -29,9 +29,6 @@ public static class TranscodeAnalysisCollector {
     private const string HlsId = "hls";
     private const string DashId = "dash";
 
-    /// <summary>Two segment durations closer than this are the same cut — EXTINF is printed to microseconds.</summary>
-    private const double SegmentToleranceSec = 0.002;
-
     private static readonly (string Id, string Label)[] AllFormats = [(HlsId, "HLS"), (DashId, "DASH")];
 
     private static ILogger Log(Job job) => job.Logger(typeof(TranscodeAnalysisCollector));
@@ -370,7 +367,7 @@ public static class TranscodeAnalysisCollector {
                         check.HlsAverageBandwidthBps = declared.Average;
                     }
 
-                    CompareWithRendition("HLS", check.HlsSha256, check.HlsPackets, check.HlsAvDeltaMs);
+                    PackagingIntegrity.CompareWithRendition(problems, check, "HLS", check.HlsSha256, check.HlsPackets, check.HlsAvDeltaMs, frameMs);
                 }
 
                 if (hasDash) {
@@ -390,47 +387,21 @@ public static class TranscodeAnalysisCollector {
                         TryDeleteFile(concat);
                         check.DashSegmentsSec = representation.SegmentDurations;
                         check.DashBandwidthBps = representation.Bandwidth + (dashAudio?.Bandwidth ?? 0);
-                        CompareWithRendition("DASH", check.DashSha256, check.DashPackets, check.DashAvDeltaMs);
+                        PackagingIntegrity.CompareWithRendition(problems, check, "DASH", check.DashSha256, check.DashPackets, check.DashAvDeltaMs, frameMs);
                     }
                 }
 
-                if (hasHls && hasDash && check.HlsBandwidthBps != check.DashBandwidthBps) {
-                    problems.Add($"{label}: HLS declares {check.HlsBandwidthBps} b/s but the MPD {check.DashBandwidthBps} b/s");
-                }
-
-                void CompareWithRendition(string format, string? hash, int? packets, double? avDeltaMs) {
-                    if (hash == null) {
-                        problems.Add($"{label}: {format} video could not be hashed");
-                    } else if (hash != check.RenditionSha256) {
-                        problems.Add($"{label}: {format} video differs from the encoded rendition");
-                    }
-
-                    if (packets != check.RenditionPackets) {
-                        problems.Add($"{label}: {format} carries {packets} video packets, the rendition {check.RenditionPackets}");
-                    }
-
-                    if (avDeltaMs is { } delta && Math.Abs(delta) > frameMs) {
-                        problems.Add($"{label}: {format} packaging moved audio against video by {delta.ToString("0.#", CultureInfo.InvariantCulture)} ms");
-                    }
+                if (hasHls && hasDash) {
+                    PackagingIntegrity.CompareDeclaredBandwidth(problems, check);
                 }
             }
-
-            var tables = document.Rungs
-                .SelectMany(rung => new[] { rung.HlsSegmentsSec, rung.DashSegmentsSec })
-                .OfType<List<double>>()
-                .Where(table => table.Count > 0)
-                .ToList();
 
             var frameSec = rungs
                 .Select(rung => rung.Rate is { PacketCount: > 0 } rate ? rate.DurationSec / rate.PacketCount : 0)
                 .DefaultIfEmpty(1 / 24.0)
                 .Max();
 
-            document.SegmentTablesIdentical = tables.Count > 0 && tables.All(table => SameCuts(table, tables[0], frameSec));
-            if (!document.SegmentTablesIdentical) {
-                problems.Add("Segment tables differ — " + string.Join("; ", document.Rungs.Select(rung =>
-                    $"{rung.Label} HLS {DescribeSegments(rung.HlsSegmentsSec)}, DASH {DescribeSegments(rung.DashSegmentsSec)}")));
-            }
+            PackagingIntegrity.CheckSegmentTables(document, frameSec);
 
             await VerifyForcedKeyframesAsync(job, document, rungs, segmentSeconds, frameSec, cancellationToken);
 
@@ -466,54 +437,14 @@ public static class TranscodeAnalysisCollector {
         int segmentSeconds,
         double frameSec,
         CancellationToken cancellationToken) {
-        var problems = document.Problems;
-        var halfFrame = frameSec / 2;
-        var before = problems.Count;
-        List<double>? reference = null;
-        string? referenceLabel = null;
-
+        // One rung at a time, so only one packet list is held; what is kept per rung is small.
+        var read = new List<PackagingIntegrity.RungKeyframes>();
         foreach (var rung in rungs) {
-            var check = document.Rungs.FirstOrDefault(item => item.Label == rung.Variant.Label);
             var packets = await MediaProbe.ProbePacketsAsync(job.Media, rung.Path, "v:0", cancellationToken);
-            if (packets is not { Count: > 0 }) {
-                problems.Add($"{rung.Variant.Label}: keyframes could not be read");
-                continue;
-            }
-
-            // Times on the rendition's own timeline, where the encoder forced its keyframes.
-            var start = packets.Min(packet => packet.PtsTime);
-            var frames = packets.Select(packet => packet.PtsTime - start).Order().ToList();
-            var keyframes = packets.Where(packet => packet.Key).Select(packet => packet.PtsTime - start).ToList();
-
-            var forced = new List<double>();
-            for (var boundary = 0.0; boundary <= frames[^1]; boundary += segmentSeconds) {
-                // The keyframe forced for this boundary is on the first frame at or after it — the
-                // encoder's own rule (t ≥ n·segment); the epsilon only absorbs float noise.
-                var frame = frames.First(time => time >= boundary - 1e-6);
-                if (!keyframes.Any(time => Math.Abs(time - frame) < halfFrame)) {
-                    problems.Add($"{rung.Variant.Label}: no keyframe at the {boundary.ToString("0.###", CultureInfo.InvariantCulture)} s segment boundary");
-                }
-
-                forced.Add(Math.Round(frame, 6));
-            }
-
-            if (check != null) {
-                check.ForcedKeyframesSec = forced;
-            }
-
-            if (reference == null) {
-                (reference, referenceLabel) = (forced, rung.Variant.Label);
-            } else if (forced.Count != reference.Count || forced.Zip(reference).Any(pair => Math.Abs(pair.First - pair.Second) >= halfFrame)) {
-                problems.Add(
-                    $"Forced keyframes differ between rungs — {referenceLabel} at {DescribeTimes(reference)}, " +
-                    $"{rung.Variant.Label} at {DescribeTimes(forced)}");
-            }
+            read.Add(PackagingIntegrity.ForcedKeyframes(rung.Variant.Label, packets, segmentSeconds, frameSec));
         }
 
-        document.ForcedKeyframesAligned = problems.Count == before;
-
-        static string DescribeTimes(List<double> times) =>
-            string.Join(", ", times.Select(time => time.ToString("0.###", CultureInfo.InvariantCulture)));
+        PackagingIntegrity.CheckForcedKeyframes(document, read, frameSec);
     }
 
     private static async Task<(string? Hash, int? Packets, double? AvDeltaMs)> InspectPackagedAsync(
@@ -524,21 +455,10 @@ public static class TranscodeAnalysisCollector {
         CancellationToken cancellationToken) {
         var hash = await StreamHashAsync(job, path, cancellationToken);
         var packets = await MediaProbe.ProbePacketsAsync(job.Media, path, "v:0", cancellationToken);
-
-        double? delta = null;
-        if (packets is { Count: > 0 } && audioStart != null && inputOffset != null) {
-            delta = (packets.Min(packet => packet.PtsTime) - audioStart.Value - inputOffset.Value) * 1000;
-        }
-
-        return (hash, packets?.Count, delta);
+        return (hash, packets?.Count, PackagingIntegrity.AvDeltaMs(packets, audioStart, inputOffset));
     }
 
     /// <summary>SHA-256 over the first video stream's packets — equal only for an identical bitstream.</summary>
-    /// <remarks>
-    /// ffmpeg has two output formats for this. Up to 8.0 it prints <c>0,v,SHA256=&lt;hash&gt;</c>;
-    /// later builds print a commented header followed by <c>0, &lt;size&gt;, &lt;hash&gt;</c>, where the
-    /// header's <c>#extradata</c> line carries a hash of its own that must not be taken for the stream's.
-    /// </remarks>
     private static async Task<string?> StreamHashAsync(Job job, string path, CancellationToken cancellationToken) {
         var run = await job.Media.Run.RunAsync(
             "ffmpeg",
@@ -550,28 +470,7 @@ public static class TranscodeAnalysisCollector {
             return null;
         }
 
-        return ParseStreamHash(run.StdOut);
-    }
-
-    internal static string? ParseStreamHash(string output) {
-        foreach (var raw in output.Split('\n')) {
-            var line = raw.Trim();
-            if (line.Length == 0 || line.StartsWith('#')) {
-                continue;
-            }
-
-            var legacy = Regex.Match(line, @"^0,\s*v,\s*SHA256=([0-9a-fA-F]{64})$");
-            if (legacy.Success) {
-                return legacy.Groups[1].Value.ToLowerInvariant();
-            }
-
-            var current = Regex.Match(line, @"^0,\s*\d+,\s*([0-9a-fA-F]{64})$");
-            if (current.Success) {
-                return current.Groups[1].Value.ToLowerInvariant();
-            }
-        }
-
-        return null;
+        return PackagingIntegrity.ParseStreamHash(run.StdOut);
     }
 
     private static async Task<double?> FirstPtsAsync(Job job, string path, string streamSelector, CancellationToken cancellationToken) {
@@ -629,25 +528,8 @@ public static class TranscodeAnalysisCollector {
         return true;
     }
 
-    private static List<double>? ReadExtinf(string playlistPath) {
-        if (!File.Exists(playlistPath)) {
-            return null;
-        }
-
-        var durations = new List<double>();
-        foreach (var line in File.ReadLines(playlistPath)) {
-            if (!line.StartsWith("#EXTINF:", StringComparison.Ordinal)) {
-                continue;
-            }
-
-            var value = line["#EXTINF:".Length..].Split(',')[0];
-            if (double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var duration)) {
-                durations.Add(Math.Round(duration, 6));
-            }
-        }
-
-        return durations;
-    }
+    private static List<double>? ReadExtinf(string playlistPath) =>
+        File.Exists(playlistPath) ? PackagingIntegrity.ParseExtinf(File.ReadLines(playlistPath)) : null;
 
     /// <summary>
     /// Declared BANDWIDTH / AVERAGE-BANDWIDTH per variant playlist URI, read back from the master
@@ -680,48 +562,6 @@ public static class TranscodeAnalysisCollector {
         }
 
         return result;
-    }
-
-    /// <summary>
-    /// Whether two segment tables cut at the same instants. Every segment but the last must match;
-    /// the last may differ by up to one frame, because the muxers disagree only on how they report
-    /// it — the HLS muxer's final EXTINF stops at the last frame's timestamp, while DASH counts that
-    /// frame's duration too (measured 4.171 s against 4.213 s on a one-segment clip).
-    /// </summary>
-    internal static bool SameCuts(IReadOnlyList<double> a, IReadOnlyList<double> b, double frameSec) {
-        if (a.Count != b.Count || a.Count == 0) {
-            return false;
-        }
-
-        for (var i = 0; i < a.Count - 1; i++) {
-            if (Math.Abs(a[i] - b[i]) > SegmentToleranceSec) {
-                return false;
-            }
-        }
-
-        return Math.Abs(a[^1] - b[^1]) <= frameSec + SegmentToleranceSec;
-    }
-
-    /// <summary>"5 × 6.006 s + 0.626 s" — runs of equal durations collapsed.</summary>
-    private static string DescribeSegments(IReadOnlyList<double>? durations) {
-        if (durations is not { Count: > 0 }) {
-            return "—";
-        }
-
-        var parts = new List<string>();
-        for (var i = 0; i < durations.Count;) {
-            var j = i;
-            while (j + 1 < durations.Count && Math.Abs(durations[j + 1] - durations[i]) <= SegmentToleranceSec) {
-                j++;
-            }
-
-            var seconds = durations[i].ToString("0.###", CultureInfo.InvariantCulture);
-            var count = j - i + 1;
-            parts.Add(count > 1 ? $"{count} × {seconds} s" : $"{seconds} s");
-            i = j + 1;
-        }
-
-        return string.Join(" + ", parts);
     }
 
     // —— VMAF ——————————————————————————————————————————————————————————————
@@ -962,7 +802,7 @@ public static class TranscodeAnalysisCollector {
                         ? $"identical to the encoded rendition (SHA-256 {hash[..12]}…)"
                         : $"differs from the encoded rendition ({hash[..12]}… vs {rung.RenditionSha256?[..12]}…)"));
             children.Add(Leaf($"{prefix}.packets", $"{rung.Label} video packets", packets?.ToString(CultureInfo.InvariantCulture) ?? "—"));
-            children.Add(Leaf($"{prefix}.segments", $"{rung.Label} segments", DescribeSegments(segments)));
+            children.Add(Leaf($"{prefix}.segments", $"{rung.Label} segments", PackagingIntegrity.DescribeSegments(segments)));
             children.Add(Leaf(
                 $"{prefix}.av",
                 $"{rung.Label} A/V offset change from packaging",

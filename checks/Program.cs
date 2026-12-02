@@ -108,6 +108,29 @@ IEnumerable<(string Name, Func<string> Run)> Cases() {
         return Dump(VmafAnalyzer.ParseLog(log.RootElement, VmafAnalyzer.DefaultModels));
     }
     );
+    // Forced keyframes on synthetic 13 s, 24 fps packet lists, with 6 s segments.
+    const double frame = 1 / 24.0;
+    var times = Enumerable.Range(0, 13 * 24).Select(i => i * frame).ToList();
+    var gap = times.Where((_, i) => i is not (144 or 145)).ToList();
+    foreach (var (caseName, second) in new (string, List<VideoPacket>?)[] {
+                 ("aligned", Packets(times, times[0], times[144], times[288])),
+                 ("missingBoundary", Packets(times, times[0], times[288])),
+                 ("shifted", Packets(gap, times[0], times[146], times[288])),
+                 ("unreadable", null)
+             }) {
+        yield return ($"integrity.forcedKeyframes.{caseName}", () => {
+            var document = new PackagingIntegrityDocument {
+                Rungs = [new PackagingIntegrityRung { Label = "720p" }, new PackagingIntegrityRung { Label = "360p" }]
+            };
+            PackagingIntegrity.CheckForcedKeyframes(document, [
+                PackagingIntegrity.ForcedKeyframes("720p", Packets(times, times[0], times[144], times[288]), 6, frame),
+                PackagingIntegrity.ForcedKeyframes("360p", second, 6, frame)
+            ], frame);
+            return Dump(document);
+        }
+        );
+    }
+
     yield return ("args.keyframes", () => Transcoder.KeyframeArgs(6) + "\n" + Transcoder.KeyframeArgs(2) + "\n");
 
     var profiles = new (string Name, TranscodeProfile Profile, string? RungTune)[] {
@@ -385,6 +408,9 @@ static TranscodeProfile WithProfile(string? tune, bool decimate) => new() {
     Tune = tune,
     Decimate = decimate
 };
+
+static List<VideoPacket> Packets(List<double> times, params double[] keyframes) =>
+    times.Select(time => new VideoPacket(time, 1 / 24.0, 1000, keyframes.Contains(time))).ToList();
 
 static LadderKind KindOf(string token) => token switch {
     "dynamic" => LadderKind.Dynamic,
