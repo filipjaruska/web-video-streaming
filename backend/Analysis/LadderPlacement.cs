@@ -8,9 +8,9 @@ public static partial class LadderDerivation {
     /// Keeps the highest resolution in the ladder when the envelope left it out: it takes the top
     /// rung's slot (<see cref="Placements.Top"/>). The rung there is taken out, and the highest
     /// resolution goes in at the lowest rate, from that rung's bitrate up, from which its own predicted
-    /// decision quality stays at the displaced rung's, or at <see cref="TopRungFloor"/> when that is
+    /// decision quality stays at the displaced rung's, or at <see cref="LadderRules.TopFloor"/> when that is
     /// higher. When the limit covers the top rung it is then raised until its predicted CAMBI stays
-    /// within <see cref="MaxPredictedCambi"/>. Returns the rung displaced, or null when the highest
+    /// within <see cref="LadderRules.MaxCambi"/>. Returns the rung displaced, or null when the highest
     /// resolution already had a rung.
     /// </summary>
     /// <remarks>
@@ -30,7 +30,8 @@ public static partial class LadderDerivation {
         List<EncodeGridPoint> pooledHull,
         Dictionary<string, string> dropped,
         List<string> warnings,
-        CambiLimitMode cambiLimit) {
+        CambiLimitMode cambiLimit,
+        LadderRules rules) {
         var highest = hulls[0];
         if (rungs.Any(rung => rung.Hull.Height == highest.Height)) {
             return null;
@@ -43,7 +44,7 @@ public static partial class LadderDerivation {
         var measuredTop = highest.Points[^1].BitrateBps;
         var high = Math.Max(start, measuredTop);
         var displacedQuality = displaced.Prediction.DecisionQuality;
-        var targetQuality = Math.Max(displacedQuality, TopRungFloor);
+        var targetQuality = Math.Max(displacedQuality, rules.TopFloor);
         var target = start;
         var reached = true;
 
@@ -60,7 +61,7 @@ public static partial class LadderDerivation {
 
         string? cambiStatus = null;
         if (CambiLimitApplies(cambiLimit, highest, isTopRung: true)) {
-            if (CambiEdge(highest, start, high) is { } cambiEdge) {
+            if (CambiEdge(highest, start, high, rules) is { } cambiEdge) {
                 cambiStatus = Exceeds(cambiEdge, target) ? CambiLimitStatus.Binding : CambiLimitStatus.Met;
                 target = Math.Max(target, cambiEdge);
             } else {
@@ -74,7 +75,7 @@ public static partial class LadderDerivation {
         }
 
         // Rounded up from the edge, never under it: rounding down would ship below the quality kept.
-        var bitrate = ShipBps(target, target, double.PositiveInfinity);
+        var bitrate = ShipBps(target, target, double.PositiveInfinity, rules);
         var prediction = PredictAt(highest, bitrate);
         dropped.Remove(highest.Label);
         rungs.Insert(0, new PlannedRung(
@@ -90,11 +91,11 @@ public static partial class LadderDerivation {
             new EnvelopeWindow(highest.Height, highest.Label, start, double.PositiveInfinity, false),
             HullDeficit(pooledHull, bitrate, prediction.DecisionQuality),
             cambiStatus));
-        var kept = displacedQuality >= TopRungFloor
+        var kept = displacedQuality >= rules.TopFloor
             ? $"{displaced.Hull.Label}'s quality"
-            : string.Create(CultureInfo.InvariantCulture, $"the top rung's floor of {TopRungFloor:0.#}");
+            : string.Create(CultureInfo.InvariantCulture, $"the top rung's floor of {rules.TopFloor:0.#}");
         var landing = cambiStatus == CambiLimitStatus.Binding
-            ? string.Create(CultureInfo.InvariantCulture, $"raised until its predicted CAMBI stays within {MaxPredictedCambi:0.#}")
+            ? string.Create(CultureInfo.InvariantCulture, $"raised until its predicted CAMBI stays within {rules.MaxCambi:0.#}")
             : reached ? $"the lowest rate from which it keeps {kept}" : "its best sample";
         warnings.Add(string.Create(
             CultureInfo.InvariantCulture,
@@ -104,7 +105,7 @@ public static partial class LadderDerivation {
     }
 
     /// <summary>
-    /// Closes gaps wider than ×<see cref="MaxRungGap"/> between adjacent rungs with resolutions the
+    /// Closes gaps wider than ×<see cref="LadderRules.MaxGap"/> between adjacent rungs with resolutions the
     /// ladder does not have yet: a rung goes in at the geometric-mean bitrate, at the resolution best
     /// on the hull there among those between the two rungs' resolutions, and the setting whose own
     /// curve does better for it.
@@ -122,7 +123,8 @@ public static partial class LadderDerivation {
         List<ResolutionHull> hulls,
         Envelope envelope,
         List<EncodeGridPoint> pooledHull,
-        List<string> warnings) {
+        List<string> warnings,
+        LadderRules rules) {
         var unfillable = new HashSet<(int Upper, int Lower)>();
 
         for (var guard = 0; guard < 32; guard++) {
@@ -130,7 +132,7 @@ public static partial class LadderDerivation {
 
             var gapAt = -1;
             for (var i = 0; i + 1 < rungs.Count; i++) {
-                if (rungs[i].BitrateBps > rungs[i + 1].BitrateBps * MaxRungGap * (1 + RateTolerance) &&
+                if (rungs[i].BitrateBps > rungs[i + 1].BitrateBps * rules.MaxGap * (1 + RateTolerance) &&
                     !unfillable.Contains((rungs[i].Hull.Height, rungs[i + 1].Hull.Height))) {
                     gapAt = i;
                     break;
@@ -143,7 +145,7 @@ public static partial class LadderDerivation {
 
             var (upper, lower) = (rungs[gapAt], rungs[gapAt + 1]);
             var target = Math.Sqrt((double)upper.BitrateBps * lower.BitrateBps);
-            var bitrate = ShipBps(target, lower.BitrateBps * 1.0001, upper.BitrateBps * 0.9999);
+            var bitrate = ShipBps(target, lower.BitrateBps * 1.0001, upper.BitrateBps * 0.9999, rules);
 
             // Among the resolutions the ladder lacks that lie between the two rungs' resolutions and
             // were sampled across this rate, the one best on the hull there — the envelope's choice,
@@ -193,29 +195,29 @@ public static partial class LadderDerivation {
 
     /// <summary>
     /// The bitrates a rung may take: no lower than where its resolution starts to win or the floor,
-    /// no higher than where the next resolution up takes over or ×<see cref="MinRungSpacing"/>
+    /// no higher than where the next resolution up takes over or ×<see cref="LadderRules.MinSpacing"/>
     /// below the rung above, whichever bound is tighter on each side.
     /// </summary>
-    private static (Bound Low, Bound High) AdmissibleInterval(EnvelopeWindow window, long? above, string? aboveLabel) {
-        var low = window.LowBps >= BitrateFloorBps
+    private static (Bound Low, Bound High) AdmissibleInterval(EnvelopeWindow window, long? above, string? aboveLabel, LadderRules rules) {
+        var low = window.LowBps >= rules.BitrateFloorBps
             ? new Bound(window.LowBps, Placements.Window, $"the bottom of its {window.Label} window")
-            : new Bound(BitrateFloorBps, Placements.Floor, "the bitrate floor");
+            : new Bound(rules.BitrateFloorBps, Placements.Floor, "the bitrate floor");
 
         var high = new Bound(window.HighBps, Placements.Cap, "the crossover above it");
-        if (above is { } upper && upper / MinRungSpacing < high.Bps) {
-            high = new Bound(upper / MinRungSpacing, Placements.Spacing, $"×{MinRungSpacing} below {aboveLabel}");
+        if (above is { } upper && upper / rules.MinSpacing < high.Bps) {
+            high = new Bound(upper / rules.MinSpacing, Placements.Spacing, $"×{rules.MinSpacing} below {aboveLabel}");
         }
 
         return (low, high);
     }
 
     /// <summary>
-    /// <paramref name="bps"/> rounded to <see cref="RoundToKbps"/> and kept inside the interval —
+    /// <paramref name="bps"/> rounded to <see cref="LadderRules.RoundToKbps"/> and kept inside the interval —
     /// or to whole kb/s when the interval is too narrow to hold a multiple of the coarser step, so
     /// rounding never pushes a rung past its own bounds.
     /// </summary>
-    private static long ShipBps(double bps, double low, double high) {
-        foreach (var step in new[] { RoundToKbps * 1000.0, 1000.0 }) {
+    private static long ShipBps(double bps, double low, double high, LadderRules rules) {
+        foreach (var step in new[] { rules.RoundToKbps * 1000.0, 1000.0 }) {
             var lowest = Math.Ceiling(low * (1 - RateTolerance) / step) * step;
             var highest = Math.Floor(high * (1 + RateTolerance) / step) * step;
             if (lowest <= highest) {
@@ -235,7 +237,7 @@ public static partial class LadderDerivation {
 
     /// <summary>
     /// The lowest rate in [<paramref name="lowBps"/>, <paramref name="highBps"/>] from which the
-    /// predicted CAMBI stays within <see cref="MaxPredictedCambi"/> all the way up to
+    /// predicted CAMBI stays within <see cref="LadderRules.MaxCambi"/> all the way up to
     /// <paramref name="highBps"/> — or null when it is already over the limit at the top, so no
     /// rate inside the interval meets it.
     /// </summary>
@@ -244,8 +246,8 @@ public static partial class LadderDerivation {
     /// wins at each rate is the one whose CAMBI counts. Banding is not monotonic in rate at the low
     /// end, which is why the edge is where it stays within the limit, not merely where it first dips.
     /// </remarks>
-    private static double? CambiEdge(ResolutionHull hull, double lowBps, double highBps) =>
-        Edge(hull, lowBps, highBps, prediction => prediction.Cambi is { } cambi && cambi <= MaxPredictedCambi);
+    private static double? CambiEdge(ResolutionHull hull, double lowBps, double highBps, LadderRules rules) =>
+        Edge(hull, lowBps, highBps, prediction => prediction.Cambi is { } cambi && cambi <= rules.MaxCambi);
 
     /// <summary>
     /// The lowest rate in [<paramref name="lowBps"/>, <paramref name="highBps"/>] from which the
@@ -310,25 +312,25 @@ public static partial class LadderDerivation {
     /// CAMBI limit — so λ is judged on that rung; judging it on the unclamped point would let the two
     /// disagree. Because the edge is applied first, the CAMBI limit takes precedence over the
     /// ceiling: λ can pin the top rung at the edge but never pull it under.</param>
-    internal static (double Lambda, string Rule) ChooseLambda(ResolutionHull top, double low) {
+    internal static (double Lambda, string Rule) ChooseLambda(ResolutionHull top, double low, LadderRules rules) {
         var reachable = top.Points.Max(point => point.DecisionQuality);
-        var lambda = LambdaBaseSlope;
+        var lambda = rules.LambdaBase;
 
         // Larger λ prices bits higher, so it selects a cheaper, lower-quality rung.
-        if (TopQuality(lambda) > TopRungCeiling) {
+        if (TopQuality(lambda) > rules.TopCeiling) {
             // Pinned to the bottom of its window, the top rung may stay above the ceiling at any λ.
             // λ is then raised only as far as it takes to pin it there: beyond that it would squeeze
             // the lower rungs without moving the top one.
             var pinned = TopQuality(lambda * 64);
-            return pinned >= TopRungCeiling
+            return pinned >= rules.TopCeiling
                 ? (Smallest(candidate => TopQuality(candidate) <= pinned + 1e-9, lambda, lambda * 64), LambdaRules.Ceiling)
-                : (Largest(candidate => TopQuality(candidate) >= TopRungCeiling, lambda, lambda * 64), LambdaRules.Ceiling);
+                : (Largest(candidate => TopQuality(candidate) >= rules.TopCeiling, lambda, lambda * 64), LambdaRules.Ceiling);
         }
 
-        if (TopQuality(lambda) < Math.Min(TopRungFloor, reachable)) {
-            return reachable < TopRungFloor
+        if (TopQuality(lambda) < Math.Min(rules.TopFloor, reachable)) {
+            return reachable < rules.TopFloor
                 ? (Largest(candidate => TopQuality(candidate) >= reachable, lambda / 64, lambda), LambdaRules.Reachable)
-                : (Largest(candidate => TopQuality(candidate) >= TopRungFloor, lambda / 64, lambda), LambdaRules.Floor);
+                : (Largest(candidate => TopQuality(candidate) >= rules.TopFloor, lambda / 64, lambda), LambdaRules.Floor);
         }
 
         return (lambda, LambdaRules.Base);
@@ -403,7 +405,7 @@ public static partial class LadderDerivation {
     /// A chosen rung. Grid points are referenced, never written to, so the measured RD data stays
     /// exactly as it was measured.
     /// </summary>
-    /// <param name="BitrateBps">The rate it ships at, rounded to <see cref="RoundToKbps"/>.</param>
+    /// <param name="BitrateBps">The rate it ships at, rounded to <see cref="LadderRules.RoundToKbps"/>.</param>
     /// <param name="Placement">The rule that put it there — see <see cref="Placements"/>.</param>
     /// <param name="Prediction">Its quality read off the hull at <paramref name="BitrateBps"/>.</param>
     /// <param name="LambdaPoint">Its resolution's λ point, where it sits unless clamped.</param>

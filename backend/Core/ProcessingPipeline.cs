@@ -25,12 +25,12 @@ public sealed class ProcessingResult {
 /// </remarks>
 public static class ProcessingPipeline {
     /// <summary>
-    /// What one run carries from step to step: the scope's <see cref="Job"/>, the ladder settings and
+    /// What one run carries from step to step: the scope's <see cref="Job"/>, the ladder rules and
     /// the run's time estimate. Created by each public entry point and never kept beyond it.
     /// </summary>
-    private sealed class PipelineRun(Job job, LadderDerivationSettings settings) {
+    private sealed class PipelineRun(Job job, LadderRules rules) {
         public Job Job { get; } = job;
-        public LadderDerivationSettings Settings { get; } = settings;
+        public LadderRules Rules { get; } = rules;
 
         /// <summary>Replaced once the run knows its video, by one seeded with the last run's stage timings.</summary>
         public ProcessingEtaTracker Eta { get; set; } = new();
@@ -40,10 +40,10 @@ public static class ProcessingPipeline {
 
     public static async Task<ProcessingResult> RunAsync(
         Job job,
-        LadderDerivationSettings settings,
+        LadderRules rules,
         Guid videoId,
         CancellationToken cancellationToken = default) {
-        var run = new PipelineRun(job, settings);
+        var run = new PipelineRun(job, rules);
         var video = await run.Job.Db.Videos
             .Include(item => item.UploadSessions)
             .FirstOrDefaultAsync(item => item.Id == videoId, cancellationToken);
@@ -636,7 +636,7 @@ public static class ProcessingPipeline {
             // The animation ladder pools its tuned grid with the default one just measured, under
             // the configured CAMBI limit.
             var animationPass = AnimationPass with {
-                Options = AnimationPass.Options with { CambiLimit = run.Settings.CambiLimit }
+                Options = AnimationPass.Options with { CambiLimit = run.Rules.AnimationCambiLimit }
             };
 
             var (animationPackage, tunedGrid) = await RunPassAsync(
@@ -648,7 +648,7 @@ public static class ProcessingPipeline {
                 await ReportAsync(run, video, PipelineStep.TuningComparison, cancellationToken);
                 await TuningComparison.CompareAsync(
                     run.Job,
-                    staticTranscodeId, baseGrid, tunedGrid, AnimationPass.Options.Recipe, cancellationToken);
+                    staticTranscodeId, baseGrid, tunedGrid, AnimationPass.Options.Recipe, run.Rules, cancellationToken);
             }
 
             // Best available ladder serves: animation, then dynamic, then the static already set.
@@ -704,6 +704,7 @@ public static class ProcessingPipeline {
             staticTranscodeId,
             sourcePath,
             pass.Options.Recipe,
+            run.Rules,
             pass.CambiPenaltyWeight,
             pass.GridSectionId,
             onProgress: (done, total, ct) => ReportSubAsync(run, video, pass.GridStep, done, total, ct),
@@ -724,6 +725,7 @@ public static class ProcessingPipeline {
             staticTranscodeId,
             grid.Points,
             pass.Options,
+            run.Rules,
             defaultGrid,
             cancellationToken);
 
@@ -804,7 +806,7 @@ public static class ProcessingPipeline {
 
     /// <summary>The pass that builds a derived ladder, with the configured CAMBI limit on the animation one.</summary>
     private static DerivedLadderPass PassFor(PipelineRun run, LadderKind kind) => kind == LadderKind.AnimationTuned
-        ? AnimationPass with { Options = AnimationPass.Options with { CambiLimit = run.Settings.CambiLimit } }
+        ? AnimationPass with { Options = AnimationPass.Options with { CambiLimit = run.Rules.AnimationCambiLimit } }
         : DynamicPass;
 
     /// <summary>
@@ -815,11 +817,11 @@ public static class ProcessingPipeline {
     /// </summary>
     public static async Task<ProcessingResult> RefineGridAsync(
         Job job,
-        LadderDerivationSettings settings,
+        LadderRules rules,
         string routeId,
         LadderKind kind,
         CancellationToken cancellationToken = default) {
-        var run = new PipelineRun(job, settings);
+        var run = new PipelineRun(job, rules);
         var (context, error) = await LoadStoredLadderContextAsync(run, routeId, cancellationToken);
         if (context == null) {
             return new ProcessingResult { Success = false, ErrorMessage = error };
@@ -840,6 +842,7 @@ public static class ProcessingPipeline {
             context.StaticTranscode.Id,
             context.SourcePath,
             pass.Options.Recipe,
+            run.Rules,
             pass.CambiPenaltyWeight,
             pass.GridSectionId,
             defaultGrid: pass.Options.Pooled ? context.Series.EncodeGrid : null,
@@ -861,11 +864,11 @@ public static class ProcessingPipeline {
     /// </summary>
     public static async Task<ProcessingResult> RederiveLadderAsync(
         Job job,
-        LadderDerivationSettings settings,
+        LadderRules rules,
         string routeId,
         LadderKind kind,
         CancellationToken cancellationToken = default) {
-        var run = new PipelineRun(job, settings);
+        var run = new PipelineRun(job, rules);
         if (kind is not (LadderKind.Dynamic or LadderKind.AnimationTuned)) {
             return new ProcessingResult { Success = false, ErrorMessage = "Only derived ladders can be re-derived" };
         }
@@ -890,6 +893,7 @@ public static class ProcessingPipeline {
             context.StaticTranscode.Id,
             grid,
             pass.Options,
+            run.Rules,
             pass.Options.Pooled ? context.Series.EncodeGrid : null,
             cancellationToken);
         if (!derived.Success || derived.Profile == null) {
@@ -952,10 +956,10 @@ public static class ProcessingPipeline {
     /// </summary>
     public static async Task<ProcessingResult> RecomputeComparisonsAsync(
         Job job,
-        LadderDerivationSettings settings,
+        LadderRules rules,
         string routeId,
         CancellationToken cancellationToken = default) {
-        var run = new PipelineRun(job, settings);
+        var run = new PipelineRun(job, rules);
         var (context, error) = await LoadStoredLadderContextAsync(run, routeId, cancellationToken);
         if (context == null) {
             return new ProcessingResult { Success = false, ErrorMessage = error };
@@ -964,7 +968,7 @@ public static class ProcessingPipeline {
         if (context.Series.EncodeGrid is { Count: > 0 } baseGrid && context.Series.EncodeGridAnimation is { Count: > 0 } tunedGrid) {
             await TuningComparison.CompareAsync(
                 run.Job,
-                context.StaticTranscode.Id, baseGrid, tunedGrid, AnimationPass.Options.Recipe, cancellationToken);
+                context.StaticTranscode.Id, baseGrid, tunedGrid, AnimationPass.Options.Recipe, run.Rules, cancellationToken);
         }
 
         var candidates = new List<(LadderKind, Guid)>();

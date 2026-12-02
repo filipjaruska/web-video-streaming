@@ -23,9 +23,10 @@ public static class TuningComparison {
         IReadOnlyList<EncodeGridPoint> baseGrid,
         IReadOnlyList<EncodeGridPoint> tunedGrid,
         EncodeRecipe recipe,
+        LadderRules rules,
         CancellationToken cancellationToken = default) {
         try {
-            var document = Build(baseGrid, tunedGrid, recipe);
+            var document = Build(baseGrid, tunedGrid, recipe, rules);
 
             await job.Store.MergeSeriesAsync(
                 AnalysisOwner.Transcode,
@@ -61,7 +62,9 @@ public static class TuningComparison {
     internal static TuningComparisonDocument Build(
         IReadOnlyList<EncodeGridPoint> baseGrid,
         IReadOnlyList<EncodeGridPoint> tunedGrid,
-        EncodeRecipe recipe) {
+        EncodeRecipe recipe,
+        LadderRules? rules = null) {
+        var floor = (rules ?? LadderRules.Default).QualityFloor;
         var document = new TuningComparisonDocument {
             Tune = recipe.Tune,
             Decimate = recipe.Decimate
@@ -135,7 +138,7 @@ public static class TuningComparison {
             .Where(point => point.Setting != EncodeSettings.Default);
 
         // Same floor the ladder is derived above: below it the harmonic mean measures clipping.
-        static bool AboveFloor(EncodeGridPoint point) => point.RawQuality >= LadderDerivation.QualityFloor;
+        bool AboveFloor(EncodeGridPoint point) => point.RawQuality >= floor;
 
         static RateQualityPoint ToRateQuality(EncodeGridPoint point) => new(point.BitrateBps, point.RawQuality);
     }

@@ -90,6 +90,7 @@ return changed == 0 ? 0 : 1;
 // ---- Cases ---------------------------------------------------------------------------------
 
 IEnumerable<(string Name, Func<string> Run)> Cases() {
+    yield return ("rules.default", () => Dump(LadderRules.Default));
     yield return ("args.keyframes", () => Transcoder.KeyframeArgs(6) + "\n" + Transcoder.KeyframeArgs(2) + "\n");
 
     var profiles = new (string Name, TranscodeProfile Profile, string? RungTune)[] {

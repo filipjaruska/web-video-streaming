@@ -55,7 +55,7 @@ public sealed class ProcessingWorker : BackgroundService {
                 using var scope = _scopeFactory.CreateScope();
                 var result = await ProcessingPipeline.RunAsync(
                     scope.ServiceProvider.GetRequiredService<Job>(),
-                    scope.ServiceProvider.GetRequiredService<IOptions<LadderDerivationSettings>>().Value,
+                    scope.ServiceProvider.GetRequiredService<IOptions<LadderRules>>().Value,
                     job.VideoId,
                     stoppingToken);
 

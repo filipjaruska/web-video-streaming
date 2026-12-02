@@ -227,13 +227,13 @@ public class VideosController : ControllerBase {
     public async Task<IActionResult> RederiveLadder(
         string routeId,
         string ladder,
-        [FromServices] IOptions<LadderDerivationSettings> ladderSettings,
+        [FromServices] IOptions<LadderRules> ladderRules,
         CancellationToken cancellationToken) {
         if (DerivedLadderKind(ladder) is not { } kind) {
             return BadRequest(new { message = "ladder must be 'dynamic' or 'animation'" });
         }
 
-        var result = await ProcessingPipeline.RederiveLadderAsync(_job, ladderSettings.Value, routeId, kind, cancellationToken);
+        var result = await ProcessingPipeline.RederiveLadderAsync(_job, ladderRules.Value, routeId, kind, cancellationToken);
         return result.Success
             ? Ok(new { routeId, ladder, transcodeId = result.TranscodeId?.ToString("N") })
             : BadRequest(new { message = result.ErrorMessage });
@@ -250,13 +250,13 @@ public class VideosController : ControllerBase {
     public async Task<IActionResult> RefineGrid(
         string routeId,
         string ladder,
-        [FromServices] IOptions<LadderDerivationSettings> ladderSettings,
+        [FromServices] IOptions<LadderRules> ladderRules,
         CancellationToken cancellationToken) {
         if (DerivedLadderKind(ladder) is not { } kind) {
             return BadRequest(new { message = "ladder must be 'dynamic' or 'animation'" });
         }
 
-        var result = await ProcessingPipeline.RefineGridAsync(_job, ladderSettings.Value, routeId, kind, cancellationToken);
+        var result = await ProcessingPipeline.RefineGridAsync(_job, ladderRules.Value, routeId, kind, cancellationToken);
         return result.Success
             ? Ok(new { routeId, ladder })
             : BadRequest(new { message = result.ErrorMessage });
@@ -272,9 +272,9 @@ public class VideosController : ControllerBase {
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     public async Task<IActionResult> RecomputeComparisons(
         string routeId,
-        [FromServices] IOptions<LadderDerivationSettings> ladderSettings,
+        [FromServices] IOptions<LadderRules> ladderRules,
         CancellationToken cancellationToken) {
-        var result = await ProcessingPipeline.RecomputeComparisonsAsync(_job, ladderSettings.Value, routeId, cancellationToken);
+        var result = await ProcessingPipeline.RecomputeComparisonsAsync(_job, ladderRules.Value, routeId, cancellationToken);
         return result.Success
             ? Ok(new { routeId })
             : BadRequest(new { message = result.ErrorMessage });

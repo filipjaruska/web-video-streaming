@@ -50,6 +50,7 @@ public static class EncodeGrid {
         Guid staticTranscodeId,
         string sourcePath,
         EncodeRecipe recipe,
+        LadderRules rules,
         double cambiPenaltyWeight = 0,
         string sectionId = "encodeGrid",
         Func<int, int, CancellationToken, Task>? onProgress = null,
@@ -107,12 +108,12 @@ public static class EncodeGrid {
                     ? LadderDerivation.Pool(points, defaultGrid, cambiPenaltyWeight)
                     : points;
 
-                var plan = LadderDerivation.Plan(candidates, cambiLimit: cambiLimit);
+                var plan = LadderDerivation.Plan(candidates, cambiLimit: cambiLimit, rules: rules);
                 if (plan.Error != null) {
                     break;
                 }
 
-                var next = NextTargets(candidates, plan, variants)
+                var next = NextTargets(candidates, plan, variants, rules)
                     .FirstOrDefault(target => points.Count(point => point.Height == target.Height) < MaxSamplesPerResolution);
 
                 if (next == null) {
@@ -197,7 +198,7 @@ public static class EncodeGrid {
     /// Priority 2 — a rung clamped to a bound of its admissible interval: sample at the rung's own
     /// rate, so its predicted quality rests on a nearby sample. Also a resolution whose interval
     /// lies past its highest sample: sample inside that interval. And on a pooled grid, a rung on
-    /// a hull segment that jumps more than ×<see cref="LadderDerivation.MaxRungGap"/> from one
+    /// a hull segment that jumps more than ×<see cref="LadderRules.MaxGap"/> from one
     /// setting's lowest-CRF sample to the other setting: extend the lower setting's curve into the
     /// jump, which otherwise no rule samples.
     /// Priority 3 — each crossover: sample the resolution taking over, and extend the lower one
@@ -214,7 +215,9 @@ public static class EncodeGrid {
     internal static List<GridTarget> NextTargets(
         IReadOnlyList<EncodeGridPoint> points,
         LadderDerivation.LadderPlan plan,
-        IReadOnlyList<TranscodeVariant> variants) {
+        IReadOnlyList<TranscodeVariant> variants,
+        LadderRules? rules = null) {
+        rules ??= LadderRules.Default;
         var ok = points.Where(point => string.IsNullOrEmpty(point.Error) && point.BitrateBps > 0).ToList();
         var sampled = points.Select(point => (point.Height, point.Crf, point.Setting)).ToHashSet();
         var variantByHeight = variants
@@ -235,7 +238,7 @@ public static class EncodeGrid {
                 : null;
 
         // The pooled hull segment a rung's rate falls on, coming from below, when it joins two
-        // settings more than ×MaxRungGap apart and the lower vertex is its setting's lowest CRF: the
+        // settings more than ×MaxGap apart and the lower vertex is its setting's lowest CRF: the
         // hull bridges a range neither curve was sampled in, and λ reads the rung off that bridge.
         (EncodeGridPoint Lower, EncodeGridPoint Upper)? SettingJump(LadderDerivation.PlannedRung rung) {
             var vertices = rung.Hull.Points;
@@ -252,7 +255,7 @@ public static class EncodeGrid {
 
                 var lowerSamples = SamplesAt(rung.Hull.Height, lower.Setting);
                 return lower.Setting != upper.Setting &&
-                       upper.BitrateBps > lower.BitrateBps * LadderDerivation.MaxRungGap &&
+                       upper.BitrateBps > lower.BitrateBps * rules.MaxGap &&
                        lowerSamples.Count > 0 &&
                        lowerSamples[0].Crf == lower.Crf
                     ? (lower, upper)
@@ -272,7 +275,7 @@ public static class EncodeGrid {
                 return;
             }
 
-            if (PredictQuality(SamplesAt(height, setting), value) is { } predicted && predicted < LadderDerivation.QualityFloor) {
+            if (PredictQuality(SamplesAt(height, setting), value) is { } predicted && predicted < rules.QualityFloor) {
                 return;
             }
 

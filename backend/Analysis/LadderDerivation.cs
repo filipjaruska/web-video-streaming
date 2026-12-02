@@ -31,19 +31,11 @@ public sealed record LadderDerivationOptions(
         new("animation-pooled", EncodeRecipe.Animation, CambiPenaltyWeight: 0.5, SeriesKey: "animationLadder", Pooled: true);
 }
 
-/// <summary>Which rungs the CAMBI limit (<see cref="LadderDerivation.MaxPredictedCambi"/>) applies to.</summary>
+/// <summary>Which rungs the CAMBI limit (<see cref="LadderRules.MaxCambi"/>) applies to.</summary>
 public enum CambiLimitMode {
     Off,
     TopRung,
     AtLeast720p
-}
-
-/// <summary>Configuration section <c>LadderDerivation</c>.</summary>
-public sealed class LadderDerivationSettings {
-    public const string SectionName = "LadderDerivation";
-
-    /// <summary>Which rungs of the animation ladder are held to the CAMBI limit.</summary>
-    public CambiLimitMode CambiLimit { get; set; } = CambiLimitMode.Off;
 }
 
 public sealed class LadderDerivationResult {
@@ -66,79 +58,9 @@ public sealed class LadderDerivationResult {
 /// resolution is several VMAF points better at the same rate, and the ladder loses to a fixed one.
 /// </remarks>
 public static partial class LadderDerivation {
-    /// <summary>
-    /// The trade-off the whole ladder is built at, in harmonic-mean VMAF per doubling of bitrate.
-    /// </summary>
-    /// <remarks>
-    /// λ is the primary control, not a derived quantity, and in log-rate space it has a directly
-    /// readable meaning: keep buying bits while doubling the bitrate still returns at least this
-    /// much quality, and stop once it does not. That is what makes the ladder content-adaptive —
-    /// a curve that saturates early stops early and lands cheap, while one that keeps climbing is
-    /// followed further up. Driving selection off an absolute quality target instead inverts this:
-    /// on hard content the target is only reachable far past the point of diminishing returns, and
-    /// the ladder dutifully pays for it.
-    /// </remarks>
-    private const double LambdaBaseSlope = 4.0;
-
-    /// <summary>
-    /// Quality range the top rung is kept inside regardless of slope. The ceiling stops λ paying
-    /// for quality no viewer can distinguish; the floor stops exceptionally hard
-    /// content from shipping a top rung that is visibly poor when the hull could do better.
-    /// </summary>
-    private const double TopRungCeiling = 95.0;
-
-    private const double TopRungFloor = 88.0;
-
-    /// <summary>
-    /// Harmonic-mean VMAF below which a grid sample is left out of hull construction.
-    /// </summary>
-    /// <remarks>
-    /// VMAF is clipped at zero, so below roughly 20 the harmonic mean is driven by clipped frames
-    /// (the lowest resolutions at high CRF score a harmonic mean well under 1) and the curve's slope
-    /// measures clipping rather than rate. Such points would also anchor the convex hull and produce
-    /// crossovers that describe nothing real. The floor stays low on purpose: under the HD model the
-    /// lowest resolutions top out in the 40s and win only between roughly 25 and 45, so a higher
-    /// floor would delete a resolution by fiat instead of letting the envelope decide.
-    /// </remarks>
-    internal const double QualityFloor = 20.0;
-
-    /// <summary>
-    /// Predicted CAMBI a rung held to the limit may not exceed. Netflix's CAMBI documentation puts
-    /// the point where banding starts to become slightly annoying at around 5.
-    /// </summary>
-    internal const double MaxPredictedCambi = 5.0;
-
-    /// <summary>
-    /// Adjacent rungs must differ by at least this factor in bitrate. Two rungs a few percent
-    /// apart give an ABR algorithm nothing to choose between while costing a full extra encode.
-    /// </summary>
-    private const double MinRungSpacing = 1.5;
-
-    /// <summary>
-    /// Widest step allowed between adjacent rungs; a wider one gets a rung inserted at its geometric
-    /// mean (<see cref="Placements.Gap"/>). Just above ×2 the halves come out at about ×1.41, a little
-    /// under <see cref="MinRungSpacing"/>, which governs only where λ places a rung.
-    /// </summary>
-    internal const double MaxRungGap = 2.0;
-
     /// <summary>Adjacent rungs further apart than this are reported: one rung per resolution cannot fill the gap.</summary>
     private const double GapRatioWarning = 2.5;
-
     private const double GapQualityWarning = 20.0;
-
-    /// <summary>
-    /// Lowest bitrate a rung is shipped at — the lower bound of every admissible interval. Enforced
-    /// during selection, with the rung's quality predicted at the rate it ships at: raising the
-    /// shipped number afterwards left the prediction at the lower rate, and several rungs raised to
-    /// the same floor collapsed into identical bitrates.
-    /// </summary>
-    internal const long BitrateFloorBps = 100_000;
-
-    /// <summary>
-    /// Rounding applied to the shipped bitrates. Kept fine: 50 kb/s steps would be ±7 % on a
-    /// 370 kb/s rung — about 2.6 VMAF on a curve climbing 26 points per doubling.
-    /// </summary>
-    private const int RoundToKbps = 10;
 
     /// <summary>How <see cref="ChooseLambda"/> arrived at λ, stored so the value can be traced back to its rule.</summary>
     internal static class LambdaRules {
@@ -174,25 +96,25 @@ public static partial class LadderDerivation {
         /// <summary>Lowered to the crossover above which the next resolution up is the better one.</summary>
         public const string Cap = "cap";
 
-        /// <summary>Lowered to ×<see cref="MinRungSpacing"/> below the rung above.</summary>
+        /// <summary>Lowered to ×<see cref="LadderRules.MinSpacing"/> below the rung above.</summary>
         public const string Spacing = "spacing";
 
-        /// <summary>Raised to <see cref="BitrateFloorBps"/>.</summary>
+        /// <summary>Raised to <see cref="LadderRules.BitrateFloorBps"/>.</summary>
         public const string Floor = "floor";
 
-        /// <summary>Raised to the lowest rate whose predicted CAMBI stays within <see cref="MaxPredictedCambi"/>.</summary>
+        /// <summary>Raised to the lowest rate whose predicted CAMBI stays within <see cref="LadderRules.MaxCambi"/>.</summary>
         public const string Cambi = "cambi";
 
         /// <summary>
         /// A resolution the ladder did not have, inserted at the geometric mean of a gap wider than
-        /// ×<see cref="MaxRungGap"/> between the rungs either side.
+        /// ×<see cref="LadderRules.MaxGap"/> between the rungs either side.
         /// </summary>
         public const string Gap = "gap";
 
         /// <summary>
         /// The highest resolution, put in the top rung's slot although it never wins on the envelope:
         /// every ladder includes it. Taken at the lowest rate, from the displaced rung's up, where its
-        /// own curve keeps that rung's decision quality (at least <see cref="TopRungFloor"/>), then
+        /// own curve keeps that rung's decision quality (at least <see cref="LadderRules.TopFloor"/>), then
         /// raised for the CAMBI limit when it applies.
         /// </summary>
         public const string Top = "top";
@@ -228,6 +150,7 @@ public static partial class LadderDerivation {
         Guid staticTranscodeId,
         IReadOnlyList<EncodeGridPoint> points,
         LadderDerivationOptions options,
+        LadderRules rules,
         IReadOnlyList<EncodeGridPoint>? defaultGrid = null,
         CancellationToken cancellationToken = default) {
         // Persisted with the points, so the stored grid reproduces exactly the decisions made here.
@@ -240,7 +163,7 @@ public static partial class LadderDerivation {
                 ? Pool(points, defaultGrid, options.CambiPenaltyWeight)
                 : points;
 
-            var plan = Plan(candidates, cambiLimit: options.CambiLimit);
+            var plan = Plan(candidates, cambiLimit: options.CambiLimit, rules: rules);
             if (plan.Error != null) {
                 return Fail(plan.Error);
             }
@@ -278,11 +201,11 @@ public static partial class LadderDerivation {
                 Decimate = options.Recipe.Decimate
             };
 
-            var document = BuildDocument(plan, profile.Name, derivedVariants, options.CambiPenaltyWeight);
+            var document = BuildDocument(plan, profile.Name, derivedVariants, options.CambiPenaltyWeight, rules);
             document.Pooled = !ReferenceEquals(candidates, points);
             document.CambiLimit = options.CambiLimit == CambiLimitMode.Off ? null : options.CambiLimit.ToString();
-            document.MaxPredictedCambi = options.CambiLimit == CambiLimitMode.Off ? null : MaxPredictedCambi;
-            var sensitivity = options.CambiPenaltyWeight > 0 ? Sensitivity(candidates, options.CambiLimit) : null;
+            document.MaxPredictedCambi = options.CambiLimit == CambiLimitMode.Off ? null : rules.MaxCambi;
+            var sensitivity = options.CambiPenaltyWeight > 0 ? Sensitivity(candidates, options.CambiLimit, rules) : null;
 
             var animation = options.SeriesKey != "derivedLadder";
             await job.Store.MergeSeriesAsync(
@@ -300,7 +223,7 @@ public static partial class LadderDerivation {
             await job.Store.UpsertSectionAsync(
                 AnalysisOwner.Transcode,
                 staticTranscodeId,
-                BuildSection(document, options),
+                BuildSection(document, options, rules),
                 cancellationToken);
 
             Log(job).LogInformation(
@@ -417,7 +340,8 @@ public static partial class LadderDerivation {
         LadderPlan plan,
         string name,
         List<DerivedLadderVariant> variants,
-        double cambiPenaltyWeight) {
+        double cambiPenaltyWeight,
+        LadderRules rules) {
         var crossovers = plan.Envelope.Crossovers;
 
         return new DerivedLadderDocument {
@@ -425,10 +349,10 @@ public static partial class LadderDerivation {
             Variants = variants,
             Lambda = plan.Lambda,
             LambdaRule = plan.LambdaRule,
-            LambdaBase = LambdaBaseSlope,
-            TopRungFloor = TopRungFloor,
-            TopRungCeiling = TopRungCeiling,
-            BitrateFloorBps = BitrateFloorBps,
+            LambdaBase = rules.LambdaBase,
+            TopRungFloor = rules.TopFloor,
+            TopRungCeiling = rules.TopCeiling,
+            BitrateFloorBps = rules.BitrateFloorBps,
             CrossoverBps = crossovers.Count > 0
                 ? crossovers.GroupBy(item => item.Key).ToDictionary(group => group.Key, group => group.Last().BitrateBps)
                 : null,
@@ -441,14 +365,15 @@ public static partial class LadderDerivation {
                 : null,
             Dropped = plan.Dropped.Count > 0 ? new Dictionary<string, string>(plan.Dropped) : null,
             Warnings = plan.Warnings.Count > 0 ? plan.Warnings.ToList() : null,
-            QualityFloor = QualityFloor,
+            QualityFloor = rules.QualityFloor,
             CambiPenaltyWeight = cambiPenaltyWeight
         };
     }
 
     private static AnalysisTreeNode BuildSection(
         DerivedLadderDocument document,
-        LadderDerivationOptions options) {
+        LadderDerivationOptions options,
+        LadderRules rules) {
         var key = options.SeriesKey;
 
         var children = document.Variants
@@ -456,13 +381,13 @@ public static partial class LadderDerivation {
                 $"{key}.{variant.Label}",
                 variant.Label,
                 variant.PredictedVmafHarmonic != null
-                    ? $"{variant.Bitrate} — {DescribePlacement(variant.Placement)} " +
+                    ? $"{variant.Bitrate} — {DescribePlacement(variant.Placement, rules)} " +
                       $"({(variant.Setting != null ? $"{variant.Setting} setting, " : "")}" +
                       $"{(variant.Crf is { } crf ? $"CRF {crf}" : $"between CRF {variant.InterpolatedBetweenCrf?[0]} and {variant.InterpolatedBetweenCrf?[1]}")}, " +
                       $"pred. harm. VMAF {Format(variant.PredictedVmafHarmonic)}" +
                       $"{(variant.PredictedCambi != null ? $", CAMBI {Format(variant.PredictedCambi)}" : "")})" +
                       (variant.AtGridBoundary == true ? ", at grid edge" : "") +
-                      (variant.CambiLimit == CambiLimitStatus.Unmet ? $", CAMBI limit {MaxPredictedCambi:0.#} unmet inside its interval" : "")
+                      (variant.CambiLimit == CambiLimitStatus.Unmet ? $", CAMBI limit {rules.MaxCambi:0.#} unmet inside its interval" : "")
                     : variant.Fallback == true
                         ? $"{variant.Bitrate} (default — no measurement)"
                         : variant.Bitrate))
@@ -483,7 +408,7 @@ public static partial class LadderDerivation {
             children.Insert(options.CambiPenaltyWeight > 0 ? 4 : 3, Leaf(
                 $"{key}.cambiLimit",
                 "CAMBI limit",
-                $"predicted CAMBI ≤ {MaxPredictedCambi:0.#} on " +
+                $"predicted CAMBI ≤ {rules.MaxCambi:0.#} on " +
                 (options.CambiLimit == CambiLimitMode.TopRung ? "the top rung" : "every rung at 720p and above")));
         }
 
@@ -520,16 +445,16 @@ public static partial class LadderDerivation {
             value?.ToString("0.##", CultureInfo.InvariantCulture) ?? "—";
     }
 
-    internal static string DescribePlacement(string? placement) => placement switch {
+    internal static string DescribePlacement(string? placement, LadderRules rules) => placement switch {
         Placements.Window => "raised to the bottom of its window",
         Placements.Cap => "lowered to the crossover above",
-        Placements.Spacing => $"lowered to ×{MinRungSpacing} below the rung above",
+        Placements.Spacing => $"lowered to ×{rules.MinSpacing} below the rung above",
         Placements.Floor => "raised to the bitrate floor",
-        Placements.Cambi => $"raised until its predicted CAMBI stays within {MaxPredictedCambi:0.#}",
-        Placements.Gap => $"inserted at the geometric mean of a gap wider than ×{MaxRungGap:0.#}",
+        Placements.Cambi => $"raised until its predicted CAMBI stays within {rules.MaxCambi:0.#}",
+        Placements.Gap => $"inserted at the geometric mean of a gap wider than ×{rules.MaxGap:0.#}",
         Placements.Top => string.Create(
             CultureInfo.InvariantCulture,
-            $"the highest resolution in the top rung's slot, at the lowest rate that keeps the displaced rung's decision quality (at least {TopRungFloor:0.#}) and meets the CAMBI limit"),
+            $"the highest resolution in the top rung's slot, at the lowest rate that keeps the displaced rung's decision quality (at least {rules.TopFloor:0.#}) and meets the CAMBI limit"),
         _ => "at the λ point"
     };
 

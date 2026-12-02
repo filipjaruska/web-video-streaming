@@ -12,9 +12,10 @@ public static partial class LadderDerivation {
     /// </summary>
     internal static LadderPlan Plan(
         IReadOnlyList<EncodeGridPoint> points,
-        double qualityFloor = QualityFloor,
-        CambiLimitMode cambiLimit = CambiLimitMode.Off) {
-        var usable = points.Where(point => IsUsable(point, qualityFloor)).ToList();
+        CambiLimitMode cambiLimit = CambiLimitMode.Off,
+        LadderRules? rules = null) {
+        rules ??= LadderRules.Default;
+        var usable = points.Where(point => IsUsable(point, rules.QualityFloor)).ToList();
         if (usable.Count < 2) {
             return LadderPlan.Failed("Need at least two successful encode-grid points above the quality floor to derive a ladder");
         }
@@ -35,13 +36,13 @@ public static partial class LadderDerivation {
         // λ is judged on the top rung as it ships: raised into its window, to the floor, and —
         // when the limit covers it — to the rate its predicted CAMBI allows.
         var topWindow = envelope.Windows[top.Height];
-        var topLow = Math.Max(topWindow.LowBps, BitrateFloorBps);
+        var topLow = Math.Max(topWindow.LowBps, rules.BitrateFloorBps);
         if (CambiLimitApplies(cambiLimit, top, isTopRung: true) &&
-            CambiEdge(top, topLow, top.Points[^1].BitrateBps) is { } topEdge) {
+            CambiEdge(top, topLow, top.Points[^1].BitrateBps, rules) is { } topEdge) {
             topLow = Math.Max(topLow, topEdge);
         }
 
-        var (lambda, lambdaRule) = ChooseLambda(top, topLow);
+        var (lambda, lambdaRule) = ChooseLambda(top, topLow, rules);
         var dropped = new Dictionary<string, string>();
         var emptyWindows = new List<EnvelopeWindow>();
         var warnings = new List<string>();
@@ -67,7 +68,7 @@ public static partial class LadderDerivation {
                 warnings.Add($"{hull.Label} wins in more than one disjoint bitrate range; the highest one is used.");
             }
 
-            var (low, high) = AdmissibleInterval(window, above, aboveLabel);
+            var (low, high) = AdmissibleInterval(window, above, aboveLabel, rules);
             var measuredTop = hull.Points[^1].BitrateBps;
 
             if (FallsShort(Math.Min(high.Bps, measuredTop), low.Bps)) {
@@ -87,10 +88,10 @@ public static partial class LadderDerivation {
             // interval: when no rate inside it meets the limit, the other rules alone place the rung.
             string? cambiStatus = null;
             if (CambiLimitApplies(cambiLimit, hull, isTopRung: rungs.Count == 0)) {
-                if (CambiEdge(hull, low.Bps, Math.Min(high.Bps, measuredTop)) is { } edge) {
+                if (CambiEdge(hull, low.Bps, Math.Min(high.Bps, measuredTop), rules) is { } edge) {
                     cambiStatus = CambiLimitStatus.Met;
                     if (Exceeds(edge, low.Bps)) {
-                        low = new Bound(edge, Placements.Cambi, $"predicted CAMBI ≤ {MaxPredictedCambi:0.#}");
+                        low = new Bound(edge, Placements.Cambi, $"predicted CAMBI ≤ {rules.MaxCambi:0.#}");
                     }
                 } else {
                     cambiStatus = CambiLimitStatus.Unmet;
@@ -107,7 +108,7 @@ public static partial class LadderDerivation {
                 cambiStatus = CambiLimitStatus.Binding;
             }
 
-            var bitrate = ShipBps(target, low.Bps, high.Bps);
+            var bitrate = ShipBps(target, low.Bps, high.Bps, rules);
             var prediction = PredictAt(hull, bitrate);
             var slope = prediction.OnVertex ? LocalSlope(prediction.Curve, prediction.Vertex) : prediction.SegmentSlope;
 
@@ -117,7 +118,7 @@ public static partial class LadderDerivation {
                 lowestCrf.TryGetValue((hull.Height, lambdaPoint.Setting), out var minCrf) &&
                 lambdaPoint.Crf == minCrf &&
                 (slope == null || slope > lambda) &&
-                !(ReferenceEquals(hull, top) && lambdaPoint.DecisionQuality >= TopRungCeiling);
+                !(ReferenceEquals(hull, top) && lambdaPoint.DecisionQuality >= rules.TopCeiling);
 
             rungs.Add(new PlannedRung(
                 hull,
@@ -141,8 +142,8 @@ public static partial class LadderDerivation {
             return LadderPlan.Failed("No operating point survived selection");
         }
 
-        var displaced = KeepHighestResolution(rungs, hulls, lambda, pooledHull, dropped, warnings, cambiLimit);
-        FillGaps(rungs, hulls, envelope, pooledHull, warnings);
+        var displaced = KeepHighestResolution(rungs, hulls, lambda, pooledHull, dropped, warnings, cambiLimit, rules);
+        FillGaps(rungs, hulls, envelope, pooledHull, warnings, rules);
         if (displaced != null && rungs.All(rung => rung.Hull.Height != displaced.Hull.Height)) {
             dropped[displaced.Hull.Label] =
                 $"its top slot at {Mbps(displaced.BitrateBps)} went to {hulls[0].Label}, which every ladder includes, and the gap rule did not put it back lower down";
@@ -160,12 +161,13 @@ public static partial class LadderDerivation {
     /// </summary>
     internal static List<LadderSensitivityEntry> Sensitivity(
         IReadOnlyList<EncodeGridPoint> points,
-        CambiLimitMode cambiLimit = CambiLimitMode.Off) {
+        CambiLimitMode cambiLimit = CambiLimitMode.Off,
+        LadderRules? rules = null) {
         var entries = new List<LadderSensitivityEntry>();
 
         foreach (var weight in SensitivityWeights) {
             var weighted = points.Select(point => point.WithPenaltyWeight(weight)).ToList();
-            var plan = Plan(weighted, cambiLimit: cambiLimit);
+            var plan = Plan(weighted, cambiLimit: cambiLimit, rules: rules);
             if (plan.Error != null) {
                 entries.Add(new LadderSensitivityEntry { Weight = weight, Error = plan.Error });
                 continue;
