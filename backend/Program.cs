@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.ResponseCompression;
 using Microsoft.AspNetCore.Server.Kestrel.Core;
 using Microsoft.EntityFrameworkCore;
 using WebWVideoStreamingAPI.Analysis;
+using WebWVideoStreamingAPI.Api;
 using WebWVideoStreamingAPI.Api.Streaming;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -118,6 +119,8 @@ if (app.Environment.IsProduction()) {
 }
 
 app.UseAuthorization();
+// Last before the endpoints: a refused request has still passed CORS and the shaping above.
+app.UseActionPassword();
 app.MapControllers();
 app.MapHealthChecks("/health");
 
