@@ -1,7 +1,7 @@
 /**
- * The sources the method page cites, in ISO 690 with English connective words. Taken from the
- * thesis's reference list; the order is the order of first citation on the page, and a source's
- * number is its position here, so a new source goes where it is first cited.
+ * The sources the method page cites, in ISO 690 with English connective words. The order is the
+ * order of first citation on the page, and a source's number is its position here, so a new source
+ * goes where it is first cited.
  */
 export const REFERENCES = [
   {
