@@ -17,6 +17,7 @@ import { useVideoSubtitles } from "@/hooks/useVideoSubtitles";
 import { useVideoTranscodes } from "@/hooks/useVideoTranscodes";
 import { pickBestPlaybackSettings } from "@/lib/videoTranscodesApi";
 import { getPublicApiUrl } from "@/lib/env";
+import { targetBufferFor } from "@/lib/streamingConfig";
 
 interface VideoStreamingClientProps {
   routeId: string;
@@ -282,6 +283,15 @@ export function VideoStreamingClient({ routeId, mode, poll = false }: VideoStrea
       ? null
       : effectivePackagingRunId;
 
+  const playbackStatsProps = {
+    stats,
+    history: getSnapshots(),
+    method: effectiveMethod,
+    abr: effectiveAbr,
+    // A benchmark run fills to its own target (8 s in the variable network); otherwise the default.
+    targetBufferSec: targetBufferFor(benchmarkProgress.running ? networkProfileNow() : null),
+  };
+
   const player = (
     <>
       {fallbackNotice && (
@@ -318,7 +328,7 @@ export function VideoStreamingClient({ routeId, mode, poll = false }: VideoStrea
         <div className="grid grid-cols-[minmax(0,1fr)] gap-8 xl:grid-cols-[minmax(0,1fr)_22rem]">
           <div className="min-w-0 space-y-8">
             <div className="space-y-4">{player}</div>
-            <PlaybackStats stats={stats} />
+            <PlaybackStats {...playbackStatsProps} />
           </div>
           <aside className="xl:sticky xl:top-20 xl:self-start">
             <BenchmarkPanel
@@ -346,7 +356,7 @@ export function VideoStreamingClient({ routeId, mode, poll = false }: VideoStrea
     <div className="grid grid-cols-[minmax(0,1fr)] gap-8 xl:grid-cols-[minmax(0,1fr)_20rem]">
       <div className="min-w-0 space-y-8">
         <div className="space-y-4">{player}</div>
-        <PlaybackStats stats={stats} />
+        <PlaybackStats {...playbackStatsProps} />
       </div>
       <aside className="xl:sticky xl:top-20 xl:self-start">
         <StreamingControls

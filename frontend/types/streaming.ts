@@ -52,6 +52,17 @@ export interface CurrentStats {
   playbackTime: number; // in seconds
   rebufferingEvents: number;
   rebufferingDuration: number; // in seconds
+  /**
+   * Every rung of the playing ladder, lowest bitrate first, with bitrates measured the way
+   * `quality.bitrate` is (audio included). Absent for the progressive source, which has one.
+   */
+  ladder?: VideoQuality[];
+}
+
+/** A finished stall, on the wall clock (`Date.now()`), as the snapshots' timestamps are. */
+export interface StallInterval {
+  startMs: number;
+  endMs: number;
 }
 
 export interface AverageStats {
@@ -67,6 +78,8 @@ export interface AverageStats {
 export interface VideoStats {
   current: CurrentStats;
   average: AverageStats;
+  /** The session's stalls so far, oldest first. */
+  stalls: StallInterval[];
 }
 
 export interface StatsSnapshot {

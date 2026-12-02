@@ -233,6 +233,8 @@ function collectStats(
 function collectHlsStats(hls: Hls, stats: Partial<CurrentStats>) {
   const quality = getHlsQuality(hls);
   if (quality) stats.quality = quality;
+  const ladder = getHlsLadder(hls);
+  if (ladder.length > 0) stats.ladder = ladder;
 
   const bandwidth = hls.bandwidthEstimate;
   if (bandwidth && bandwidth > 0) {
@@ -248,6 +250,8 @@ function collectDashStats(
 ) {
   const quality = getDashQuality(dash, video, renderedDashIds);
   if (quality) stats.quality = quality;
+  const ladder = getDashLadder(dash);
+  if (ladder.length > 0) stats.ladder = ladder;
 
   try {
     let foundBandwidth = false;
@@ -456,6 +460,43 @@ function getHlsQuality(hls: Hls): VideoQuality | null {
     // Ignore
   }
   return null;
+}
+
+/** Every HLS level, lowest bitrate first, described as `getHlsQuality` describes the current one. */
+function getHlsLadder(hls: Hls): VideoQuality[] {
+  try {
+    return (hls.levels ?? [])
+      .map((level) => ({
+        width: level.width,
+        height: level.height,
+        bitrate: level.bitrate,
+        label: formatQualityLabel(level.width, level.height),
+        codec: level.videoCodec || level.attrs?.CODECS,
+      }))
+      .toSorted((a, b) => a.bitrate - b.bitrate);
+  } catch {
+    return [];
+  }
+}
+
+/** Every DASH video representation, lowest bitrate first, with audio added as `getDashQuality` does. */
+function getDashLadder(dash: any): VideoQuality[] {
+  try {
+    const audio = dashAudioBandwidth(dash);
+    const representations: any[] = dash.getRepresentationsByType?.("video") ?? [];
+    return representations
+      .filter((representation) => representation.width && representation.height)
+      .map((representation) => ({
+        width: representation.width,
+        height: representation.height,
+        bitrate: (representation.bandwidth || representation.bitrate || 0) + audio,
+        label: formatQualityLabel(representation.width, representation.height),
+        codec: representation.codecs,
+      }))
+      .toSorted((a, b) => a.bitrate - b.bitrate);
+  } catch {
+    return [];
+  }
 }
 
 /**

@@ -14,27 +14,7 @@ import type {
  * raw per-sample series the benchmark runner derives its metrics from.
  */
 export function useVideoStats() {
-  const [stats, setStats] = useState<VideoStats>({
-    current: {
-      quality: null,
-      bufferLevel: 0,
-      bandwidth: 0,
-      droppedFrames: 0,
-      totalFrames: 0,
-      playbackTime: 0,
-      rebufferingEvents: 0,
-      rebufferingDuration: 0,
-    },
-    average: {
-      avgQuality: null,
-      avgBufferLevel: 0,
-      avgBandwidth: 0,
-      avgDroppedFramesRate: 0,
-      totalRebufferingEvents: 0,
-      totalRebufferingDuration: 0,
-      totalPlaybackTime: 0,
-    },
-  });
+  const [stats, setStats] = useState<VideoStats>(emptyStats);
 
   const snapshotsRef = useRef<StatsSnapshot[]>([]);
 
@@ -65,21 +45,24 @@ export function useVideoStats() {
       return {
         current: updatedCurrent,
         average: averages,
+        stalls: prevStats.stalls,
       };
     });
   }, []);
 
   /**
-   * Records a completed stall. Until this existed nothing ever incremented
-   * `rebufferingDuration`, so the rebuffering tile could only ever read zero.
+   * Records a stall that has just ended. Until this existed nothing ever incremented
+   * `rebufferingDuration`, so the rebuffering count could only ever read zero.
    */
   const recordRebuffer = useCallback((durationSec: number) => {
     if (durationSec <= 0) {
       return;
     }
 
+    const endMs = Date.now();
     setStats((prev) => ({
       ...prev,
+      stalls: [...prev.stalls, { startMs: endMs - durationSec * 1000, endMs }],
       current: {
         ...prev.current,
         rebufferingEvents: prev.current.rebufferingEvents + 1,
@@ -101,27 +84,7 @@ export function useVideoStats() {
    */
   const resetStats = useCallback(() => {
     snapshotsRef.current = [];
-    setStats({
-      current: {
-        quality: null,
-        bufferLevel: 0,
-        bandwidth: 0,
-        droppedFrames: 0,
-        totalFrames: 0,
-        playbackTime: 0,
-        rebufferingEvents: 0,
-        rebufferingDuration: 0,
-      },
-      average: {
-        avgQuality: null,
-        avgBufferLevel: 0,
-        avgBandwidth: 0,
-        avgDroppedFramesRate: 0,
-        totalRebufferingEvents: 0,
-        totalRebufferingDuration: 0,
-        totalPlaybackTime: 0,
-      },
-    });
+    setStats(emptyStats());
   }, []);
 
   return {
@@ -130,6 +93,31 @@ export function useVideoStats() {
     recordRebuffer,
     getSnapshots,
     resetStats,
+  };
+}
+
+function emptyStats(): VideoStats {
+  return {
+    current: {
+      quality: null,
+      bufferLevel: 0,
+      bandwidth: 0,
+      droppedFrames: 0,
+      totalFrames: 0,
+      playbackTime: 0,
+      rebufferingEvents: 0,
+      rebufferingDuration: 0,
+    },
+    average: {
+      avgQuality: null,
+      avgBufferLevel: 0,
+      avgBandwidth: 0,
+      avgDroppedFramesRate: 0,
+      totalRebufferingEvents: 0,
+      totalRebufferingDuration: 0,
+      totalPlaybackTime: 0,
+    },
+    stalls: [],
   };
 }
 
