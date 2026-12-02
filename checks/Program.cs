@@ -91,6 +91,23 @@ return changed == 0 ? 0 : 1;
 
 IEnumerable<(string Name, Func<string> Run)> Cases() {
     yield return ("rules.default", () => Dump(LadderRules.Default));
+    var vmafRequest = new VmafRequest {
+        ReferencePath = "ref.mp4",
+        DistortedPath = "dist.mp4",
+        ReferenceWidth = 1920,
+        ReferenceHeight = 1080
+    };
+    yield return ("vmaf.arguments.normalized", () =>
+        VmafAnalyzer.Arguments(vmafRequest, VmafAnalyzer.DefaultModels, "24000/1001", true, "vmaf.json", 8) + "\n");
+    yield return ("vmaf.arguments.plain", () =>
+        VmafAnalyzer.Arguments(vmafRequest, VmafAnalyzer.DefaultModels, null, true, "vmaf.json", 8) + "\n");
+    yield return ("vmaf.arguments.primaryOnly", () =>
+        VmafAnalyzer.Arguments(vmafRequest, [VmafAnalyzer.DefaultModels[0]], "24", false, "vmaf.json", 4) + "\n");
+    yield return ("vmaf.parse", () => {
+        using var log = JsonDocument.Parse(VmafLogSample);
+        return Dump(VmafAnalyzer.ParseLog(log.RootElement, VmafAnalyzer.DefaultModels));
+    }
+    );
     yield return ("args.keyframes", () => Transcoder.KeyframeArgs(6) + "\n" + Transcoder.KeyframeArgs(2) + "\n");
 
     var profiles = new (string Name, TranscodeProfile Profile, string? RungTune)[] {
@@ -393,6 +410,24 @@ static string RepoRoot() {
 // single pass) is reproducible, so its VMAF, the derived ladders and the tuning comparison stay
 // compared, as do the integrity checks' outcomes: packet counts, segment tables, keyframes, problems.
 partial class Program {
+    // Shaped like libvmaf 3's JSON log: per-frame metrics under each model's name and CAMBI's, a frame
+    // without metrics (skipped), pooled metrics per model and for CAMBI.
+    const string VmafLogSample = """
+        {
+          "frames": [
+            { "frameNum": 0, "metrics": { "vmaf": 91.5, "neg": 89.25, "cambi": 1.5 } },
+            { "frameNum": 1, "metrics": { "vmaf": 88.0, "neg": 86.5, "cambi": 2.25 } },
+            { "frameNum": 2 },
+            { "frameNum": 3, "metrics": { "vmaf": 95.0, "neg": 93.0, "cambi": 0.75 } }
+          ],
+          "pooled_metrics": {
+            "vmaf": { "min": 88.0, "max": 95.0, "mean": 91.5, "harmonic_mean": 91.36 },
+            "neg": { "min": 86.5, "max": 93.0, "mean": 89.58, "harmonic_mean": 89.45 },
+            "cambi": { "min": 0.75, "max": 2.25, "mean": 1.5 }
+          }
+        }
+        """;
+
     static readonly HashSet<string> MaskedKeys = [
         "elapsedMs", "stageTimings",
         "sitiByFormat", "vmafByFormat", "ladderComparison",

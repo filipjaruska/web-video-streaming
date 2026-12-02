@@ -140,7 +140,7 @@ public static class VmafAnalyzer {
                 return Fail("libvmaf did not write a JSON log (is ffmpeg built with --enable-libvmaf?)");
             }
 
-            var series = ParseLog(logPath, models);
+            var series = ReadLog(logPath, models);
             if (series.Scores.Count == 0) {
                 return Fail("No VMAF frame scores found in libvmaf JSON log");
             }
@@ -171,6 +171,34 @@ public static class VmafAnalyzer {
         CancellationToken cancellationToken) {
         var threads = Math.Clamp(Environment.ProcessorCount, 1, 8);
 
+        return await media.Run.RunAsync(
+            "ffmpeg",
+            Arguments(request, models, frameRate, withCambi, logName, threads),
+            workingDirectory: tempDir,
+            timeout: TimeSpan.FromMinutes(60),
+            cancellationToken: cancellationToken);
+    }
+
+    private static VmafSeriesData ReadLog(string logPath, IReadOnlyList<VmafModel> models) {
+        using var stream = File.OpenRead(logPath);
+        using var doc = JsonDocument.Parse(stream);
+        return ParseLog(doc.RootElement, models);
+    }
+
+    // ---- Pure: arguments and log parsing, no process and no file -----------------------------
+
+    /// <summary>
+    /// The ffmpeg arguments for one libvmaf run: distorted first (main), reference second, both
+    /// scaled to the reference's resolution. libvmaf writes its JSON log to <paramref name="logName"/>,
+    /// relative to the working directory the caller runs ffmpeg in.
+    /// </summary>
+    internal static string Arguments(
+        VmafRequest request,
+        IReadOnlyList<VmafModel> models,
+        string? frameRate,
+        bool withCambi,
+        string logName,
+        int threads) {
         // Zero each input's start offset, force both onto one constant frame rate, then renumber
         // timestamps from the frame index. All three steps are load-bearing, and skipping any of
         // them fails the same brutally quiet way: most frames score correctly while a large
@@ -196,16 +224,9 @@ public static class VmafAnalyzer {
             $"[dist][ref]libvmaf=model={FormatModelOption(models)}{(withCambi ? ":feature=name=cambi" : "")}:" +
             $"log_fmt=json:log_path={logName}:n_threads={threads}";
 
-        var args =
+        return
             $@"-hide_banner -y -i ""{request.DistortedPath}"" -i ""{request.ReferencePath}"" " +
             $@"-lavfi ""{filter}"" -f null -";
-
-        return await media.Run.RunAsync(
-            "ffmpeg",
-            args,
-            workingDirectory: tempDir,
-            timeout: TimeSpan.FromMinutes(60),
-            cancellationToken: cancellationToken);
     }
 
     /// <summary>
@@ -216,13 +237,9 @@ public static class VmafAnalyzer {
     private static string FormatModelOption(IReadOnlyList<VmafModel> models) =>
         "'" + string.Join("|", models.Select(model => $@"version={model.Version}\:name={model.Name}")) + "'";
 
-    private static VmafSeriesData ParseLog(string logPath, IReadOnlyList<VmafModel> models) {
+    internal static VmafSeriesData ParseLog(JsonElement root, IReadOnlyList<VmafModel> models) {
         var series = new VmafSeriesData();
         var primary = models[0].Name;
-
-        using var stream = File.OpenRead(logPath);
-        using var doc = JsonDocument.Parse(stream);
-        var root = doc.RootElement;
 
         if (root.TryGetProperty("frames", out var frames)) {
             var index = 0;
