@@ -5,14 +5,14 @@ import { Figure } from "@/components/figure";
 import { DataCell, DataHead, DataRow, DataTable } from "@/components/ui/data-table";
 import { ladderLabel } from "@/lib/analysisFormat";
 import { NETWORK_PROFILE_SHORT } from "@/lib/benchmark/types";
-import { PROFILES, STEADY_PROFILES, type Chapter5Report } from "@/lib/results/chapter5";
+import { PROFILES, STEADY_PROFILES, type ResultsReport } from "@/lib/results/report";
 import { fixed, pair, percent, signed } from "@/lib/results/format";
 
 /**
  * This video's saved playback runs, pivoted the way the results page presents all videos.
  * Expects a report built from this video alone.
  */
-export function VideoPlayback({ report, routeId }: { report: Chapter5Report; routeId: string }) {
+export function VideoPlayback({ report, routeId }: { report: ResultsReport; routeId: string }) {
   const progressive = report.progressive[0];
   const protocols = report.protocols;
   const ladderPlayback = report.ladderPlayback;

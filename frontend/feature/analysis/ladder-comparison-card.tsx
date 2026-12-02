@@ -55,7 +55,7 @@ function RungTooltip({ active, payload }: TooltipContentProps) {
   );
 }
 
-/** The derived ladders against the static one: BD figures as in Table 6, then the curves. */
+/** The derived ladders against the static one: BD-rate and BD-VMAF first, then the curves. */
 export function LadderComparisonCard({ comparison }: { comparison?: LadderComparisonDocument }) {
   const curves = React.useMemo(
     () => [

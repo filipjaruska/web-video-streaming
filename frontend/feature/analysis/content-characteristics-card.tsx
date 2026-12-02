@@ -4,7 +4,7 @@ import * as React from "react";
 
 import { MetricTile, MetricTileGrid } from "@/components/metric-tiles";
 import { formatNumber, formatPercent } from "@/lib/analysisFormat";
-import { populationStdDev } from "@/lib/results/chapter5";
+import { populationStdDev } from "@/lib/results/report";
 import type { AnalysisSeriesDocument } from "@/lib/videoAnalysisApi";
 
 /** TI below which a frame counts as a repeat. Mirrors `SitiAnalyzer.DuplicateTiThreshold`. */

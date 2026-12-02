@@ -10,13 +10,13 @@ import { DataCell, DataRow, DataTable } from "@/components/ui/data-table";
 import { TuningByCrfChart } from "@/feature/results/results-charts";
 import { formatBitrate, formatNumber } from "@/lib/analysisFormat";
 import { slugFilename } from "@/lib/csvExport";
-import type { TuningCrfSeries } from "@/lib/results/chapter5";
+import type { TuningCrfSeries } from "@/lib/results/report";
 import { signed } from "@/lib/results/format";
 import type { TuningComparisonDocument } from "@/lib/videoAnalysisApi";
 
 /**
- * Default x264 against `-tune animation` on this video: its row of Table 7, its Graphs 3 and 4, and
- * the matched samples behind them. A pair shares resolution and CRF, so only the settings differ.
+ * Default x264 against `-tune animation` on this video: the paired averages, the change at each CRF,
+ * and the matched samples behind them. A pair shares resolution and CRF, so only the settings differ.
  */
 export function TuningComparisonCard({
   tuning,

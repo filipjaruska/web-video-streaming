@@ -10,7 +10,7 @@ const nextConfig: NextConfig = {
   experimental: {
     optimizePackageImports: ["lucide-react"],
   },
-  // Links from before the redesign (bookmarks, the thesis, shared URLs) keep working.
+  // Links from before the redesign (bookmarks, shared URLs) keep working.
   async redirects() {
     return [
       { source: "/concepts", destination: "/method", permanent: true },

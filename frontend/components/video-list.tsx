@@ -10,7 +10,7 @@ import { getPublicApiUrl } from "@/lib/env";
 import { fixed, signed } from "@/lib/results/format";
 import { videoTitle, type VideoListItem } from "@/lib/videoApi";
 
-/** Headline figures for a card, from the cached chapter 5 report. */
+/** Headline figures for a card, from the cached results report. */
 export interface VideoFigures {
   tiMean: number | null;
   animationBdRate: number | null;

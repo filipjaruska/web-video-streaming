@@ -27,7 +27,7 @@ import type {
   SavingPoint,
   SteadyStatePoint,
   TuningCrfSeries,
-} from "@/lib/results/chapter5";
+} from "@/lib/results/report";
 
 /** The colour of a video, by its position in the (title-ordered) list, the same in every graph. */
 export function videoColor(index: number): string {
@@ -82,7 +82,7 @@ function DeltaTooltip({ active, payload, label }: TooltipContentProps) {
   );
 }
 
-/** Graph 1: each video's mean SI and TI, with the region given for live action in ITU-T P.910. */
+/** Each video's mean SI and TI, with the region given for live action in ITU-T P.910. */
 export function SiTiPlaneChart({ rows }: { rows: ContentRow[] }) {
   const points = rows.flatMap((row, index) =>
     row.siMean != null && row.tiMean != null
@@ -138,7 +138,7 @@ export function SiTiPlaneChart({ rows }: { rows: ContentRow[] }) {
   );
 }
 
-/** Graph 2: full-range BD-rate saving of both derived ladders against the video's mean TI. */
+/** The full-range BD-rate saving of both derived ladders against the video's mean TI. */
 export function SavingsChart({ points }: { points: SavingPoint[] }) {
   const series = (["dynamic", "animation"] as const).map((ladder) => ({
     ladder,
@@ -200,7 +200,7 @@ export function SavingsChart({ points }: { points: SavingPoint[] }) {
   );
 }
 
-/** Graphs 3 and 4: what tuning changes at each CRF, one line per video. */
+/** What tuning changes at each CRF, one line per video. */
 export function TuningByCrfChart({
   series,
   metric,
@@ -285,7 +285,7 @@ const STEADY_STATE_BARS = [
   { key: "steady", name: "Animation-optimised, steady state", fill: ladderColor("animation") },
 ] as const;
 
-/** Graph 5: each derived ladder minus static, whole session against steady state. */
+/** Each derived ladder minus static, whole session against steady state. */
 export function SteadyStateChart({ points }: { points: SteadyStatePoint[] }) {
   const config: ChartConfig = Object.fromEntries(
     STEADY_STATE_BARS.map((bar) => [bar.key, { label: bar.name, color: bar.fill }]),

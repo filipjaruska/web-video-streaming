@@ -1,6 +1,6 @@
 import Link from "next/link";
 
-import type { Better } from "@/lib/results/chapter5";
+import type { Better } from "@/lib/results/report";
 import { deltaTone, signed } from "@/lib/results/format";
 
 export function VideoLink({ routeId, title }: { routeId: string; title: string }) {

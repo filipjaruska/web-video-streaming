@@ -18,7 +18,7 @@ export function isLadderKind(value: string | null | undefined): value is LadderK
   return typeof value === "string" && (LADDER_KINDS as readonly string[]).includes(value);
 }
 
-/** Short form for badges and table cells, in the thesis's terms. */
+/** Short form for badges and table cells. */
 export function ladderLabel(kind: string | null | undefined): string {
   switch (kind) {
     case "static":
@@ -76,7 +76,7 @@ export function formatSigned(value: number | null | undefined, digits = 2): stri
   return `${value > 0 ? "+" : ""}${value.toFixed(digits)}`;
 }
 
-/** Bitrate in Mb/s, the one unit every rate in the app and the thesis is given in. */
+/** Bitrate in Mb/s, the one unit every rate in the app is given in. */
 export function formatBitrate(bps: number | null | undefined): string {
   if (bps == null || !Number.isFinite(bps) || bps <= 0) {
     return "—";

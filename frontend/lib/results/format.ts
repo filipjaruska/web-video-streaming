@@ -1,4 +1,4 @@
-/** Number formatting for the results tables, at the precision the thesis reports each figure. */
+/** Number formatting for the results tables, at the precision each figure is reported at. */
 
 const DASH = "—";
 
@@ -49,7 +49,7 @@ export function multiple(value: number | null | undefined): string {
   return value == null || !Number.isFinite(value) ? DASH : `${value.toFixed(2)}×`;
 }
 
-/** Values the thesis reports as "< 0.01" rather than rounding them to zero. */
+/** Small values shown as "< 0.01" rather than rounded to zero. */
 export function small(value: number | null | undefined, digits = 2): string {
   if (value == null || !Number.isFinite(value)) {
     return DASH;

@@ -17,7 +17,7 @@ import { TuningComparisonCard } from "@/feature/analysis/tuning-comparison-card"
 import { useScrollToHash } from "@/hooks/useScrollToHash";
 import { useVideoAnalysis } from "@/hooks/useVideoAnalysis";
 import { pickPreviewRung, pickSourceTarget, pickStaticTranscode } from "@/lib/analysisTargets";
-import type { Chapter5Report } from "@/lib/results/chapter5";
+import type { ResultsReport } from "@/lib/results/report";
 import { splitSourceAnalysisTree } from "@/lib/analysisTree";
 import { getPublicApiUrl } from "@/lib/env";
 import { getHlsVariantUrl } from "@/lib/streamingLabels";
@@ -56,7 +56,7 @@ export function VideoResultsSkeleton() {
   );
 }
 
-/** One video's results, in the order of its appendix in the thesis. */
+/** One video's results: content, ladders, tuning, cost and playback, in that order. */
 export function VideoResults({
   routeId,
   poll,
@@ -69,8 +69,8 @@ export function VideoResults({
   poll: boolean;
   /** The analysis reduced on the server; `null` leaves it to the browser. */
   initial: VideoAnalysisResponse | null;
-  /** This video's chapter 5 rows, reduced on the server. */
-  report: Chapter5Report | null;
+  /** This video's rows of the results report, reduced on the server. */
+  report: ResultsReport | null;
   /** The playback tables, rendered on the server from the same report. */
   playback: ReactNode;
 }) {

@@ -5,8 +5,8 @@ import { pathToFileURL } from "node:url";
 
 /**
  * Generates the video the upload end-to-end test pushes through the pipeline, so nothing binary is
- * committed: a 1080p test pattern with a tone and one SRT subtitle track, muxed to MKV like the
- * thesis videos. Needs ffmpeg on PATH.
+ * committed: a 1080p test pattern with a tone and one SRT subtitle track, muxed to MKV like a typical
+ * upload. Needs ffmpeg on PATH.
  *
  * Kept short because the pipeline's cost scales with duration (every rung, the CRF grids and VMAF
  * all run over the whole video).

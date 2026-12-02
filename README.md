@@ -76,8 +76,8 @@ frontend/              Next.js app (pnpm workspace member)
   hooks/               playback telemetry and the benchmark runner
   lib/abr/             ABR rules and the driver that applies them to hls.js and dash.js
   lib/benchmark/       benchmark matrix, metric definitions and types
-  lib/results/         chapter 5 tables and graphs, reduced on the server
-  tests/unit/          pure frontend logic: ABR rules, metrics, matrix, URLs, chapter 5 rows, CSV
+  lib/results/         cross-video results tables and charts, reduced on the server
+  tests/unit/          pure frontend logic: ABR rules, metrics, matrix, URLs, results rows, CSV
   tests/api/           the API as the frontend consumes it (contracts, goldens, upload end-to-end)
 backend/               ASP.NET Core API
   Api/                 controllers: videos, upload sessions, streaming, benchmarks, database

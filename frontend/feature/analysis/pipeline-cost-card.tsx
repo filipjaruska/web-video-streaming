@@ -9,7 +9,7 @@ import { MetricTile, MetricTileGrid } from "@/components/metric-tiles";
 import { DataCell, DataHead, DataRow, DataTable } from "@/components/ui/data-table";
 import { slugFilename } from "@/lib/csvExport";
 import { PIPELINE_PHASES } from "@/lib/pipelineSteps";
-import type { OverheadRow } from "@/lib/results/chapter5";
+import type { OverheadRow } from "@/lib/results/report";
 import { multiple } from "@/lib/results/format";
 import type { StageTiming } from "@/lib/videoAnalysisApi";
 
@@ -24,7 +24,7 @@ function formatDuration(ms: number): string {
 }
 
 /**
- * Where the processing time went: the video's row of Table 8, then every step. Multiples are of
+ * Where the processing time went: the multiples of the main phases, then every step. Multiples are of
  * encoding and packaging the static ladder, the cost of a fixed ladder.
  */
 export function PipelineCostCard({

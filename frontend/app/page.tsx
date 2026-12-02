@@ -3,7 +3,7 @@ import { connection } from "next/server";
 import { ErrorBanner } from "@/components/error-banner";
 import { PageShell } from "@/components/page-shell";
 import { VideoList, type VideoFigures } from "@/components/video-list";
-import { loadCatalogue, loadChapter5, perRequest } from "@/lib/serverCache";
+import { loadCatalogue, loadResultsReport, perRequest } from "@/lib/serverCache";
 import { HOME_COPY } from "@/lib/siteCopy";
 import type { VideoListItem } from "@/lib/videoApi";
 
@@ -14,7 +14,7 @@ async function headlineFigures(): Promise<Record<string, VideoFigures>> {
   // only the figures wait.
   await connection();
   // The figures are a bonus on the cards; the catalogue renders without them.
-  const report = await loadChapter5().catch(() => null);
+  const report = await loadResultsReport().catch(() => null);
   if (!report) {
     return {};
   }

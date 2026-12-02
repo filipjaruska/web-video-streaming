@@ -20,8 +20,7 @@ import {
 } from "@/lib/videoBenchmarksApi";
 
 /*
- * The cross-video results, computed the way chapter 5 of the thesis reports them: one function per
- * table or graph, each taking every video's analysis, benchmark aggregates and run traces. Pure, so
+ * The cross-video results, one function per table or chart, each taking every video's analysis, benchmark aggregates and run traces. Pure, so
  * it runs on the server and only the reduced rows reach the browser.
  */
 
@@ -44,10 +43,10 @@ export type Better = "higher" | "lower";
 export const LADDERS: Ladder[] = ["static", "dynamic", "animation"];
 const PROTOCOLS: Protocol[] = ["hls", "dash"];
 export const PROFILES: NetworkProfile[] = ["standard", "fourG", "threeG", "variable"];
-/** The steady profiles of Table 10; the variable one has its own table. */
+/** The steady profiles; the variable one has its own table. */
 export const STEADY_PROFILES: NetworkProfile[] = ["standard", "fourG", "threeG"];
 export const HEIGHTS = [1080, 720, 540, 432, 360, 234] as const;
-/** The coarse CRFs both grids encode at every resolution (Graphs 3 and 4). */
+/** The coarse CRFs both grids encode at every resolution. */
 export const TUNING_CRFS = [20, 24, 28, 32, 36, 40] as const;
 
 type Num = number | null;
@@ -88,7 +87,7 @@ export interface ContentRow {
   sourceCambi: Num;
 }
 
-/** Table 4 and Graph 1. */
+/** SI, TI, duplicate frames and source CAMBI per video. */
 export function contentRows(videos: VideoData[]): ContentRow[] {
   return videos.map((video) => {
     const source = video.analysis ? pickSourceTarget(video.analysis.targets) : undefined;
@@ -122,7 +121,7 @@ function aggregates(video: VideoData): BenchmarkAggregateDto[] {
   return video.benchmarks?.aggregates ?? [];
 }
 
-/** Table 5: the source file over progressive download, per network profile. */
+/** The source file over progressive download, per network profile. */
 export function progressiveRows(videos: VideoData[]): ProgressiveRow[] {
   return videos.map((video) => {
     const byProfile = Object.fromEntries(
@@ -162,7 +161,7 @@ export interface LadderRow {
   ladders: Record<DerivedLadder, LadderFigures | null>;
 }
 
-/** Table 6. */
+/** BD-rate and BD-VMAF of both derived ladders against the static one, per video. */
 export function ladderRows(videos: VideoData[]): LadderRow[] {
   return videos.map((video) => {
     const comparison = video.analysis
@@ -205,7 +204,7 @@ export interface SavingPoint {
   animation: Num;
 }
 
-/** Graph 2: full-range BD-rate of each derived ladder against the video's mean TI. */
+/** Full-range BD-rate of each derived ladder against the video's mean TI. */
 export function savingPoints(videos: VideoData[]): SavingPoint[] {
   const content = contentRows(videos);
   return ladderRows(videos).map((row, index) => ({
@@ -230,7 +229,7 @@ export interface TuningRow {
   error: string | null;
 }
 
-/** Table 7. */
+/** What `-tune animation` changes on the paired grid samples, per video. */
 export function tuningRows(videos: VideoData[]): TuningRow[] {
   return videos.map((video) => {
     const tuning = video.analysis
@@ -264,7 +263,7 @@ export interface TuningCrfSeries {
 }
 
 /**
- * Graphs 3 and 4: ΔVMAF and ΔCAMBI from tuning at each coarse CRF, averaged over the resolutions.
+ * ΔVMAF and ΔCAMBI from tuning at each coarse CRF, averaged over the resolutions.
  * A CRF is kept only where both grids encoded every resolution the video has pairs for, so the
  * average always covers the same set.
  */
@@ -317,7 +316,7 @@ export interface OverheadRow {
 }
 
 /**
- * Table 8: each phase as a multiple of encoding and packaging the static ladder of the same video.
+ * Each phase as a multiple of encoding and packaging the static ladder of the same video.
  * The production path is both grids, the derivation and encoding plus packaging the
  * animation-optimised ladder; analysing the packaged rungs serves only the measurement.
  */
@@ -378,7 +377,7 @@ function cell(
   );
 }
 
-/** The mean of one value over both protocols, as Tables 10 and 11 average HLS and DASH. */
+/** The mean of one value over both protocols, HLS and DASH. */
 function bothProtocols(perProtocol: (protocol: Protocol) => Num): Num {
   const hls = perProtocol("hls");
   const dash = perProtocol("dash");
@@ -426,7 +425,7 @@ export interface ProtocolRow {
   byProfile: Record<NetworkProfile, { throughput: Num; hybrid: Num }>;
 }
 
-/** Table 9. */
+/** HLS against DASH for the same ladder, rule and network, per video. */
 export function protocolRows(videos: VideoData[]): ProtocolRow[] {
   return videos.flatMap((video) =>
     (["static", "animation"] as const).map((ladder) => ({
@@ -482,7 +481,7 @@ function streamedBps(video: VideoData, profile: NetworkProfile, ladder: string, 
   );
 }
 
-/** Table 10: the animation-optimised ladder against the static one, both protocols averaged. */
+/** The animation-optimised ladder against the static one, both protocols averaged. */
 export function ladderPlaybackRows(videos: VideoData[]): LadderPlaybackRow[] {
   return STEADY_PROFILES.flatMap((profile) =>
     videos.map((video) => {
@@ -527,7 +526,7 @@ export interface SteadyStatePoint {
   dynamicSteady: Num;
 }
 
-/** Graph 5: whole session against steady state, each derived ladder, throughput rule, 4G. */
+/** Whole session against steady state, each derived ladder, throughput rule, 4G. */
 export function steadyStatePoints(videos: VideoData[]): SteadyStatePoint[] {
   return videos.map((video) => {
     const delta = (read: typeof sessionVmaf, ladder: DerivedLadder) =>
@@ -664,7 +663,7 @@ export interface VariableRow extends Record<Rule, VariableFigures> {
   ladder: "static" | "dynamic" | "animation";
 }
 
-/** Table 11: the 4G → 3G → 4G schedule per rule, HLS and DASH side by side. */
+/** The 4G → 3G → 4G schedule per rule, HLS and DASH side by side. */
 export function variableRows(videos: VideoData[]): VariableRow[] {
   return videos.flatMap((video) =>
     (["static", "dynamic", "animation"] as const).map((ladder) => {
@@ -835,14 +834,14 @@ export function scorecards(videos: VideoData[]): Scorecard[] {
   });
 }
 
-// —— The whole chapter ————————————————————————————————————————————————————
+// —— The whole report —————————————————————————————————————————————————————
 
 export interface RunCounts {
   total: number;
   failed: number;
 }
 
-export interface Chapter5Report {
+export interface ResultsReport {
   videos: Array<{ routeId: string; title: string; complete: boolean; errors: string[] }>;
   runs: RunCounts;
   scorecards: Scorecard[];
@@ -861,7 +860,7 @@ export interface Chapter5Report {
   variable: VariableRow[];
 }
 
-export function buildChapter5(videos: VideoData[]): Chapter5Report {
+export function buildResultsReport(videos: VideoData[]): ResultsReport {
   const ordered = videos.toSorted((a, b) => a.title.localeCompare(b.title));
   const runs = ordered.flatMap((video) => video.benchmarks?.runs ?? []);
   return {

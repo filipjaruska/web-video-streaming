@@ -7,7 +7,7 @@ import { DataCell, DataHead, DataRow, DataTable } from "@/components/ui/data-tab
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { ladderLabel } from "@/lib/analysisFormat";
 import { NETWORK_PROFILE_SHORT } from "@/lib/benchmark/types";
-import type { Ladder, LadderDeliveryRow, Rule } from "@/lib/results/chapter5";
+import type { Ladder, LadderDeliveryRow, Rule } from "@/lib/results/report";
 import { fixed, mbps } from "@/lib/results/format";
 
 import { VideoLink } from "./results-cells";

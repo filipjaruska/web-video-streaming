@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { fetchChapter5 } from "@/lib/results/loadChapter5";
+import { fetchResultsReport } from "@/lib/results/loadReport";
 import { listVideos } from "@/lib/videoApi";
 
 import {
@@ -35,8 +35,8 @@ describe.skipIf(!backendUp)(`read API at ${apiUrl}`, () => {
     expect(new TextDecoder().decode(head)).toBe("SQLite format 3");
   });
 
-  it("builds the chapter 5 report from every video without a load error", async () => {
-    const report = await fetchChapter5(apiUrl);
+  it("builds the results report from every video without a load error", async () => {
+    const report = await fetchResultsReport(apiUrl);
     expect(report.videos.map((video) => video.routeId).toSorted()).toEqual(routeIds.toSorted());
     for (const video of report.videos) {
       expect(video.errors, video.routeId).toEqual([]);

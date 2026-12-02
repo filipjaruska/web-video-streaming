@@ -2,7 +2,7 @@ import { describe, expect, it } from "vite-plus/test";
 
 import type { BenchmarkSample } from "@/lib/benchmark/types";
 import {
-  buildChapter5,
+  buildResultsReport,
   contentRows,
   firstSegmentRows,
   ladderDeliveryRows,
@@ -19,7 +19,7 @@ import {
   type ScoreGroup,
   type ScoreMetric,
   type VideoData,
-} from "@/lib/results/chapter5";
+} from "@/lib/results/report";
 import { deltaTone } from "@/lib/results/format";
 import type { AnalysisTarget, VideoAnalysisResponse } from "@/lib/videoAnalysisApi";
 import type {
@@ -30,7 +30,7 @@ import type {
 
 /*
  * Hand-built videos whose expected figures can be worked out on paper. The definitions pinned here
- * are the thesis's: population SD for SI/TI, both protocols averaged for Tables 10 and 11, steady
+ * are population SD for SI/TI, both protocols averaged for the playback tables, steady
  * state from the end of the first 6 s segment, overhead as multiples of the static encode.
  */
 
@@ -686,9 +686,9 @@ describe("sign conventions", () => {
   });
 });
 
-describe("the whole chapter", () => {
+describe("the whole report", () => {
   it("orders videos by title and counts every run, failed ones included", () => {
-    const report = buildChapter5([
+    const report = buildResultsReport([
       video({ routeId: "b", title: "Violet", benchmarks: benchmarks([], 4, 1) }),
       video({ routeId: "a", title: "Frieren", benchmarks: benchmarks([], 2) }),
     ]);

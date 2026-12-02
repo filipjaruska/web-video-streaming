@@ -4,8 +4,8 @@ import { connection } from "next/server";
 import { collectVmafEntries } from "@/lib/analysisTargets";
 import type { CacheTag } from "@/lib/cacheTags";
 import { getApiUrl } from "@/lib/env";
-import type { Chapter5Report } from "@/lib/results/chapter5";
-import { fetchChapter5, fetchVideoReport } from "@/lib/results/loadChapter5";
+import type { ResultsReport } from "@/lib/results/report";
+import { fetchResultsReport, fetchVideoReport } from "@/lib/results/loadReport";
 import { slimAnalysis } from "@/lib/results/slimAnalysis";
 import { listVideos, type ListVideosResponse, type VideoListItem } from "@/lib/videoApi";
 import { getVideoAnalysis, type VideoAnalysisResponse } from "@/lib/videoAnalysisApi";
@@ -90,17 +90,17 @@ export async function loadCatalogueEntry(routeId: string): Promise<VideoListItem
   return unwrap(await cachedCatalogueEntry(routeId));
 }
 
-async function cachedChapter5(): Promise<Loaded<Chapter5Report>> {
+async function cachedResultsReport(): Promise<Loaded<ResultsReport>> {
   "use cache: remote";
-  return untilChanged(["videos", "analysis", "benchmarks"], () => fetchChapter5(getApiUrl()));
+  return untilChanged(["videos", "analysis", "benchmarks"], () => fetchResultsReport(getApiUrl()));
 }
 
-/** The chapter 5 report over every video. */
-export async function loadChapter5(): Promise<Chapter5Report> {
-  return unwrap(await cachedChapter5());
+/** The results report over every video. */
+export async function loadResultsReport(): Promise<ResultsReport> {
+  return unwrap(await cachedResultsReport());
 }
 
-async function cachedVideoReport(routeId: string): Promise<Loaded<Chapter5Report | null>> {
+async function cachedVideoReport(routeId: string): Promise<Loaded<ResultsReport | null>> {
   "use cache: remote";
   return untilChanged(["videos", "analysis", "benchmarks"], () =>
     fetchVideoReport(getApiUrl(), routeId),
@@ -108,7 +108,7 @@ async function cachedVideoReport(routeId: string): Promise<Loaded<Chapter5Report
 }
 
 /** The same report for one video, for its own Results tab; `null` when the video does not exist. */
-export async function loadVideoReport(routeId: string): Promise<Chapter5Report | null> {
+export async function loadVideoReport(routeId: string): Promise<ResultsReport | null> {
   return unwrap(await cachedVideoReport(routeId));
 }
 

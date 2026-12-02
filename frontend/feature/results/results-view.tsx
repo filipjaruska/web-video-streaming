@@ -12,14 +12,14 @@ import {
   HEIGHTS,
   LADDERS,
   PROFILES,
-  type Chapter5Report,
+  type ResultsReport,
   type FirstSegment,
   type LadderFigures,
   type PerProtocol,
   type Rule,
   type ScoreGroup,
   type ScoreMetric,
-} from "@/lib/results/chapter5";
+} from "@/lib/results/report";
 import { fixed, mbps, multiple, pair, percent, signed, small } from "@/lib/results/format";
 
 import { LadderDeliveryFigure } from "./ladder-delivery-figure";
@@ -51,7 +51,7 @@ function perProtocol(values: PerProtocol, format: (value: number | null) => stri
   return pair(format(values.hls), format(values.dash));
 }
 
-export function Chapter5View({ report }: { report: Chapter5Report }) {
+export function ResultsView({ report }: { report: ResultsReport }) {
   if (report.videos.length === 0) {
     return <EmptyState title="No videos yet">Upload a video to see results here.</EmptyState>;
   }
@@ -100,7 +100,7 @@ const SCORE_METRICS: Record<
   cost: { label: "Multiple of the static encode and package", format: multiple },
 };
 
-function SummarySection({ report }: { report: Chapter5Report }) {
+function SummarySection({ report }: { report: ResultsReport }) {
   return (
     <Section
       id="summary"
@@ -183,7 +183,7 @@ function SummarySection({ report }: { report: Chapter5Report }) {
   );
 }
 
-function ContentSection({ report }: { report: Chapter5Report }) {
+function ContentSection({ report }: { report: ResultsReport }) {
   return (
     <Section id="content" title="Content characteristics">
       <Figure
@@ -324,7 +324,7 @@ function ladderCells(figures: LadderFigures | null) {
   );
 }
 
-function LadderSection({ report }: { report: Chapter5Report }) {
+function LadderSection({ report }: { report: ResultsReport }) {
   return (
     <Section id="ladders" title="Ladder design and comparison">
       <Figure
@@ -418,7 +418,7 @@ function LadderSection({ report }: { report: Chapter5Report }) {
   );
 }
 
-function TuningSection({ report }: { report: Chapter5Report }) {
+function TuningSection({ report }: { report: ResultsReport }) {
   return (
     <Section id="tuning" title="Codec tuning for animation">
       <Figure
@@ -519,7 +519,7 @@ function TuningSection({ report }: { report: Chapter5Report }) {
   );
 }
 
-function OverheadSection({ report }: { report: Chapter5Report }) {
+function OverheadSection({ report }: { report: ResultsReport }) {
   return (
     <Section id="overhead" title="Computational overhead">
       <Figure
@@ -590,7 +590,7 @@ function firstSegmentText(segment: FirstSegment | null): string {
     : "—";
 }
 
-function PlaybackSection({ report }: { report: Chapter5Report }) {
+function PlaybackSection({ report }: { report: ResultsReport }) {
   return (
     <Section
       id="playback"
@@ -753,7 +753,7 @@ const VARIABLE_RULES: Array<{ rule: Rule; label: string }> = [
   { rule: "buffer", label: "Buffer rule" },
 ];
 
-function VariableSection({ report }: { report: Chapter5Report }) {
+function VariableSection({ report }: { report: ResultsReport }) {
   return (
     <Section id="variable" title="Variable network">
       <Figure

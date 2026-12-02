@@ -2,7 +2,7 @@ import { listVideos, videoTitle, type VideoListItem } from "@/lib/videoApi";
 import { getVideoAnalysis } from "@/lib/videoAnalysisApi";
 import { getVideoBenchmarkTraces, getVideoBenchmarks } from "@/lib/videoBenchmarksApi";
 
-import { buildChapter5, type Chapter5Report, type VideoData } from "./chapter5";
+import { buildResultsReport, type ResultsReport, type VideoData } from "./report";
 
 // The raw responses are megabytes per video (traces alone pass Next's 2 MB fetch-cache limit), so
 // they are fetched fresh and only the reduced report is cached, by `lib/serverCache.ts`.
@@ -34,21 +34,21 @@ async function loadVideo(apiUrl: string, video: VideoListItem): Promise<VideoDat
 }
 
 /**
- * Loads every video's analysis, benchmark aggregates and run traces and reduces them to the chapter
- * 5 report. Server-side only: only the reduced rows should reach the browser. A video whose data
+ * Loads every video's analysis, benchmark aggregates and run traces and reduces them to the
+ * results report. Server-side only: only the reduced rows should reach the browser. A video whose data
  * fails to load still gets its rows, with the missing parts empty and the failure listed.
  */
-export async function fetchChapter5(apiUrl: string): Promise<Chapter5Report> {
+export async function fetchResultsReport(apiUrl: string): Promise<ResultsReport> {
   const { videos } = await listVideos();
-  return buildChapter5(await Promise.all(videos.map((video) => loadVideo(apiUrl, video))));
+  return buildResultsReport(await Promise.all(videos.map((video) => loadVideo(apiUrl, video))));
 }
 
 /** The same report for one video, for its own Results tab; `null` when the video does not exist. */
 export async function fetchVideoReport(
   apiUrl: string,
   routeId: string,
-): Promise<Chapter5Report | null> {
+): Promise<ResultsReport | null> {
   const { videos } = await listVideos();
   const video = videos.find((item) => item.routeId === routeId);
-  return video ? buildChapter5([await loadVideo(apiUrl, video)]) : null;
+  return video ? buildResultsReport([await loadVideo(apiUrl, video)]) : null;
 }

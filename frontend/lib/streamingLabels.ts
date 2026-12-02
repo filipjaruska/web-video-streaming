@@ -1,6 +1,6 @@
 import type { AbrAlgorithm, StreamingMethod } from "@/types/streaming";
 
-/** The ABR rules by the names the thesis uses. */
+/** The ABR rules by their display names. */
 export function getAbrLabel(algorithm: AbrAlgorithm): string {
   switch (algorithm) {
     case "hybrid":

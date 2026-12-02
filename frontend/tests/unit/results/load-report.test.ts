@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
-import type { Chapter5Report } from "@/lib/results/chapter5";
-import { fetchChapter5 } from "@/lib/results/loadChapter5";
+import type { ResultsReport } from "@/lib/results/report";
+import { fetchResultsReport } from "@/lib/results/loadReport";
 import type { AnalysisTarget, VideoAnalysisResponse } from "@/lib/videoAnalysisApi";
 import type { ListVideosResponse, VideoListItem } from "@/lib/videoApi";
 import type {
@@ -129,7 +129,7 @@ const routes: Record<string, Route> = {
   "/api/videos/alpha/benchmarks/traces": { status: 503 },
 };
 
-let report: Chapter5Report;
+let report: ResultsReport;
 
 beforeEach(async () => {
   vi.stubEnv("API_URL", API);
@@ -146,7 +146,7 @@ beforeEach(async () => {
       });
     }),
   );
-  report = await fetchChapter5(API);
+  report = await fetchResultsReport(API);
 });
 
 afterEach(() => {
@@ -154,7 +154,7 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
-describe("fetchChapter5", () => {
+describe("fetchResultsReport", () => {
   it("keeps one row per video, ordered by title, even for failures", () => {
     // A video without a title is shown as untitled, never under its file name.
     expect(report.videos.map((item) => item.title)).toEqual(["alpha", "Untitled video", "zeta"]);

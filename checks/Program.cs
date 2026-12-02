@@ -181,7 +181,7 @@ IEnumerable<(string Name, Func<string> Run)> Cases() {
 
 // ---- Reproduction --------------------------------------------------------------------------
 
-// Recomputes what the pipeline stored from the stored grids and compares the two. The thesis claims
+// Recomputes what the pipeline stored from the stored grids and compares the two. The app claims
 // the ladders follow from the measured grids; a DIFF on untouched code means the code has drifted
 // from the measured data. The report is a snapshot like any other: it does not fail by itself, but a
 // refactor that moves a line from MATCH to DIFF (or the reverse) shows up as a change.
