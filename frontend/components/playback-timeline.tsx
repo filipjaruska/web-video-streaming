@@ -3,7 +3,6 @@
 import type { ReactNode } from "react";
 import { Area, ComposedChart, Line, ReferenceArea, ReferenceLine, XAxis, YAxis } from "recharts";
 
-import { rungIndex } from "@/components/playback-ladder";
 import {
   ChartContainer,
   ChartTooltip,
@@ -20,42 +19,32 @@ const MIN_SPAN_SEC = 30;
 const ACCENT = "var(--chart-1)";
 const NEUTRAL = "var(--muted-foreground)";
 
+/** Mb/s to three significant digits: 7.80, 0.365, 12.4. */
+export function formatMbps(bps: number): string {
+  return (bps / 1_000_000).toPrecision(3);
+}
+
+/** Index of the playing rung in the ladder, or -1 when it cannot be matched. */
+export function rungIndex(ladder: readonly VideoQuality[], quality: VideoQuality | null): number {
+  if (!quality) return -1;
+  const exact = ladder.findIndex(
+    (rung) => rung.bitrate === quality.bitrate && rung.height === quality.height,
+  );
+  return exact >= 0 ? exact : ladder.findIndex((rung) => rung.height === quality.height);
+}
+
 interface Point {
   t: number;
-  rung: number | null;
   buffer: number;
   throughput: number | null;
   rungMbps: number | null;
 }
 
-const rungConfig = { rung: { label: "Rung", color: ACCENT } } satisfies ChartConfig;
-const bufferConfig = { buffer: { label: "Buffer ahead", color: NEUTRAL } } satisfies ChartConfig;
-const networkConfig = {
+const bitrateConfig = {
+  rungMbps: { label: "Playing rung", color: ACCENT },
   throughput: { label: "Throughput estimate", color: NEUTRAL },
-  rungMbps: { label: "Rung bitrate", color: ACCENT },
 } satisfies ChartConfig;
-
-function Lane({ label, children }: { label: ReactNode; children: ReactNode }) {
-  return (
-    <div className="space-y-1">
-      <div className="flex flex-wrap items-baseline gap-x-4 text-xs text-muted-foreground">
-        {label}
-      </div>
-      {children}
-    </div>
-  );
-}
-
-/** A short line in a series' colour, for the lane label that names it. */
-function Swatch({ color, dashed }: { color: string; dashed?: boolean }) {
-  return (
-    <span
-      aria-hidden
-      className="mr-1.5 inline-block w-3 border-t-2 align-middle"
-      style={{ borderColor: color, borderStyle: dashed ? "dashed" : "solid" }}
-    />
-  );
-}
+const bufferConfig = { buffer: { label: "Buffer ahead", color: NEUTRAL } } satisfies ChartConfig;
 
 function TooltipRow({ label, value }: { label: ReactNode; value: string }) {
   return (
@@ -71,8 +60,8 @@ function timeOfPoint(_: unknown, payload: readonly unknown[]): string | null {
   return t == null ? null : `${t.toFixed(0)} s`;
 }
 
-/** A lane's hover: the time, then each series by its configured name, formatted with its unit. */
-function laneTooltip(config: ChartConfig, format: (value: number) => string) {
+/** A chart's hover: the time, then each series by its configured name, formatted with its unit. */
+function chartTooltip(config: ChartConfig, format: (value: number) => string) {
   return (
     <ChartTooltip
       cursor={{ stroke: "var(--border)" }}
@@ -91,10 +80,33 @@ function laneTooltip(config: ChartConfig, format: (value: number) => string) {
 const formatSec = (value: number) => `${value.toFixed(1)} s`;
 const formatMbpsValue = (value: number) => `${value.toPrecision(3)} Mb/s`;
 
+/** A short line in a series' colour, naming it in the caption above the chart. */
+function Key({
+  color,
+  dashed,
+  children,
+}: {
+  color: string;
+  dashed?: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <span>
+      <span
+        aria-hidden
+        className="mr-1.5 inline-block w-3 border-t-2 align-middle"
+        style={{ borderColor: color, borderStyle: dashed ? "dashed" : "solid" }}
+      />
+      {children}
+    </span>
+  );
+}
+
 /**
- * The session over time in three lanes on one time axis: which rung played, how much was buffered
- * ahead, and the throughput estimate against the playing rung's bitrate. Stalls are shaded across
- * all three. Wall-clock time, so a stall takes up the room it took; the last two minutes in view.
+ * The session over time in two charts on one time axis. The first is in Mb/s on a log scale, with
+ * the ladder's rungs as its gridlines, the playing rung as a step line on them and the throughput
+ * estimate against them. The second is the buffer against its target. Stalls are shaded in both.
+ * Wall-clock time, so a stall takes up the room it took, and the last two minutes stay in view.
  */
 export function PlaybackTimeline({
   history,
@@ -109,44 +121,45 @@ export function PlaybackTimeline({
 }) {
   // Recomputed on every render: the history is one array the stats hook appends to, so a memo keyed
   // on it would never see a new sample.
-  const { points, from, to, shaded } = (() => {
-    const origin = history[0]?.timestamp ?? 0;
-    const all: Point[] = history.map((snapshot) => {
-      const index = ladder ? rungIndex(ladder, snapshot.quality) : -1;
-      return {
-        t: (snapshot.timestamp - origin) / 1000,
-        rung: index >= 0 ? index : null,
-        buffer: snapshot.bufferLevel,
-        throughput: snapshot.bandwidth > 0 ? snapshot.bandwidth : null,
-        rungMbps:
-          snapshot.quality && snapshot.quality.bitrate > 0 ? snapshot.quality.bitrate / 1e6 : null,
-      };
-    });
-    const last = all.at(-1)?.t ?? 0;
-    const start = Math.max(0, last - WINDOW_SEC);
-    const end = Math.max(start + MIN_SPAN_SEC, last);
-    return {
-      points: all.filter((point) => point.t >= start),
-      from: start,
-      to: end,
-      shaded: stalls
-        .map((stall) => ({
-          x1: Math.max(start, (stall.startMs - origin) / 1000),
-          x2: Math.min(end, (stall.endMs - origin) / 1000),
-        }))
-        .filter((stall) => stall.x2 > stall.x1),
-    };
-  })();
+  const origin = history[0]?.timestamp ?? 0;
+  const all: Point[] = history.map((snapshot) => ({
+    t: (snapshot.timestamp - origin) / 1000,
+    buffer: snapshot.bufferLevel,
+    throughput: snapshot.bandwidth > 0 ? snapshot.bandwidth : null,
+    rungMbps:
+      snapshot.quality && snapshot.quality.bitrate > 0 ? snapshot.quality.bitrate / 1e6 : null,
+  }));
+  const last = all.at(-1)?.t ?? 0;
+  const from = Math.max(0, last - WINDOW_SEC);
+  const to = Math.max(from + MIN_SPAN_SEC, last);
+  const points = all.filter((point) => point.t >= from);
+  const shaded = stalls
+    .map((stall) => ({
+      x1: Math.max(from, (stall.startMs - origin) / 1000),
+      x2: Math.min(to, (stall.endMs - origin) / 1000),
+    }))
+    .filter((stall) => stall.x2 > stall.x1);
 
-  const now = points.at(-1);
+  // The ladder sets the bitrate scale, with some room above and below. A throughput estimate far
+  // above the top rung (an unshaped local link) runs off the top rather than flattening the rungs.
+  const rungsMbps = (ladder ?? []).map((rung) => rung.bitrate / 1e6);
+  const scaleFrom =
+    rungsMbps.length > 0 ? rungsMbps[0] : points.find((point) => point.rungMbps)?.rungMbps;
+  const scaleTo = rungsMbps.length > 0 ? rungsMbps.at(-1) : scaleFrom;
+  const bitrateDomain: [number, number] | undefined =
+    scaleFrom && scaleTo ? [scaleFrom / 1.6, scaleTo * 2.5] : undefined;
+  const offTop =
+    bitrateDomain !== undefined &&
+    points.some((point) => point.throughput != null && point.throughput > bitrateDomain[1]);
   const bufferTop = Math.max(targetBufferSec * 1.15, ...points.map((point) => point.buffer));
+
   const stallAreas = shaded.map((stall) => (
     <ReferenceArea
       key={`${stall.x1}-${stall.x2}`}
       x1={stall.x1}
       x2={stall.x2}
       fill="var(--warning)"
-      fillOpacity={0.18}
+      fillOpacity={0.15}
       ifOverflow="hidden"
     />
   ));
@@ -165,145 +178,41 @@ export function PlaybackTimeline({
       tickFormatter={(value: number) => `${Math.round(value)} s`}
     />
   );
+  const margin = { top: 6, right: 8, bottom: 0, left: 0 };
 
   return (
-    <div className="space-y-4">
-      {ladder && ladder.length > 0 && (
-        <Lane label={<span>Rung</span>}>
-          <ChartContainer
-            config={rungConfig}
-            className="aspect-auto w-full"
-            style={{ height: 24 + ladder.length * 14 }}
-          >
-            <ComposedChart
-              data={points}
-              syncId="playback"
-              margin={{ top: 4, right: 8, bottom: 0, left: 0 }}
-            >
-              {stallAreas}
-              {xAxis(false)}
-              <YAxis
-                type="number"
-                domain={[0, ladder.length - 1]}
-                ticks={ladder.map((_, index) => index)}
-                tickFormatter={(index: number) => ladder[index]?.label ?? ""}
-                tickLine={false}
-                axisLine={false}
-                width={44}
-                fontSize={11}
-                interval={0}
-              />
-              {laneTooltip(rungConfig, (value) => ladder[value]?.label ?? "—")}
-              <Line
-                dataKey="rung"
-                type="stepAfter"
-                stroke="var(--color-rung)"
-                strokeWidth={2}
-                dot={false}
-                connectNulls
-                isAnimationActive={false}
-              />
-            </ComposedChart>
-          </ChartContainer>
-        </Lane>
-      )}
-
-      <Lane
-        label={
-          <>
-            <span>
-              Buffer ahead
-              {now ? (
-                <span className="ml-1 text-foreground tabular">{now.buffer.toFixed(1)} s</span>
-              ) : null}
-            </span>
-            <span>
-              <Swatch color={NEUTRAL} dashed />
-              target {targetBufferSec} s
-            </span>
-          </>
-        }
-      >
-        <ChartContainer config={bufferConfig} className="aspect-auto h-21 w-full">
-          <ComposedChart
-            data={points}
-            syncId="playback"
-            margin={{ top: 4, right: 8, bottom: 0, left: 0 }}
-          >
+    <div className="space-y-5">
+      <div className="space-y-1.5">
+        <div className="flex flex-wrap gap-x-4 text-xs text-muted-foreground">
+          <Key color={ACCENT}>Playing rung</Key>
+          <Key color={NEUTRAL}>Throughput estimate</Key>
+          <span>Mb/s, log scale{offTop ? ", estimate above the scale cut off" : ""}</span>
+        </div>
+        <ChartContainer config={bitrateConfig} className="aspect-auto h-36 w-full">
+          <ComposedChart data={points} syncId="playback" margin={margin}>
             {stallAreas}
             {xAxis(false)}
             <YAxis
-              domain={[0, Math.ceil(bufferTop)]}
-              tickLine={false}
-              axisLine={false}
-              width={44}
-              fontSize={11}
-              tickCount={3}
-              tickFormatter={(value: number) => `${value} s`}
-            />
-            <ReferenceLine
-              y={targetBufferSec}
-              stroke={NEUTRAL}
-              strokeDasharray="4 4"
-              ifOverflow="extendDomain"
-            />
-            {laneTooltip(bufferConfig, formatSec)}
-            <Area
-              dataKey="buffer"
-              type="linear"
-              stroke="var(--color-buffer)"
-              fill="var(--color-buffer)"
-              fillOpacity={0.12}
-              strokeWidth={1.5}
-              dot={false}
-              isAnimationActive={false}
-            />
-          </ComposedChart>
-        </ChartContainer>
-      </Lane>
-
-      <Lane
-        label={
-          <>
-            <span>
-              <Swatch color={NEUTRAL} />
-              Throughput estimate
-              {now?.throughput != null && (
-                <span className="ml-1 text-foreground tabular">
-                  {now.throughput.toPrecision(3)} Mb/s
-                </span>
-              )}
-            </span>
-            <span>
-              <Swatch color={ACCENT} />
-              Rung bitrate
-            </span>
-            <span>log scale</span>
-          </>
-        }
-      >
-        <ChartContainer config={networkConfig} className="aspect-auto h-27.5 w-full">
-          <ComposedChart
-            data={points}
-            syncId="playback"
-            margin={{ top: 4, right: 8, bottom: 0, left: 0 }}
-          >
-            {stallAreas}
-            {xAxis(true)}
-            <YAxis
               scale="log"
-              domain={["auto", "auto"]}
+              domain={bitrateDomain ?? ["auto", "auto"]}
               allowDataOverflow
+              ticks={rungsMbps.length > 0 ? rungsMbps : undefined}
+              tickFormatter={(value: number) => {
+                const index = rungsMbps.indexOf(value);
+                return index >= 0 && ladder
+                  ? `${ladder[index].label} ${value.toPrecision(3)}`
+                  : value.toPrecision(2);
+              }}
+              interval={0}
               tickLine={false}
               axisLine={false}
-              width={44}
+              width={76}
               fontSize={11}
-              tickCount={4}
-              tickFormatter={(value: number) =>
-                value >= 10 ? value.toFixed(0) : value.toPrecision(2)
-              }
             />
-            {laneTooltip(networkConfig, formatMbpsValue)}
+            {rungsMbps.map((mbps) => (
+              <ReferenceLine key={mbps} y={mbps} stroke="var(--border)" />
+            ))}
+            {chartTooltip(bitrateConfig, formatMbpsValue)}
             <Line
               dataKey="throughput"
               type="linear"
@@ -324,17 +233,57 @@ export function PlaybackTimeline({
             />
           </ComposedChart>
         </ChartContainer>
-      </Lane>
+      </div>
 
-      {shaded.length > 0 && (
-        <p className="text-xs text-muted-foreground">
-          <span
-            aria-hidden
-            className="mr-1.5 inline-block size-2.5 rounded-sm bg-warning/30 align-middle"
-          />
-          Shaded: playback stalled.
-        </p>
-      )}
+      <div className="space-y-1.5">
+        <div className="flex flex-wrap gap-x-4 text-xs text-muted-foreground">
+          <Key color={NEUTRAL}>Buffer ahead</Key>
+          <Key color={NEUTRAL} dashed>
+            Target {targetBufferSec} s
+          </Key>
+          {shaded.length > 0 && (
+            <span>
+              <span
+                aria-hidden
+                className="mr-1.5 inline-block size-2.5 rounded-sm bg-warning/30 align-middle"
+              />
+              Stalled
+            </span>
+          )}
+        </div>
+        <ChartContainer config={bufferConfig} className="aspect-auto h-24 w-full">
+          <ComposedChart data={points} syncId="playback" margin={margin}>
+            {stallAreas}
+            {xAxis(true)}
+            <YAxis
+              domain={[0, Math.ceil(bufferTop)]}
+              tickLine={false}
+              axisLine={false}
+              width={76}
+              fontSize={11}
+              tickCount={3}
+              tickFormatter={(value: number) => `${value} s`}
+            />
+            <ReferenceLine
+              y={targetBufferSec}
+              stroke={NEUTRAL}
+              strokeDasharray="4 4"
+              ifOverflow="extendDomain"
+            />
+            {chartTooltip(bufferConfig, formatSec)}
+            <Area
+              dataKey="buffer"
+              type="linear"
+              stroke="var(--color-buffer)"
+              fill="var(--color-buffer)"
+              fillOpacity={0.1}
+              strokeWidth={1.5}
+              dot={false}
+              isAnimationActive={false}
+            />
+          </ComposedChart>
+        </ChartContainer>
+      </div>
     </div>
   );
 }

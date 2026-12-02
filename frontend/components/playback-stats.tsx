@@ -1,5 +1,6 @@
-import { formatMbps, PlaybackLadder, rungIndex } from "@/components/playback-ladder";
-import { PlaybackTimeline } from "@/components/playback-timeline";
+import type { ReactNode } from "react";
+
+import { formatMbps, PlaybackTimeline, rungIndex } from "@/components/playback-timeline";
 import { getAbrLabel } from "@/lib/streamingLabels";
 import type {
   AbrAlgorithm,
@@ -26,13 +27,12 @@ function formatCodec(codec?: string): string | null {
 }
 
 /**
- * "720p · 1280×720 · H.264 · 4.50 Mb/s", the rendition on screen in one line. Parts not known yet
- * are left out rather than guessed. The bitrate is the one the stream declares (HLS/DASH: the rung's
- * peak including audio; source: the file's average).
+ * "1280×720 · H.264 · 4.50 Mb/s". Parts not known yet are left out rather than guessed. The bitrate
+ * is the one the stream declares (HLS/DASH: the rung's peak including audio; source: the file's
+ * average).
  */
 function describeRendition(quality: VideoQuality): string {
   return [
-    quality.label,
     `${quality.width}×${quality.height}`,
     formatCodec(quality.codec),
     quality.bitrate > 0 ? `${formatMbps(quality.bitrate)} Mb/s` : null,
@@ -47,28 +47,30 @@ function formatTime(seconds: number): string {
   return `${mins}:${secs.toString().padStart(2, "0")}`;
 }
 
-/** "Played 1:32 · 2 stalls, 3.4 s · 0.1 % of frames dropped · mostly 1080p". */
-function describeSession(stats: VideoStats): string {
-  const { average, current } = stats;
-  const stalls =
-    average.totalRebufferingEvents === 0
-      ? "no stalls"
-      : `${average.totalRebufferingEvents} ${average.totalRebufferingEvents === 1 ? "stall" : "stalls"}, ${average.totalRebufferingDuration.toFixed(1)} s`;
-  return [
-    `Played ${formatTime(average.totalPlaybackTime)}`,
-    stalls,
-    current.totalFrames > 0
-      ? `${average.avgDroppedFramesRate.toFixed(1)} % of frames dropped`
-      : null,
-    average.avgQuality ? `mostly ${average.avgQuality.label}` : null,
-  ]
-    .filter(Boolean)
-    .join(" · ");
+/** A unit after its number, in the number's weight but muted. */
+function Unit({ children }: { children: ReactNode }) {
+  return <span className="ml-1 text-muted-foreground">{children}</span>;
+}
+
+function Values({ title, rows }: { title: string; rows: Array<[string, ReactNode]> }) {
+  return (
+    <div className="min-w-0">
+      <h3 className="mb-1 text-xs font-medium text-muted-foreground">{title}</h3>
+      <dl className="text-sm">
+        {rows.map(([label, value]) => (
+          <div key={label} className="flex items-baseline justify-between gap-4 border-b py-1.5">
+            <dt className="text-muted-foreground">{label}</dt>
+            <dd className="text-right tabular">{value}</dd>
+          </div>
+        ))}
+      </dl>
+    </div>
+  );
 }
 
 /**
- * The playback under the player: what is on screen and where it sits in its ladder, the session over
- * time, and the session's totals in one line.
+ * The playback under the player: the session over time in two charts, then the live and the
+ * session values as plain label and value rows.
  */
 export function PlaybackStats({
   stats,
@@ -84,48 +86,95 @@ export function PlaybackStats({
   abr: AbrAlgorithm;
   targetBufferSec: number;
 }) {
-  const { current } = stats;
+  const { current, average } = stats;
   const ladder = method === "source" ? undefined : current.ladder;
   const playing = ladder ? rungIndex(ladder, current.quality) : -1;
 
+  const now: Array<[string, ReactNode]> = [
+    [
+      "Rendition",
+      current.quality ? (
+        <>
+          {current.quality.label}
+          <Unit>{describeRendition(current.quality)}</Unit>
+        </>
+      ) : (
+        "—"
+      ),
+    ],
+    [
+      "Rung",
+      ladder && playing >= 0
+        ? `${playing + 1} of ${ladder.length}`
+        : method === "source"
+          ? "source file"
+          : "—",
+    ],
+    [
+      "Buffer ahead",
+      <>
+        {current.bufferLevel.toFixed(1)}
+        <Unit>s</Unit>
+      </>,
+    ],
+    [
+      "Throughput",
+      <>
+        {current.bandwidth.toFixed(2)}
+        <Unit>Mb/s</Unit>
+      </>,
+    ],
+    [
+      "Dropped frames",
+      <>
+        {current.droppedFrames}
+        <Unit>of {current.totalFrames}</Unit>
+      </>,
+    ],
+  ];
+
+  const session: Array<[string, ReactNode]> = [
+    ["Most played", average.avgQuality?.label ?? "—"],
+    [
+      "Mean buffer",
+      <>
+        {average.avgBufferLevel.toFixed(1)}
+        <Unit>s</Unit>
+      </>,
+    ],
+    [
+      "Mean throughput",
+      <>
+        {average.avgBandwidth.toFixed(2)}
+        <Unit>Mb/s</Unit>
+      </>,
+    ],
+    [
+      "Dropped frames",
+      <>
+        {average.avgDroppedFramesRate.toFixed(2)}
+        <Unit>%</Unit>
+      </>,
+    ],
+    [
+      "Stalls",
+      <>
+        {average.totalRebufferingEvents}
+        <Unit>{average.totalRebufferingDuration.toFixed(1)} s</Unit>
+      </>,
+    ],
+    ["Played", formatTime(average.totalPlaybackTime)],
+  ];
+
   return (
-    <section className="space-y-6 rounded-lg border p-5" aria-label="Playback">
-      <header className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
-        <p className="text-sm">
-          {current.quality ? (
-            <>
-              <span className="font-medium">Playing</span>{" "}
-              <span className="tabular">{describeRendition(current.quality)}</span>
-              {ladder && playing >= 0 && (
-                <span className="ml-2 text-muted-foreground tabular">
-                  rung {playing + 1} of {ladder.length}
-                </span>
-              )}
-            </>
-          ) : (
-            <span className="text-muted-foreground">Waiting for playback to start.</span>
-          )}
-        </p>
+    <section className="space-y-6" aria-label="Playback">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
+        <h2 className="text-sm font-medium">Playback</h2>
         <p className="text-sm text-muted-foreground">
           {METHOD_LABEL[method]}
           {method !== "source" && ` · ${getAbrLabel(abr)}`}
         </p>
-      </header>
-
-      {ladder && ladder.length > 0 ? (
-        <div className="space-y-1">
-          <h3 className="text-xs text-muted-foreground">Ladder, Mb/s on a log scale</h3>
-          <PlaybackLadder
-            ladder={ladder}
-            current={current.quality}
-            throughputMbps={current.bandwidth}
-          />
-        </div>
-      ) : method === "source" ? (
-        <p className="text-sm text-muted-foreground">
-          The source file over byte ranges: one quality, nothing to adapt.
-        </p>
-      ) : null}
+      </div>
 
       {history.length > 0 && (
         <PlaybackTimeline
@@ -136,9 +185,10 @@ export function PlaybackStats({
         />
       )}
 
-      <p className="border-t pt-4 text-sm text-muted-foreground tabular">
-        {describeSession(stats)}
-      </p>
+      <div className="grid gap-x-10 gap-y-6 sm:grid-cols-2">
+        <Values title="Now" rows={now} />
+        <Values title="This session" rows={session} />
+      </div>
     </section>
   );
 }
