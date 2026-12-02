@@ -79,7 +79,7 @@ builder.Services.AddCors(options => {
         .WithOrigins(allowedOrigins)
         .AllowAnyHeader()
         .AllowAnyMethod()
-        .WithExposedHeaders(HttpRangeController.VideoCodecHeader, "Content-Disposition"));
+        .WithExposedHeaders(HttpRangeEndpoints.VideoCodecHeader, "Content-Disposition"));
 });
 
 // JSON compresses well (the analysis document is over a megabyte). Media is not compressed: see
@@ -135,6 +135,8 @@ app.MapControllers();
 BenchmarksEndpoints.Map(app);
 DatabaseEndpoints.Map(app);
 UploadSessionsEndpoints.Map(app);
+StreamingEndpoints.Map(app);
+HttpRangeEndpoints.Map(app);
 app.MapHealthChecks("/health");
 
 using (var scope = app.Services.CreateScope()) {
