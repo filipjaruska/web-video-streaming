@@ -1,3 +1,4 @@
+using System.Text.Encodings.Web;
 using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.ResponseCompression;
@@ -5,6 +6,8 @@ using Microsoft.AspNetCore.Server.Kestrel.Core;
 using Microsoft.EntityFrameworkCore;
 using WebWVideoStreamingAPI.Analysis;
 using WebWVideoStreamingAPI.Api;
+using WebWVideoStreamingAPI.Api.Benchmarks;
+using WebWVideoStreamingAPI.Api.Database;
 using WebWVideoStreamingAPI.Api.Streaming;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -90,6 +93,12 @@ builder.Services.AddResponseCompression(options => {
 builder.Services.AddHealthChecks().AddDbContextCheck<AppDbContext>();
 
 builder.Services.AddControllers();
+// The encoder MVC's JSON output uses, for the minimal API endpoints too: text outside ASCII (titles,
+// "—") is written as is rather than as \u escapes.
+builder.Services.ConfigureHttpJsonOptions(options =>
+    options.SerializerOptions.Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping);
+builder.Services.AddProblemDetails();
+builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddOpenApi();
 builder.Services.AddSwaggerGen();
 
@@ -122,6 +131,8 @@ app.UseAuthorization();
 // Last before the endpoints: a refused request has still passed CORS and the shaping above.
 app.UseActionPassword();
 app.MapControllers();
+BenchmarksEndpoints.Map(app);
+DatabaseEndpoints.Map(app);
 app.MapHealthChecks("/health");
 
 using (var scope = app.Services.CreateScope()) {

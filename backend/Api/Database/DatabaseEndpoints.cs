@@ -1,18 +1,14 @@
-using Microsoft.AspNetCore.Mvc;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 
 namespace WebWVideoStreamingAPI.Api.Database;
 
-[ApiController]
-[Route("api/database")]
-public class DatabaseController : ControllerBase {
-    private readonly AppDbContext _dbContext;
-    private readonly ILogger<DatabaseController> _logger;
-
-    public DatabaseController(AppDbContext dbContext, ILogger<DatabaseController> logger) {
-        _dbContext = dbContext;
-        _logger = logger;
+public static class DatabaseEndpoints {
+    public static void Map(IEndpointRouteBuilder app) {
+        app.MapGroup("api/database").WithTags("Database")
+            .MapGet("export", ExportAsync)
+            .RequireActionPassword()
+            .Produces(StatusCodes.Status200OK);
     }
 
     /// <summary>
@@ -25,11 +21,13 @@ public class DatabaseController : ControllerBase {
     /// through a read-only connection into a temporary file — readers never block writers in WAL
     /// mode, so a running pipeline keeps writing — and that copy is streamed and deleted on close.
     /// </remarks>
-    [RequireActionPassword]
-    [HttpGet("export")]
-    [ProducesResponseType(StatusCodes.Status200OK)]
-    public async Task<IActionResult> Export(CancellationToken cancellationToken) {
-        var source = new SqliteConnectionStringBuilder(_dbContext.Database.GetConnectionString()) {
+    private static async Task<IResult> ExportAsync(
+        AppDbContext db,
+        ILoggerFactory loggers,
+        HttpResponse response,
+        CancellationToken cancellationToken) {
+        var logger = loggers.CreateLogger(typeof(DatabaseEndpoints));
+        var source = new SqliteConnectionStringBuilder(db.Database.GetConnectionString()) {
             Mode = SqliteOpenMode.ReadOnly,
             Pooling = false
         };
@@ -48,9 +46,9 @@ public class DatabaseController : ControllerBase {
                 sourceConnection.BackupDatabase(destinationConnection);
             }, cancellationToken);
         } catch (Exception ex) {
-            System.IO.File.Delete(snapshotPath);
-            _logger.LogError(ex, "Failed to snapshot the database");
-            return StatusCode(500, new { message = "Failed to export the database" });
+            File.Delete(snapshotPath);
+            logger.LogError(ex, "Failed to snapshot the database");
+            return Results.Json(new { message = "Failed to export the database" }, statusCode: StatusCodes.Status500InternalServerError);
         }
 
         var snapshot = new FileStream(
@@ -61,8 +59,8 @@ public class DatabaseController : ControllerBase {
             bufferSize: 81920,
             FileOptions.DeleteOnClose | FileOptions.Asynchronous);
 
-        _logger.LogInformation("Exporting database snapshot ({Bytes} bytes)", snapshot.Length);
-        Response.Headers.CacheControl = "no-store";
-        return File(snapshot, "application/vnd.sqlite3", $"app-{DateTime.UtcNow:yyyyMMdd-HHmmss}Z.db");
+        logger.LogInformation("Exporting database snapshot ({Bytes} bytes)", snapshot.Length);
+        response.Headers.CacheControl = "no-store";
+        return Results.File(snapshot, "application/vnd.sqlite3", $"app-{DateTime.UtcNow:yyyyMMdd-HHmmss}Z.db");
     }
 }

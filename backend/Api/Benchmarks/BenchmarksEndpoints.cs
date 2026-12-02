@@ -1,5 +1,4 @@
 using System.Text.Json;
-using Microsoft.AspNetCore.Mvc;
 using WebWVideoStreamingAPI.Api.Streaming;
 
 namespace WebWVideoStreamingAPI.Api.Benchmarks;
@@ -29,38 +28,35 @@ public sealed class SubmitBenchmarkRequest {
     public JsonElement? Trace { get; set; }
 }
 
-[ApiController]
-[Route("api/benchmarks")]
-public class BenchmarksController : ControllerBase {
-    private readonly Job _job;
-    private readonly NetworkLinks _links;
+public static class BenchmarksEndpoints {
+    public static void Map(IEndpointRouteBuilder app) {
+        var group = app.MapGroup("api/benchmarks").WithTags("Benchmarks");
 
-    public BenchmarksController(Job job, NetworkLinks links) {
-        _job = job;
-        _links = links;
+        group.MapPost("runs/{runToken}/start", StartRun)
+            .Produces(StatusCodes.Status204NoContent);
+
+        group.MapPost("", SubmitAsync)
+            .RequireActionPassword()
+            .Produces<BenchmarkRunDto>(StatusCodes.Status201Created)
+            .Produces(StatusCodes.Status400BadRequest)
+            .Produces(StatusCodes.Status404NotFound);
     }
 
     /// <summary>
     /// Marks the start of a run, which the variable network profile's schedule is timed from on the
     /// server — so a change of network reaches responses already in flight.
     /// </summary>
-    [HttpPost("runs/{runToken}/start")]
-    [ProducesResponseType(StatusCodes.Status204NoContent)]
-    public IActionResult StartRun(string runToken) {
-        _links.StartClock(runToken);
-        return NoContent();
+    private static IResult StartRun(string runToken, NetworkLinks links) {
+        links.StartClock(runToken);
+        return Results.NoContent();
     }
 
-    [RequireActionPassword]
-    [HttpPost]
-    [ProducesResponseType<BenchmarkRunDto>(StatusCodes.Status201Created)]
-    [ProducesResponseType(StatusCodes.Status400BadRequest)]
-    [ProducesResponseType(StatusCodes.Status404NotFound)]
-    public async Task<IActionResult> Submit(
-        [FromBody] SubmitBenchmarkRequest request,
+    private static async Task<IResult> SubmitAsync(
+        SubmitBenchmarkRequest request,
+        Job job,
         CancellationToken cancellationToken) {
         if (string.IsNullOrWhiteSpace(request.RouteId)) {
-            return BadRequest(new { message = "routeId is required" });
+            return Results.BadRequest(new { message = "routeId is required" });
         }
 
         var benchmark = new PlaybackBenchmark {
@@ -87,15 +83,15 @@ public class BenchmarksController : ControllerBase {
                 : null
         };
 
-        var result = await PlaybackBenchmarkStore.SaveAsync(_job, request.RouteId, benchmark, cancellationToken);
+        var result = await PlaybackBenchmarkStore.SaveAsync(job, request.RouteId, benchmark, cancellationToken);
         if (!result.Success) {
             return result.ErrorCode switch {
-                "NotFound" => NotFound(new { message = result.Message }),
-                _ => BadRequest(new { message = result.Message })
+                "NotFound" => Results.NotFound(new { message = result.Message }),
+                _ => Results.BadRequest(new { message = result.Message })
             };
         }
 
-        return StatusCode(StatusCodes.Status201Created, new { id = result.Benchmark!.Id.ToString("N") });
+        return Results.Json(new { id = result.Benchmark!.Id.ToString("N") }, statusCode: StatusCodes.Status201Created);
     }
 
     /// <summary>Enum values arrive as client strings, so an unknown one falls back rather than throwing.</summary>
