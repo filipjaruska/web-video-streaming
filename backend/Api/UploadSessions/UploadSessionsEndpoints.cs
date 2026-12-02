@@ -51,72 +51,91 @@ public sealed class UploadSessionResponse {
     public required UploadSessionVideoDto Video { get; init; }
 }
 
-[ApiController]
-[Route("api/uploadSessions")]
-public class UploadSessionsController : ControllerBase {
-    private readonly Job _job;
-    private readonly IOptions<UploadOptions> _uploadOptions;
-    private readonly ProcessingQueue _queue;
+public static class UploadSessionsEndpoints {
+    private const string GetSessionRoute = "GetUploadSession";
 
-    public UploadSessionsController(Job job, IOptions<UploadOptions> uploadOptions, ProcessingQueue queue) {
-        _job = job;
-        _uploadOptions = uploadOptions;
-        _queue = queue;
+    public static void Map(IEndpointRouteBuilder app) {
+        var group = app.MapGroup("api/uploadSessions").WithTags("UploadSessions");
+
+        group.MapPost("", CreateSessionAsync)
+            .RequireActionPassword()
+            .Produces<UploadSessionResponse>(StatusCodes.Status201Created);
+
+        group.MapGet("{sessionId:guid}", GetSessionAsync)
+            .WithName(GetSessionRoute)
+            .Produces<UploadSessionResponse>()
+            .Produces(StatusCodes.Status404NotFound);
+
+        group.MapPatch("{sessionId:guid}/video", UpdateVideoAsync)
+            .RequireActionPassword()
+            .Produces<UploadSessionResponse>()
+            .Produces(StatusCodes.Status404NotFound);
+
+        group.MapPost("{sessionId:guid}/upload", UploadFileAsync)
+            .RequireActionPassword()
+            .WithMetadata(new RequestSizeLimitAttribute(UploadOptions.MaxBytes))
+            .Accepts<IFormFile>("multipart/form-data")
+            .Produces<UploadSessionResponse>()
+            .Produces(StatusCodes.Status400BadRequest)
+            .Produces(StatusCodes.Status404NotFound)
+            .Produces(StatusCodes.Status413PayloadTooLarge);
     }
 
-    [RequireActionPassword]
-    [HttpPost]
-    [ProducesResponseType<UploadSessionResponse>(StatusCodes.Status201Created)]
-    public async Task<IActionResult> CreateSession(CancellationToken cancellationToken) {
-        var session = await UploadSessionService.CreateSessionAsync(_job, _uploadOptions.Value, cancellationToken);
-        return CreatedAtAction(nameof(GetSession), new { sessionId = session.Id }, ToResponse(session, queuePosition: null));
+    private static async Task<IResult> CreateSessionAsync(
+        Job job,
+        IOptions<UploadOptions> uploadOptions,
+        CancellationToken cancellationToken) {
+        var session = await UploadSessionService.CreateSessionAsync(job, uploadOptions.Value, cancellationToken);
+        return Results.CreatedAtRoute(GetSessionRoute, new { sessionId = session.Id }, ToResponse(session, queuePosition: null));
     }
 
-    [HttpGet("{sessionId:guid}")]
-    [ProducesResponseType<UploadSessionResponse>(StatusCodes.Status200OK)]
-    [ProducesResponseType(StatusCodes.Status404NotFound)]
-    public async Task<IActionResult> GetSession(Guid sessionId, CancellationToken cancellationToken) {
-        var session = await UploadSessionService.GetSessionAsync(_job, sessionId, cancellationToken);
+    private static async Task<IResult> GetSessionAsync(Guid sessionId, Job job, CancellationToken cancellationToken) {
+        var session = await UploadSessionService.GetSessionAsync(job, sessionId, cancellationToken);
         return session == null
-            ? NotFound(new { message = "Upload session not found" })
-            : Ok(await RespondAsync(session, cancellationToken));
+            ? Results.NotFound(new { message = "Upload session not found" })
+            : Results.Ok(await RespondAsync(job, session, cancellationToken));
     }
 
-    [RequireActionPassword]
-    [HttpPatch("{sessionId:guid}/video")]
-    [ProducesResponseType<UploadSessionResponse>(StatusCodes.Status200OK)]
-    [ProducesResponseType(StatusCodes.Status404NotFound)]
-    public async Task<IActionResult> UpdateVideo(
+    private static async Task<IResult> UpdateVideoAsync(
         Guid sessionId,
-        [FromBody] UpdateUploadSessionVideoRequest request,
+        UpdateUploadSessionVideoRequest request,
+        Job job,
         CancellationToken cancellationToken) {
         var session = await UploadSessionService.UpdateVideoMetadataAsync(
-            _job,
+            job,
             sessionId,
             request.Title,
             request.Description,
             cancellationToken);
 
         return session == null
-            ? NotFound(new { message = "Upload session not found" })
-            : Ok(await RespondAsync(session, cancellationToken));
+            ? Results.NotFound(new { message = "Upload session not found" })
+            : Results.Ok(await RespondAsync(job, session, cancellationToken));
     }
 
-    [RequireActionPassword]
-    [HttpPost("{sessionId:guid}/upload")]
-    [ProducesResponseType<UploadSessionResponse>(StatusCodes.Status200OK)]
-    [ProducesResponseType(StatusCodes.Status400BadRequest)]
-    [ProducesResponseType(StatusCodes.Status404NotFound)]
-    [ProducesResponseType(StatusCodes.Status413PayloadTooLarge)]
-    [RequestSizeLimit(UploadOptions.MaxBytes)]
-    public async Task<IActionResult> UploadFile(Guid sessionId, IFormFile file, CancellationToken cancellationToken) {
+    /// <remarks>
+    /// The form is read here rather than bound as an <see cref="IFormFile"/> parameter, to keep the
+    /// answers the MVC action gave: a request without a body gets 400, where minimal API binding
+    /// would answer 415 and add an antiforgery check MVC never made. A body of another type than
+    /// <c>multipart/form-data</c> never gets here: <c>Accepts</c> has routing refuse it with 415,
+    /// before the password check, as MVC's action selection did.
+    /// </remarks>
+    private static async Task<IResult> UploadFileAsync(
+        Guid sessionId,
+        HttpRequest request,
+        Job job,
+        ProcessingQueue queue,
+        CancellationToken cancellationToken) {
+        var file = request.HasFormContentType
+            ? (await request.ReadFormAsync(cancellationToken)).Files.GetFile("file")
+            : null;
         if (file == null) {
-            return BadRequest(new { message = "No file uploaded" });
+            return Results.BadRequest(new { message = "No file uploaded" });
         }
 
         await using var stream = file.OpenReadStream();
         var result = await UploadSessionService.UploadFileAsync(
-            _job,
+            job,
             sessionId,
             stream,
             file.FileName,
@@ -126,22 +145,22 @@ public class UploadSessionsController : ControllerBase {
 
         if (!result.Success) {
             return result.ErrorCode switch {
-                "NotFound" => NotFound(new { message = result.Message }),
-                "TooLarge" => StatusCode(StatusCodes.Status413PayloadTooLarge, new { message = result.Message }),
-                "InvalidType" => BadRequest(new { message = result.Message, allowedTypes = result.AllowedExtensions }),
-                _ => BadRequest(new { message = result.Message })
+                "NotFound" => Results.NotFound(new { message = result.Message }),
+                "TooLarge" => Results.Json(new { message = result.Message }, statusCode: StatusCodes.Status413PayloadTooLarge),
+                "InvalidType" => Results.BadRequest(new { message = result.Message, allowedTypes = result.AllowedExtensions }),
+                _ => Results.BadRequest(new { message = result.Message })
             };
         }
 
         if (result.VideoId.HasValue) {
-            _queue.Enqueue(result.VideoId.Value);
+            queue.Enqueue(result.VideoId.Value);
         }
 
-        return Ok(await RespondAsync(result.Session!, cancellationToken));
+        return Results.Ok(await RespondAsync(job, result.Session!, cancellationToken));
     }
 
-    private async Task<UploadSessionResponse> RespondAsync(UploadSession session, CancellationToken cancellationToken) =>
-        ToResponse(session, await UploadSessionService.QueuePositionAsync(_job, session, cancellationToken));
+    private static async Task<UploadSessionResponse> RespondAsync(Job job, UploadSession session, CancellationToken cancellationToken) =>
+        ToResponse(session, await UploadSessionService.QueuePositionAsync(job, session, cancellationToken));
 
     private static UploadSessionResponse ToResponse(UploadSession session, int? queuePosition) {
         var step = ProcessingEta.ParseLabel(session.CurrentStep);

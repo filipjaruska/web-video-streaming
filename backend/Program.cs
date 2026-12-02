@@ -9,6 +9,7 @@ using WebWVideoStreamingAPI.Api;
 using WebWVideoStreamingAPI.Api.Benchmarks;
 using WebWVideoStreamingAPI.Api.Database;
 using WebWVideoStreamingAPI.Api.Streaming;
+using WebWVideoStreamingAPI.Api.UploadSessions;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -133,6 +134,7 @@ app.UseActionPassword();
 app.MapControllers();
 BenchmarksEndpoints.Map(app);
 DatabaseEndpoints.Map(app);
+UploadSessionsEndpoints.Map(app);
 app.MapHealthChecks("/health");
 
 using (var scope = app.Services.CreateScope()) {
