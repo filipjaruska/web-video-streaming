@@ -9,6 +9,8 @@
 //   dotnet run --project checks -- normalize <log> <storageRoot>
 //                                                    mask paths and ids in a PROCESS_LOG command log;
 //                                                    checks/run-commands.ps1 drives the whole run
+//   dotnet run --project checks -- documents <db>    dump every stored analysis document with ids and
+//                                                    timestamps masked, sorted, to <db>.docs
 //
 // `vp run checks` is the same as the second line. Everything under checks/data/ is measurement data
 // and stays out of git. The inputs are frozen on purpose: re-recording the API goldens must never
@@ -19,6 +21,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
+using Microsoft.Data.Sqlite;
 using WebWVideoStreamingAPI.Analysis;
 using WebWVideoStreamingAPI.Core;
 using WebWVideoStreamingAPI.Data;
@@ -38,6 +41,10 @@ if (args is ["freeze", var apiUrl]) {
 
 if (args is ["normalize", var logPath, var storageRoot]) {
     return Normalize(logPath, storageRoot);
+}
+
+if (args is ["documents", var dbPath]) {
+    return Documents(dbPath);
 }
 
 var update = args.Contains("--update");
@@ -283,6 +290,73 @@ int Normalize(string logPath, string storageRoot) {
     return 0;
 }
 
+// ---- Stored documents --------------------------------------------------------------------
+
+// What the pipeline stored, in a form two runs over the same upload can be compared in: every
+// analysis row's tree and series pretty-printed, ids and timestamps masked, keys that measure the
+// run rather than the media masked, rows sorted because their ids differ. Writes <db>.docs.
+int Documents(string dbPath) {
+    using var connection = new SqliteConnection(new SqliteConnectionStringBuilder {
+        DataSource = Path.GetFullPath(dbPath),
+        Mode = SqliteOpenMode.ReadOnly
+    }.ToString());
+    connection.Open();
+    using var command = connection.CreateCommand();
+    command.CommandText = "SELECT Owner, TreeJson, SeriesJson FROM AnalysisReports";
+    using var reader = command.ExecuteReader();
+
+    var blocks = new List<string>();
+    while (reader.Read()) {
+        var owner = reader.GetString(0);
+        var tree = Pretty(reader.GetString(1));
+        var series = reader.IsDBNull(2) ? "null" : Pretty(reader.GetString(2));
+        blocks.Add($"==== {owner}\n{tree}\n---- series\n{series}\n");
+    }
+
+    blocks.Sort(StringComparer.Ordinal);
+    var text = string.Concat(blocks);
+    File.WriteAllText(dbPath + ".docs", text);
+    Console.WriteLine($"{blocks.Count} documents -> {dbPath}.docs");
+    return 0;
+
+    string Pretty(string json) {
+        var node = JsonNode.Parse(json);
+        Mask(node);
+        var pretty = node?.ToJsonString(new JsonSerializerOptions {
+            WriteIndented = true,
+            Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping
+        }) ?? "null";
+        pretty = Regex.Replace(pretty, @"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}", "<guid>");
+        pretty = Regex.Replace(pretty, @"(?<![0-9a-fA-F])[0-9a-fA-F]{32}(?![0-9a-fA-F])", "<guid>");
+        pretty = Regex.Replace(pretty, @"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})?", "<time>");
+        return pretty;
+    }
+
+    void Mask(JsonNode? node) {
+        switch (node) {
+            case JsonObject obj:
+                if (obj["id"] is JsonValue id && id.TryGetValue<string>(out var nodeId) &&
+                    obj.ContainsKey("value") && MaskedNodes.IsMatch(nodeId)) {
+                    obj["value"] = "<masked>";
+                }
+
+                foreach (var key in obj.Select(pair => pair.Key).ToList()) {
+                    if (MaskedKeys.Contains(key)) {
+                        obj[key] = "<masked>";
+                    } else {
+                        Mask(obj[key]);
+                    }
+                }
+                break;
+            case JsonArray array:
+                foreach (var item in array) {
+                    Mask(item);
+                }
+                break;
+        }
+    }
+}
+
 // ---- Helpers -------------------------------------------------------------------------------
 
 string Dump(object? value) => JsonSerializer.Serialize(value, dump) + "\n";
@@ -308,4 +382,25 @@ static string RepoRoot() {
     }
 
     throw new InvalidOperationException("Run from inside the repository: web-video-streaming.sln not found above the build output.");
+}
+
+// What differs between two runs of unchanged code over the same upload, found by comparing two such
+// runs (doc1, doc2). Wall-clock timings, obviously. And everything measured on the packaged
+// renditions: their two-pass, bitrate-targeted x264 encodes are not bit-reproducible — the same
+// command twice gives a different bitstream — so their hashes, byte-derived rates, VMAF and SI/TI,
+// and the ladder comparison built from those, move a little from run to run. The encode grid (CRF,
+// single pass) is reproducible, so its VMAF, the derived ladders and the tuning comparison stay
+// compared, as do the integrity checks' outcomes: packet counts, segment tables, keyframes, problems.
+partial class Program {
+    static readonly HashSet<string> MaskedKeys = [
+        "elapsedMs", "stageTimings",
+        "sitiByFormat", "vmafByFormat", "ladderComparison",
+        "renditionSha256", "hlsSha256", "dashSha256",
+        "averageBps", "peakSegmentBps", "hlsBandwidthBps", "hlsAverageBandwidthBps", "dashBandwidthBps"
+    ];
+
+    // Tree leaves showing the same run-dependent values; matched on the node id.
+    static readonly Regex MaskedNodes = new(
+        @"^(general\.complete_name|ladderComparison\..*|(hls|dash)\.(siti|vmaf)\..*|" +
+        @"(hls|dash)\.\d+p\.(bitrate|peak_bitrate|declared_\w+)|(hls|dash)\.integrity\.\d+p\.(bandwidth|bitstream))$");
 }
