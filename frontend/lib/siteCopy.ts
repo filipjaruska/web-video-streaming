@@ -15,5 +15,5 @@ export const RESULTS_COPY = {
 
 export const METHOD_COPY = {
   title: "Method",
-  description: "The measures and terms used across the results, defined once.",
+  description: "How a video is measured, from upload to playback.",
 } as const;
