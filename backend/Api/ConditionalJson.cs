@@ -1,8 +1,6 @@
 using System.Security.Cryptography;
 using System.Text.Json;
-using Microsoft.AspNetCore.Mvc;
-using Microsoft.AspNetCore.Mvc.Filters;
-using Microsoft.Extensions.Options;
+using Microsoft.AspNetCore.Http.Json;
 
 namespace WebWVideoStreamingAPI.Api;
 
@@ -15,29 +13,26 @@ namespace WebWVideoStreamingAPI.Api;
 /// pipeline steps transfers headers only. The body is serialized once here and sent as is; nothing
 /// is cached on the server, so a changed document is never answered with an old tag.
 /// </remarks>
-[AttributeUsage(AttributeTargets.Method)]
-public sealed class ConditionalJsonAttribute : Attribute, IAsyncResultFilter {
-    public async Task OnResultExecutionAsync(ResultExecutingContext context, ResultExecutionDelegate next) {
-        if (context.Result is not ObjectResult { Value: { } value } result ||
-            (result.StatusCode ?? StatusCodes.Status200OK) != StatusCodes.Status200OK) {
-            await next();
-            return;
-        }
+public static class ConditionalJson {
+    public static RouteHandlerBuilder WithConditionalJson(this RouteHandlerBuilder builder) =>
+        builder.AddEndpointFilter(async (context, next) => {
+            var result = await next(context);
+            if (result is not IValueHttpResult { Value: { } value } ||
+                result is IStatusCodeHttpResult { StatusCode: not (null or StatusCodes.Status200OK) }) {
+                return result;
+            }
 
-        var options = context.HttpContext.RequestServices
-            .GetRequiredService<IOptions<JsonOptions>>().Value.JsonSerializerOptions;
-        var body = JsonSerializer.SerializeToUtf8Bytes(value, value.GetType(), options);
-        var etag = $"\"{Convert.ToBase64String(SHA256.HashData(body)[..16]).TrimEnd('=')}\"";
+            var http = context.HttpContext;
+            var options = http.RequestServices.GetRequiredService<IOptions<JsonOptions>>().Value.SerializerOptions;
+            var body = JsonSerializer.SerializeToUtf8Bytes(value, value.GetType(), options);
+            var etag = $"\"{Convert.ToBase64String(SHA256.HashData(body)[..16]).TrimEnd('=')}\"";
 
-        var response = context.HttpContext.Response;
-        response.Headers.ETag = etag;
-        response.Headers.CacheControl = "no-cache";
+            http.Response.Headers.ETag = etag;
+            http.Response.Headers.CacheControl = "no-cache";
 
-        var ifNoneMatch = context.HttpContext.Request.Headers.IfNoneMatch;
-        context.Result = ifNoneMatch.Any(header => header != null && header.Split(',').Any(tag => tag.Trim() == etag))
-            ? new StatusCodeResult(StatusCodes.Status304NotModified)
-            : new FileContentResult(body, "application/json; charset=utf-8");
-
-        await next();
-    }
+            var ifNoneMatch = http.Request.Headers.IfNoneMatch;
+            return ifNoneMatch.Any(header => header != null && header.Split(',').Any(tag => tag.Trim() == etag))
+                ? Results.StatusCode(StatusCodes.Status304NotModified)
+                : Results.Bytes(body, "application/json; charset=utf-8");
+        });
 }

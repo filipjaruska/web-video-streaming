@@ -10,6 +10,7 @@ using WebWVideoStreamingAPI.Api.Benchmarks;
 using WebWVideoStreamingAPI.Api.Database;
 using WebWVideoStreamingAPI.Api.Streaming;
 using WebWVideoStreamingAPI.Api.UploadSessions;
+using WebWVideoStreamingAPI.Api.Videos;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -93,11 +94,11 @@ builder.Services.AddResponseCompression(options => {
 // Railway's deploy healthcheck: traffic moves to a new instance only once it can reach its database.
 builder.Services.AddHealthChecks().AddDbContextCheck<AppDbContext>();
 
-builder.Services.AddControllers();
-// The encoder MVC's JSON output uses, for the minimal API endpoints too: text outside ASCII (titles,
-// "—") is written as is rather than as \u escapes.
+// The encoder the API answered with while it was built on MVC controllers: text outside ASCII
+// (titles, "—") is written as is rather than as \u escapes.
 builder.Services.ConfigureHttpJsonOptions(options =>
     options.SerializerOptions.Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping);
+// Error answers the framework writes itself (a body that cannot be read) come as problem+json.
 builder.Services.AddProblemDetails();
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddOpenApi();
@@ -120,7 +121,7 @@ app.UseCors("AllowReactApp");
 app.UseWhen(
     context => !IsStreamingPath(context.Request.Path),
     branch => branch.UseResponseCompression());
-// After CORS, so a shaped response still carries its CORS headers; before the controllers it shapes.
+// After CORS, so a shaped response still carries its CORS headers; before the endpoints it shapes.
 app.UseMiddleware<NetworkShapingMiddleware>();
 app.UseStaticFiles();
 
@@ -128,10 +129,9 @@ if (app.Environment.IsProduction()) {
     app.UseForwardedHeaders(new ForwardedHeadersOptions { ForwardedHeaders = ForwardedHeaders.All });
 }
 
-app.UseAuthorization();
 // Last before the endpoints: a refused request has still passed CORS and the shaping above.
 app.UseActionPassword();
-app.MapControllers();
+VideosEndpoints.Map(app);
 BenchmarksEndpoints.Map(app);
 DatabaseEndpoints.Map(app);
 UploadSessionsEndpoints.Map(app);
