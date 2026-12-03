@@ -5,7 +5,7 @@
     "prepare": "vp config"
   },
   "devDependencies": {
-    "vite-plus": "^1.4.0"
+    "vite-plus": "^1.5.1"
   },
   "packageManager": "pnpm@12.15.0"
 }
