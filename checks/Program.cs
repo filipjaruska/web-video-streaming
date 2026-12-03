@@ -149,6 +149,15 @@ IEnumerable<(string Name, Func<string> Run)> Cases() {
             Transcoder.RenditionArguments("in.mp4", rungTune == null ? variant : variant with { Tune = rungTune }, profile))) + "\n");
     }
 
+    foreach (var (recipeName, recipe) in new[] {
+                 ("default", EncodeRecipe.Default),
+                 ("animation", EncodeRecipe.Animation),
+                 ("x264Params", EncodeRecipe.Default with { X264Params = "bframes=5:ref=6:deblock=1,1" })
+             }) {
+        yield return ($"args.crf.{recipeName}", () =>
+            Transcoder.CrfArguments("in.mp4", "out.mp4", "1280:720", 24, recipe) + "\n");
+    }
+
     foreach (var (id, series, source) in videos) {
         var grid = series.EncodeGrid ?? [];
         var animation = series.EncodeGridAnimation ?? [];

@@ -21,7 +21,11 @@ public sealed record TranscodeVariant(string Resolution, string Bitrate, string 
 /// deliberate: rate-quality points measured under different encoder settings than the ones that
 /// ship would describe a ladder nobody encodes.
 /// </remarks>
-public sealed record EncodeRecipe(string? Tune, bool Decimate, int[] CoarseCrfs) {
+/// <param name="X264Params">
+/// Options handed to x264 as they are, through <c>-x264-params</c>, after the preset and the tune.
+/// Lets a recipe set single parameters of a tune without the rest of it.
+/// </param>
+public sealed record EncodeRecipe(string? Tune, bool Decimate, int[] CoarseCrfs, string? X264Params = null) {
     public static readonly EncodeRecipe Default =
         new(Tune: null, Decimate: false, CoarseCrfs: [20, 24, 28, 32, 36, 40]);
 
@@ -181,9 +185,10 @@ public static class Transcoder {
     internal static string KeyframeArgs(int segmentSeconds) =>
         $@"-force_key_frames ""expr:gte(t,n_forced*{segmentSeconds.ToString(CultureInfo.InvariantCulture)})"" -forced-idr 1 ";
 
-    /// <summary>The profile's <c>-tune</c> as an ffmpeg argument, or nothing when it has none.</summary>
-    private static string TuneArg(string? tune) =>
-        string.IsNullOrWhiteSpace(tune) ? "" : $"-tune {tune} ";
+    /// <summary>The <c>-tune</c> and <c>-x264-params</c> arguments, each left out when it is not set.</summary>
+    private static string TuneArg(string? tune, string? x264Params = null) =>
+        (string.IsNullOrWhiteSpace(tune) ? "" : $"-tune {tune} ") +
+        (string.IsNullOrWhiteSpace(x264Params) ? "" : $"-x264-params {x264Params} ");
 
     /// <summary>Filters that run before scaling, as a chain prefix ending in a comma.</summary>
     /// <remarks>
@@ -344,6 +349,14 @@ public static class Transcoder {
         }
     }
 
+    /// <summary>The ffmpeg arguments of one encode-grid sample.</summary>
+    internal static string CrfArguments(string inputPath, string outputPath, string resolution, int crf, EncodeRecipe recipe) =>
+        $@"-hide_banner -y -i ""{inputPath}"" -map 0:v:0 -an -sn -dn " +
+        $@"-vf ""{PreScaleFilter(recipe.Decimate)}scale={resolution}"" {FpsModeArg(recipe.Decimate)}" +
+        $@"-c:v libx264 -crf {crf} -preset {Preset} {TuneArg(recipe.Tune, recipe.X264Params)}-pix_fmt yuv420p " +
+        KeyframeArgs(TranscodeProfile.Default.SegmentDurationSeconds) +
+        $@"""{outputPath}""";
+
     /// <summary>Encodes a single MP4 at a resolution + CRF for encode-grid RD sampling.</summary>
     /// <remarks>
     /// Identical to a packaging rendition in everything but rate control — same filters, preset,
@@ -364,18 +377,9 @@ public static class Transcoder {
             EnsureParentDir(outputPath);
             await media.Run.EnsureAvailableAsync("ffmpeg", cancellationToken);
 
-            recipe ??= EncodeRecipe.Default;
-
-            var args =
-                $@"-hide_banner -y -i ""{inputPath}"" -map 0:v:0 -an -sn -dn " +
-                $@"-vf ""{PreScaleFilter(recipe.Decimate)}scale={resolution}"" {FpsModeArg(recipe.Decimate)}" +
-                $@"-c:v libx264 -crf {crf} -preset {Preset} {TuneArg(recipe.Tune)}-pix_fmt yuv420p " +
-                KeyframeArgs(TranscodeProfile.Default.SegmentDurationSeconds) +
-                $@"""{outputPath}""";
-
             var run = await media.Run.RunAsync(
                 "ffmpeg",
-                args,
+                CrfArguments(inputPath, outputPath, resolution, crf, recipe ?? EncodeRecipe.Default),
                 timeout: TimeSpan.FromMinutes(30),
                 cancellationToken: cancellationToken);
 
