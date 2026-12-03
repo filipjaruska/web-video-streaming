@@ -532,6 +532,7 @@ public static class EncodeGrid {
             point.VmafHarmonicMean = vmaf.Series.Summary.HarmonicMean;
             point.VmafMin = vmaf.Series.Summary.Min;
             point.Cambi = vmaf.Series.Summary.Cambi;
+            point.Features = vmaf.Series.Summary.Features;
 
             if (vmaf.Series.SummaryByModel?.TryGetValue(VmafAnalyzer.NegModelName, out var neg) == true) {
                 point.VmafNegMean = neg.Mean;

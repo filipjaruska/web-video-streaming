@@ -142,6 +142,52 @@ public sealed class VmafSummary {
 
     [JsonPropertyName("cambiMax")]
     public double? CambiMax { get; set; }
+
+    /// <summary>Pooled means of the features the score was fused from. Null when the log had none.</summary>
+    [JsonPropertyName("features")]
+    public VmafFeatures? Features { get; set; }
+}
+
+/// <summary>
+/// Pooled means of the elementary features libvmaf computes on the way to a VMAF score: detail loss
+/// (ADM) and visual information fidelity (VIF) per scale, scale 0 the finest, and temporal motion.
+/// They come out of the same pass as the score, so keeping them costs nothing.
+/// </summary>
+/// <remarks>
+/// Both inputs are upscaled to the reference resolution before scoring, so the finest scales fall
+/// with the encode's resolution whatever the content. A fine-scale value measures lost sharpness as
+/// much as damaged outlines and is read against samples of the same resolution.
+/// </remarks>
+public sealed class VmafFeatures {
+    [JsonPropertyName("adm2")]
+    public double? Adm2 { get; set; }
+
+    [JsonPropertyName("admScale0")]
+    public double? AdmScale0 { get; set; }
+
+    [JsonPropertyName("admScale1")]
+    public double? AdmScale1 { get; set; }
+
+    [JsonPropertyName("admScale2")]
+    public double? AdmScale2 { get; set; }
+
+    [JsonPropertyName("admScale3")]
+    public double? AdmScale3 { get; set; }
+
+    [JsonPropertyName("vifScale0")]
+    public double? VifScale0 { get; set; }
+
+    [JsonPropertyName("vifScale1")]
+    public double? VifScale1 { get; set; }
+
+    [JsonPropertyName("vifScale2")]
+    public double? VifScale2 { get; set; }
+
+    [JsonPropertyName("vifScale3")]
+    public double? VifScale3 { get; set; }
+
+    [JsonPropertyName("motion2")]
+    public double? Motion2 { get; set; }
 }
 
 public sealed class VmafSeriesData {
@@ -210,6 +256,10 @@ public sealed class EncodeGridPoint {
     /// <summary>Mean CAMBI banding score of this sample. Higher is worse.</summary>
     [JsonPropertyName("cambi")]
     public double? Cambi { get; set; }
+
+    /// <summary>The VMAF features from the same pass. Absent on samples scored before they were kept.</summary>
+    [JsonPropertyName("features")]
+    public VmafFeatures? Features { get; set; }
 
     /// <summary>True when this point survives onto the global convex hull across all resolutions.</summary>
     [JsonPropertyName("onHull")]

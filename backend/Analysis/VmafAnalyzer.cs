@@ -279,6 +279,8 @@ public static class VmafAnalyzer {
                     series.Summary.CambiMax = cambiMaxValue;
                 }
             }
+
+            series.Summary.Features = ReadFeatures(pooled);
         }
 
         FillMissingSummary(series);
@@ -329,6 +331,38 @@ public static class VmafAnalyzer {
 
         if (vmaf.TryGetProperty("max", out var max) && TryReadDouble(max, out var maxValue)) {
             summary.Max = maxValue;
+        }
+    }
+
+    /// <summary>
+    /// The pooled means of the features under the keys libvmaf 3 logs them as. The NEG model logs
+    /// its own copies with an <c>_egl_1</c> suffix, which are left out. Null when none is present.
+    /// </summary>
+    private static VmafFeatures? ReadFeatures(JsonElement pooled) {
+        var found = false;
+        var features = new VmafFeatures {
+            Adm2 = Mean("integer_adm2"),
+            AdmScale0 = Mean("integer_adm_scale0"),
+            AdmScale1 = Mean("integer_adm_scale1"),
+            AdmScale2 = Mean("integer_adm_scale2"),
+            AdmScale3 = Mean("integer_adm_scale3"),
+            VifScale0 = Mean("integer_vif_scale0"),
+            VifScale1 = Mean("integer_vif_scale1"),
+            VifScale2 = Mean("integer_vif_scale2"),
+            VifScale3 = Mean("integer_vif_scale3"),
+            Motion2 = Mean("integer_motion2")
+        };
+        return found ? features : null;
+
+        double? Mean(string key) {
+            if (pooled.TryGetProperty(key, out var feature) &&
+                feature.TryGetProperty("mean", out var mean) &&
+                TryReadDouble(mean, out var value)) {
+                found = true;
+                return value;
+            }
+
+            return null;
         }
     }
 

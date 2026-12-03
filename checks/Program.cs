@@ -108,6 +108,11 @@ IEnumerable<(string Name, Func<string> Run)> Cases() {
         return Dump(VmafAnalyzer.ParseLog(log.RootElement, VmafAnalyzer.DefaultModels));
     }
     );
+    yield return ("vmaf.parse.features", () => {
+        using var log = JsonDocument.Parse(VmafLogWithFeatures);
+        return Dump(VmafAnalyzer.ParseLog(log.RootElement, VmafAnalyzer.DefaultModels).Summary);
+    }
+    );
     // Forced keyframes on synthetic 13 s, 24 fps packet lists, with 6 s segments.
     const double frame = 1 / 24.0;
     var times = Enumerable.Range(0, 13 * 24).Select(i => i * frame).ToList();
@@ -450,6 +455,30 @@ partial class Program {
             "vmaf": { "min": 88.0, "max": 95.0, "mean": 91.5, "harmonic_mean": 91.36 },
             "neg": { "min": 86.5, "max": 93.0, "mean": 89.58, "harmonic_mean": 89.45 },
             "cambi": { "min": 0.75, "max": 2.25, "mean": 1.5 }
+          }
+        }
+        """;
+
+    // The pooled part of a real libvmaf 3 log, features included. The NEG model's _egl_1 copies must
+    // not land in the features, which are the plain ones.
+    const string VmafLogWithFeatures = """
+        {
+          "frames": [ { "frameNum": 0, "metrics": { "vmaf": 80.0, "neg": 78.0 } } ],
+          "pooled_metrics": {
+            "integer_motion2": { "min": 0.0, "max": 4.1, "mean": 2.05 },
+            "integer_adm2": { "min": 0.83, "max": 0.85, "mean": 0.84 },
+            "integer_adm2_egl_1": { "min": 0.8, "max": 0.82, "mean": 0.81 },
+            "integer_adm_scale0": { "mean": 0.71 },
+            "integer_adm_scale0_egl_1": { "mean": 0.69 },
+            "integer_adm_scale1": { "mean": 0.77 },
+            "integer_adm_scale2": { "mean": 0.86 },
+            "integer_adm_scale3": { "mean": 0.92 },
+            "integer_vif_scale0": { "mean": 0.31 },
+            "integer_vif_scale1": { "mean": 0.55 },
+            "integer_vif_scale2": { "mean": 0.66 },
+            "integer_vif_scale3": { "mean": 0.74 },
+            "vmaf": { "min": 80.0, "max": 80.0, "mean": 80.0, "harmonic_mean": 80.0 },
+            "neg": { "min": 78.0, "max": 78.0, "mean": 78.0, "harmonic_mean": 78.0 }
           }
         }
         """;
