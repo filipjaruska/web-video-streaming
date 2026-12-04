@@ -144,7 +144,9 @@ public sealed class VmafSummary {
     public double? CambiMax { get; set; }
 
     /// <summary>Pooled means of the features the score was fused from. Null when the log had none.</summary>
+    /// <remarks>Left out of the response when null, so a summary scored before it existed reads as it always did.</remarks>
     [JsonPropertyName("features")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public VmafFeatures? Features { get; set; }
 }
 
@@ -259,6 +261,7 @@ public sealed class EncodeGridPoint {
 
     /// <summary>The VMAF features from the same pass. Absent on samples scored before they were kept.</summary>
     [JsonPropertyName("features")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public VmafFeatures? Features { get; set; }
 
     /// <summary>True when this point survives onto the global convex hull across all resolutions.</summary>
