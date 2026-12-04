@@ -192,6 +192,24 @@ public sealed class VmafFeatures {
     public double? Motion2 { get; set; }
 }
 
+/// <summary>The error on the reference's outlines, from <see cref="EdgeErrorAnalyzer"/>. Lower is better.</summary>
+public sealed class EdgeErrorSummary {
+    /// <summary>Root mean square luma difference per edge pixel, in 8-bit code values, averaged over frames.</summary>
+    [JsonPropertyName("mean")]
+    public double Mean { get; set; }
+
+    [JsonPropertyName("p95")]
+    public double P95 { get; set; }
+
+    /// <summary>Mean share of the picture the edge mask covers, 0 to 1.</summary>
+    [JsonPropertyName("maskShare")]
+    public double MaskShare { get; set; }
+
+    /// <summary>Frames whose mask was large enough to count.</summary>
+    [JsonPropertyName("frames")]
+    public int Frames { get; set; }
+}
+
 public sealed class VmafSeriesData {
     [JsonPropertyName("scores")]
     public List<double> Scores { get; set; } = [];
@@ -263,6 +281,11 @@ public sealed class EncodeGridPoint {
     [JsonPropertyName("features")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public VmafFeatures? Features { get; set; }
+
+    /// <summary>The error on the source's outlines. Absent on samples scored before it was measured.</summary>
+    [JsonPropertyName("edgeError")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public EdgeErrorSummary? EdgeError { get; set; }
 
     /// <summary>True when this point survives onto the global convex hull across all resolutions.</summary>
     [JsonPropertyName("onHull")]

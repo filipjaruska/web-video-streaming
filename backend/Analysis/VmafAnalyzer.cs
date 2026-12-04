@@ -213,9 +213,7 @@ public static class VmafAnalyzer {
         // gut the score on fast motion. Measured on a clip whose source started at 0.021 s and
         // whose encode started at 0.041 s: 75.05 mean / 5.55 harmonic / 17 dead frames without it,
         // 94.44 / 94.41 / none with it.
-        var sync = frameRate != null
-            ? $"setpts=PTS-STARTPTS,fps={frameRate},settb=AVTB,setpts=N/FRAME_RATE/TB"
-            : "settb=AVTB,setpts=PTS-STARTPTS";
+        var sync = Timeline(frameRate);
 
         // Distorted first (main), reference second — both upscaled to reference resolution.
         var filter =
@@ -228,6 +226,14 @@ public static class VmafAnalyzer {
             $@"-hide_banner -y -i ""{request.DistortedPath}"" -i ""{request.ReferencePath}"" " +
             $@"-lavfi ""{filter}"" -f null -";
     }
+
+    /// <summary>
+    /// The filter chain that puts an input on the common timeline, used on both inputs of every
+    /// full-reference comparison. See the comment in <see cref="Arguments"/> for why each step is there.
+    /// </summary>
+    internal static string Timeline(string? frameRate) => frameRate != null
+        ? $"setpts=PTS-STARTPTS,fps={frameRate},settb=AVTB,setpts=N/FRAME_RATE/TB"
+        : "settb=AVTB,setpts=PTS-STARTPTS";
 
     /// <summary>
     /// Builds libvmaf's <c>model</c> value: models separated by <c>|</c>, key/value pairs within a

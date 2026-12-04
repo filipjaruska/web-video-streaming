@@ -113,6 +113,18 @@ IEnumerable<(string Name, Func<string> Run)> Cases() {
         return Dump(VmafAnalyzer.ParseLog(log.RootElement, VmafAnalyzer.DefaultModels).Summary);
     }
     );
+    yield return ("edge.arguments", () =>
+        EdgeErrorAnalyzer.Arguments("dist.mp4", "ref.mp4", 1920, 1080, "24000/1001") + "\n");
+    // Four frames with masks of 3 %, 4 %, 0.05 % and 2 % and edge errors of 12, 12.75 and 12 code
+    // values. The third frame's mask is under the minimum share and must be left out.
+    yield return ("edge.summarize", () => Dump(EdgeErrorAnalyzer.Summarize(
+        EdgeErrorAnalyzer.ReadValues(
+            "frame:0    pts:0       pts_time:0\nlavfi.psnr.mse.y=4.320000\n" +
+            "frame:1    pts:1       pts_time:0.0417\nlavfi.psnr.mse.y=6.502500\n" +
+            "frame:2    pts:2       pts_time:0.0834\nlavfi.psnr.mse.y=0.010000\n" +
+            "frame:3    pts:3       pts_time:0.125\nlavfi.psnr.mse.y=2.880000\n"),
+        EdgeErrorAnalyzer.ReadValues(
+            "lavfi.psnr.mse.y=1950.750000\nlavfi.psnr.mse.y=2601.000000\nlavfi.psnr.mse.y=32.512500\nlavfi.psnr.mse.y=1300.500000\n"))));
     // Forced keyframes on synthetic 13 s, 24 fps packet lists, with 6 s segments.
     const double frame = 1 / 24.0;
     var times = Enumerable.Range(0, 13 * 24).Select(i => i * frame).ToList();

@@ -540,6 +540,10 @@ public static class EncodeGrid {
                 point.VmafNegHarmonicMean = neg.HarmonicMean;
             }
 
+            // Soft: a failed edge pass leaves the field empty and the sample stands on its VMAF.
+            point.EdgeError = await EdgeErrorAnalyzer.AnalyzeAsync(
+                job.Media, sourcePath, outPath, reference.Width, reference.Height, cancellationToken);
+
             Log(job).LogInformation(
                 "Encode grid{Suffix} {Label} CRF{Crf}: bitrate={Bitrate} vmaf={Vmaf:0.##} hvmaf={Harmonic:0.##} cambi={Cambi:0.##}",
                 (recipe.Tune ?? recipe.X264Params) is { } setting ? $" [{setting}]" : "",
