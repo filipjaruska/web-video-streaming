@@ -828,6 +828,9 @@ public static class ProcessingPipeline {
 
     // —— Re-deriving a derived ladder ——————————————————————————————————————
 
+    /// <summary>The error a stored-state action returns for a route id no video has.</summary>
+    public const string VideoNotFound = "Video not found";
+
     /// <summary>The stored state a re-derivation or re-refinement works from.</summary>
     private sealed record StoredLadderContext(
         Video Video,
@@ -848,7 +851,7 @@ public static class ProcessingPipeline {
             .Include(item => item.UploadSessions)
             .FirstOrDefaultAsync(item => item.RouteId == routeId, cancellationToken);
         if (video == null) {
-            return (null, "Video not found");
+            return (null, VideoNotFound);
         }
 
         var sourcePath = run.Job.Media.Paths.ResolveSource(video.RouteId);
@@ -1054,6 +1057,52 @@ public static class ProcessingPipeline {
         return new ProcessingResult {
             Success = comparison != null,
             ErrorMessage = comparison == null ? "No derived ladder could be compared" : null,
+            TranscodeId = context.StaticTranscode.Id
+        };
+    }
+
+    // —— Taking the animation tune apart ———————————————————————————————————
+
+    /// <summary>
+    /// Why a video's tune ablation cannot run, or null when it can: the video, its source and its
+    /// static ladder must exist. Checked before the job is queued, so the caller hears it at once.
+    /// </summary>
+    public static async Task<string?> TuneAblationBlockerAsync(
+        Job job,
+        LadderRules rules,
+        string routeId,
+        CancellationToken cancellationToken = default) {
+        var (_, error) = await LoadStoredLadderContextAsync(new PipelineRun(job, rules), routeId, cancellationToken);
+        return error;
+    }
+
+    /// <summary>
+    /// Runs <see cref="TuneAblation"/> on a published video from its stored source, resuming from
+    /// the samples stored by an earlier run. The CAMBI comparison is read at the top rung of the
+    /// video's current animation ladder. No ladder changes.
+    /// </summary>
+    public static async Task<ProcessingResult> RunTuneAblationAsync(
+        Job job,
+        LadderRules rules,
+        string routeId,
+        CancellationToken cancellationToken = default) {
+        var run = new PipelineRun(job, rules);
+        var (context, error) = await LoadStoredLadderContextAsync(run, routeId, cancellationToken);
+        if (context == null) {
+            return new ProcessingResult { Success = false, ErrorMessage = error };
+        }
+
+        var topRung = context.Series.AnimationLadder?.Variants
+            .Where(variant => variant.Fallback != true)
+            .MaxBy(variant => variant.BitrateBps);
+
+        Log(run).LogInformation("Tune ablation for {RouteId} started", routeId);
+        var document = await TuneAblation.RunAsync(
+            run.Job, context.StaticTranscode.Id, context.SourcePath, context.Series.TuneAblation, topRung, run.Rules, cancellationToken);
+
+        return new ProcessingResult {
+            Success = document.Completed,
+            ErrorMessage = document.Error,
             TranscodeId = context.StaticTranscode.Id
         };
     }

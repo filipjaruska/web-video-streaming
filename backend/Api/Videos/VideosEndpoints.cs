@@ -91,6 +91,12 @@ public static class VideosEndpoints {
             .Produces(StatusCodes.Status200OK)
             .Produces(StatusCodes.Status400BadRequest);
 
+        group.MapPost("{routeId}/ablation", QueueTuneAblationAsync)
+            .RequireActionPassword()
+            .Produces(StatusCodes.Status202Accepted)
+            .Produces(StatusCodes.Status400BadRequest)
+            .Produces(StatusCodes.Status404NotFound);
+
         group.MapPost("{routeId}/comparisons/recompute", RecomputeComparisonsAsync)
             .RequireActionPassword()
             .Produces(StatusCodes.Status200OK)
@@ -275,6 +281,31 @@ public static class VideosEndpoints {
         return result.Success
             ? Results.Ok(new { routeId, ladder })
             : Results.BadRequest(new { message = result.ErrorMessage });
+    }
+
+    /// <summary>
+    /// Queues the animation tune taken apart on a published video. It runs after any processing
+    /// already queued and takes about two encode grids, so the response only says it is queued.
+    /// Progress and results appear in the video's analysis under the static ladder. Asking again
+    /// resumes from the samples already stored.
+    /// </summary>
+    private static async Task<IResult> QueueTuneAblationAsync(
+        string routeId,
+        Job job,
+        ProcessingQueue queue,
+        IOptions<LadderRules> ladderRules,
+        CancellationToken cancellationToken) {
+        var blocker = await ProcessingPipeline.TuneAblationBlockerAsync(job, ladderRules.Value, routeId, cancellationToken);
+        if (blocker == ProcessingPipeline.VideoNotFound) {
+            return Results.NotFound(new { message = blocker });
+        }
+
+        if (blocker != null) {
+            return Results.BadRequest(new { message = blocker });
+        }
+
+        queue.Enqueue(new TuneAblationJob(routeId));
+        return Results.Accepted(value: new { routeId, queued = true });
     }
 
     /// <summary>

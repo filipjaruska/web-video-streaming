@@ -4,12 +4,22 @@ using WebWVideoStreamingAPI.Analysis;
 
 namespace WebWVideoStreamingAPI.Core;
 
-public sealed record VideoProcessingJob(Guid VideoId);
+/// <summary>Work that runs ffmpeg for long enough to need the queue.</summary>
+public abstract record QueuedWork;
 
-/// <summary>In-process queue of post-upload processing jobs.</summary>
+/// <summary>The processing of an uploaded video.</summary>
+public sealed record VideoProcessingJob(Guid VideoId) : QueuedWork;
+
+/// <summary>
+/// The animation tune taken apart on a published video. Not recovered after a restart: its samples
+/// are stored as they are taken, so asking for it again resumes it.
+/// </summary>
+public sealed record TuneAblationJob(string RouteId) : QueuedWork;
+
+/// <summary>In-process queue of post-upload processing and other long jobs.</summary>
 public sealed class ProcessingQueue {
-    private readonly Channel<VideoProcessingJob> _channel =
-        Channel.CreateUnbounded<VideoProcessingJob>(new UnboundedChannelOptions {
+    private readonly Channel<QueuedWork> _channel =
+        Channel.CreateUnbounded<QueuedWork>(new UnboundedChannelOptions {
             SingleReader = true,
             SingleWriter = false
         });
@@ -18,7 +28,11 @@ public sealed class ProcessingQueue {
         _channel.Writer.TryWrite(new VideoProcessingJob(videoId));
     }
 
-    public IAsyncEnumerable<VideoProcessingJob> ReadAllAsync(CancellationToken cancellationToken) {
+    public void Enqueue(QueuedWork work) {
+        _channel.Writer.TryWrite(work);
+    }
+
+    public IAsyncEnumerable<QueuedWork> ReadAllAsync(CancellationToken cancellationToken) {
         return _channel.Reader.ReadAllAsync(cancellationToken);
     }
 }
@@ -50,34 +64,47 @@ public sealed class ProcessingWorker : BackgroundService {
             _logger.LogError(ex, "Could not recover processing jobs from before the restart");
         }
 
-        await foreach (var job in _queue.ReadAllAsync(stoppingToken)) {
+        await foreach (var work in _queue.ReadAllAsync(stoppingToken)) {
             try {
                 using var scope = _scopeFactory.CreateScope();
-                var result = await ProcessingPipeline.RunAsync(
-                    scope.ServiceProvider.GetRequiredService<Job>(),
-                    scope.ServiceProvider.GetRequiredService<IOptions<LadderRules>>().Value,
-                    job.VideoId,
-                    stoppingToken);
+                var job = scope.ServiceProvider.GetRequiredService<Job>();
+                var rules = scope.ServiceProvider.GetRequiredService<IOptions<LadderRules>>().Value;
 
-                if (result.Success) {
-                    _logger.LogInformation(
-                        "Video processing succeeded for {VideoId} (transcode {TranscodeId})",
-                        job.VideoId,
-                        result.TranscodeId);
-                } else {
-                    _logger.LogWarning(
-                        "Video processing failed for {VideoId}: {Error}",
-                        job.VideoId,
-                        result.ErrorMessage);
+                switch (work) {
+                    case VideoProcessingJob processing:
+                        await ProcessAsync(job, rules, processing.VideoId, stoppingToken);
+                        break;
+                    case TuneAblationJob ablation:
+                        var result = await ProcessingPipeline.RunTuneAblationAsync(job, rules, ablation.RouteId, stoppingToken);
+                        if (!result.Success) {
+                            _logger.LogWarning("Tune ablation failed for {RouteId}: {Error}", ablation.RouteId, result.ErrorMessage);
+                        }
+                        break;
                 }
             } catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) {
                 break;
             } catch (Exception ex) {
-                _logger.LogError(ex, "Video processing crashed for {VideoId}", job.VideoId);
+                _logger.LogError(ex, "Queued work crashed: {Work}", work);
             }
         }
 
         _logger.LogInformation("Video processing worker stopped");
+    }
+
+    private async Task ProcessAsync(Job job, LadderRules rules, Guid videoId, CancellationToken stoppingToken) {
+        var result = await ProcessingPipeline.RunAsync(job, rules, videoId, stoppingToken);
+
+        if (result.Success) {
+            _logger.LogInformation(
+                "Video processing succeeded for {VideoId} (transcode {TranscodeId})",
+                videoId,
+                result.TranscodeId);
+        } else {
+            _logger.LogWarning(
+                "Video processing failed for {VideoId}: {Error}",
+                videoId,
+                result.ErrorMessage);
+        }
     }
 
     /// <summary>

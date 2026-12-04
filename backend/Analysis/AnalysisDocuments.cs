@@ -706,6 +706,125 @@ public sealed class TuningComparisonPair {
     public long TunedBitrateBps { get; set; }
 }
 
+/// <summary>
+/// The animation tune taken apart. Grid samples of the default encoder, of the tune, of its
+/// parameters one by one and of candidate recipes, on one subset of resolutions and CRFs, each
+/// compared with the default encoder.
+/// </summary>
+/// <remarks>
+/// Every recipe is sampled in the same run, the default and the tune included, so all of them come
+/// from one encoder build and carry the VMAF features. None of them changes a ladder.
+/// </remarks>
+public sealed class TuneAblationDocument {
+    [JsonPropertyName("heights")]
+    public List<int> Heights { get; set; } = [];
+
+    [JsonPropertyName("crfs")]
+    public List<int> Crfs { get; set; } = [];
+
+    [JsonPropertyName("recipes")]
+    public List<TuneAblationRecipe> Recipes { get; set; } = [];
+
+    /// <summary>The tune's parameters written out one by one, against the tune itself on one sample.</summary>
+    [JsonPropertyName("control")]
+    public TuneAblationControl? Control { get; set; }
+
+    /// <summary>The animation ladder's top rung when the comparison was made. CAMBI is read at its rate.</summary>
+    [JsonPropertyName("topRungLabel")]
+    public string? TopRungLabel { get; set; }
+
+    [JsonPropertyName("topRungHeight")]
+    public int? TopRungHeight { get; set; }
+
+    [JsonPropertyName("topRungBitrateBps")]
+    public long? TopRungBitrateBps { get; set; }
+
+    /// <summary>Each recipe against the default encoder. Filled once every sample is taken.</summary>
+    [JsonPropertyName("results")]
+    public List<TuneAblationResult>? Results { get; set; }
+
+    [JsonPropertyName("completed")]
+    public bool Completed { get; set; }
+
+    [JsonPropertyName("error")]
+    public string? Error { get; set; }
+}
+
+public sealed class TuneAblationRecipe {
+    [JsonPropertyName("key")]
+    public string Key { get; set; } = "";
+
+    /// <summary>What this recipe changes against the one it builds on.</summary>
+    [JsonPropertyName("description")]
+    public string Description { get; set; } = "";
+
+    [JsonPropertyName("tune")]
+    public string? Tune { get; set; }
+
+    [JsonPropertyName("x264Params")]
+    public string? X264Params { get; set; }
+
+    [JsonPropertyName("points")]
+    public List<EncodeGridPoint> Points { get; set; } = [];
+}
+
+public sealed class TuneAblationControl {
+    [JsonPropertyName("label")]
+    public string Label { get; set; } = "";
+
+    [JsonPropertyName("crf")]
+    public int Crf { get; set; }
+
+    [JsonPropertyName("x264Params")]
+    public string X264Params { get; set; } = "";
+
+    [JsonPropertyName("tuneBitrateBps")]
+    public long TuneBitrateBps { get; set; }
+
+    [JsonPropertyName("paramsBitrateBps")]
+    public long ParamsBitrateBps { get; set; }
+
+    [JsonPropertyName("tuneVmaf")]
+    public double TuneVmaf { get; set; }
+
+    [JsonPropertyName("paramsVmaf")]
+    public double ParamsVmaf { get; set; }
+
+    /// <summary>Same bitrate and same VMAF. Without it the parameters are not the whole tune and the ablation stops.</summary>
+    [JsonPropertyName("matches")]
+    public bool Matches { get; set; }
+}
+
+public sealed class TuneAblationResult {
+    [JsonPropertyName("key")]
+    public string Key { get; set; } = "";
+
+    /// <summary>Mean of the per-resolution BD-rates on harmonic VMAF. Negative means fewer bits than the default.</summary>
+    [JsonPropertyName("bdRatePercent")]
+    public double? BdRatePercent { get; set; }
+
+    [JsonPropertyName("bdRateByResolution")]
+    public Dictionary<string, double>? BdRateByResolution { get; set; }
+
+    /// <summary>The same on harmonic VMAF NEG, which does not reward sharpening.</summary>
+    [JsonPropertyName("bdRateNegPercent")]
+    public double? BdRateNegPercent { get; set; }
+
+    [JsonPropertyName("bdRateNegByResolution")]
+    public Dictionary<string, double>? BdRateNegByResolution { get; set; }
+
+    /// <summary>
+    /// CAMBI on this recipe's curve at the top rung's resolution and bitrate, interpolated linearly
+    /// in log₂ bitrate. Null when that rate lies outside the sampled range.
+    /// </summary>
+    [JsonPropertyName("cambiAtTopRung")]
+    public double? CambiAtTopRung { get; set; }
+
+    /// <summary>The above minus the default encoder's. Positive means more banding at the same bitrate.</summary>
+    [JsonPropertyName("cambiDeltaAtTopRung")]
+    public double? CambiDeltaAtTopRung { get; set; }
+}
+
 /// <summary>How long one pipeline stage took, with the work size it was taken over.</summary>
 public sealed class StageTiming {
     [JsonPropertyName("durationMs")]
@@ -843,6 +962,10 @@ public sealed class AnalysisSeriesDocument {
     [JsonPropertyName("tuningComparison")]
     public TuningComparisonDocument? TuningComparison { get; set; }
 
+    [JsonPropertyName("tuneAblation")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public TuneAblationDocument? TuneAblation { get; set; }
+
     /// <summary>Share of source frames that repeat their predecessor — animation shot "on twos".</summary>
     [JsonPropertyName("duplicateFrameShare")]
     public double? DuplicateFrameShare { get; set; }
@@ -879,6 +1002,7 @@ public sealed class AnalysisSeriesDocument {
             AnimationLadderSensitivity = incoming.AnimationLadderSensitivity ?? AnimationLadderSensitivity,
             LadderComparison = incoming.LadderComparison ?? LadderComparison,
             TuningComparison = incoming.TuningComparison ?? TuningComparison,
+            TuneAblation = incoming.TuneAblation ?? TuneAblation,
             DuplicateFrameShare = incoming.DuplicateFrameShare ?? DuplicateFrameShare,
             SourceCambi = incoming.SourceCambi ?? SourceCambi,
             SourceCambiMax = incoming.SourceCambiMax ?? SourceCambiMax,

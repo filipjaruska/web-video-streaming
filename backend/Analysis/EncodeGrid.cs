@@ -465,7 +465,8 @@ public static class EncodeGrid {
         CancellationToken cancellationToken) =>
         onProgress?.Invoke(done, Math.Max(done, total), cancellationToken) ?? Task.CompletedTask;
 
-    private static async Task<EncodeGridPoint> SampleAsync(
+    /// <summary>Encodes one sample under a recipe and scores it against the source. Never throws for a failed encode or score; the point carries the error.</summary>
+    internal static async Task<EncodeGridPoint> SampleAsync(
         Job job,
         string sourcePath,
         string tempRoot,
@@ -541,7 +542,7 @@ public static class EncodeGrid {
 
             Log(job).LogInformation(
                 "Encode grid{Suffix} {Label} CRF{Crf}: bitrate={Bitrate} vmaf={Vmaf:0.##} hvmaf={Harmonic:0.##} cambi={Cambi:0.##}",
-                recipe.Tune == null ? "" : $" [{recipe.Tune}]",
+                (recipe.Tune ?? recipe.X264Params) is { } setting ? $" [{setting}]" : "",
                 point.Label,
                 point.Crf,
                 point.BitrateBps,
@@ -555,7 +556,7 @@ public static class EncodeGrid {
         }
     }
 
-    private static async Task<(int Width, int Height)?> ResolveReferenceResolutionAsync(
+    internal static async Task<(int Width, int Height)?> ResolveReferenceResolutionAsync(
         Job job,
         string sourcePath,
         CancellationToken cancellationToken) {

@@ -17,6 +17,7 @@ const protectedRequests: Array<[string, string, RequestInit]> = [
   ["PATCH", `/api/videos/${unknownVideo}`, { headers: json, body: "{}" }],
   ["POST", `/api/videos/${unknownVideo}/ladders/dynamic/rederive`, {}],
   ["POST", `/api/videos/${unknownVideo}/ladders/dynamic/refine-grid`, {}],
+  ["POST", `/api/videos/${unknownVideo}/ablation`, {}],
   ["POST", `/api/videos/${unknownVideo}/comparisons/recompute`, {}],
   ["DELETE", `/api/videos/${unknownVideo}`, {}],
   ["POST", "/api/benchmarks", { headers: json, body: "{}" }],

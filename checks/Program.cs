@@ -179,6 +179,22 @@ IEnumerable<(string Name, Func<string> Run)> Cases() {
 
         yield return ($"{id}.tuning", () => Dump(TuningComparison.Build(grid, animation, EncodeRecipe.Animation)));
 
+        // The ablation's comparison on the stored default and tuned samples of its subset.
+        yield return ($"{id}.ablation.compare", () => {
+            var document = TuneAblation.Resume(null);
+            var topRung = series.AnimationLadder?.Variants.Where(variant => variant.Fallback != true).MaxBy(variant => variant.BitrateBps);
+            document.TopRungHeight = topRung?.Resolution is { } resolution ? MediaFormatting.ParseResolution(resolution)?.Height : null;
+            document.TopRungBitrateBps = topRung?.BitrateBps;
+            foreach (var (key, points) in new[] { (TuneAblation.DefaultKey, grid), (TuneAblation.TuneKey, animation) }) {
+                document.Recipes.Single(recipe => recipe.Key == key).Points = points
+                    .Where(point => point.Setting == null && TuneAblation.Heights.Contains(point.Height) && TuneAblation.Crfs.Contains(point.Crf))
+                    .ToList();
+            }
+
+            return Dump(new { document.TopRungHeight, document.TopRungBitrateBps, Results = TuneAblation.Compare(document, LadderRules.Default.QualityFloor) });
+        }
+        );
+
         if (series.LadderComparison is { } comparison) {
             yield return ($"{id}.ladderComparison", () => Dump(comparison.Ladders
                 .Select(entry => LadderComparison.BuildEntry(KindOf(entry.LadderKind), comparison.StaticPoints, entry.Points))

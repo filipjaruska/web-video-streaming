@@ -104,25 +104,7 @@ public static class TuningComparison {
             document.MeanCambiDelta = withCambi.Average(pair => pair.TunedCambi!.Value - pair.BaseCambi!.Value);
         }
 
-        // BD-rate per resolution, so the tune is judged on rate-quality rather than on a per-sample
-        // VMAF delta that ignores the bitrate it was bought at. Each resolution's CRF sweep is a
-        // genuine rate-quality curve; the whole grid is not — its resolutions interleave in bitrate
-        // — so one curve interpolated through all of them would measure nothing coherent.
-        var byResolution = new Dictionary<string, double>();
-        var interpolation = new Dictionary<string, string>();
-        foreach (var group in Usable(baseGrid).Where(AboveFloor).GroupBy(point => point.Height).OrderByDescending(group => group.Key)) {
-            var tunedCurve = Usable(tunedGrid)
-                .Where(point => point.Height == group.Key && AboveFloor(point))
-                .Select(ToRateQuality)
-                .ToList();
-
-            var result = BdRate.Compute(group.Select(ToRateQuality).ToList(), tunedCurve);
-            if (result.Success) {
-                byResolution[group.First().Label] = result.BdRatePercent;
-                interpolation[group.First().Label] = result.Interpolation!;
-            }
-        }
-
+        var (byResolution, interpolation) = BdRateByResolution(Usable(baseGrid), Usable(tunedGrid), point => point.RawQuality, floor);
         if (byResolution.Count > 0) {
             document.BdRateByResolution = byResolution;
             document.BdRateInterpolationByResolution = interpolation;
@@ -136,11 +118,48 @@ public static class TuningComparison {
         static IEnumerable<EncodeGridPoint> Usable(IReadOnlyList<EncodeGridPoint> grid) => grid
             .Where(point => string.IsNullOrEmpty(point.Error) && point.BitrateBps > 0 && point.VmafMean > 0)
             .Where(point => point.Setting != EncodeSettings.Default);
+    }
 
-        // Same floor the ladder is derived above: below it the harmonic mean measures clipping.
-        bool AboveFloor(EncodeGridPoint point) => point.RawQuality >= floor;
+    /// <summary>
+    /// The BD-rate of each resolution's curve in <paramref name="test"/> against the same
+    /// resolution's curve in <paramref name="reference"/>, keyed by the resolution's label, with the
+    /// interpolation each used. Resolutions without enough points on both sides are left out.
+    /// </summary>
+    /// <remarks>
+    /// Per resolution, so a setting is judged on rate-quality rather than on a per-sample VMAF delta
+    /// that ignores the bitrate it was bought at. Each resolution's CRF sweep is a genuine
+    /// rate-quality curve. The whole grid is not, because its resolutions interleave in bitrate, so
+    /// one curve through all of them would measure nothing coherent. Points under
+    /// <paramref name="floor"/> are left out, the same floor the ladder is derived above, since below
+    /// it the harmonic mean measures clipping.
+    /// </remarks>
+    internal static (Dictionary<string, double> BdRate, Dictionary<string, string> Interpolation) BdRateByResolution(
+        IEnumerable<EncodeGridPoint> reference,
+        IEnumerable<EncodeGridPoint> test,
+        Func<EncodeGridPoint, double?> quality,
+        double floor) {
+        var byResolution = new Dictionary<string, double>();
+        var interpolation = new Dictionary<string, string>();
+        var testPoints = test.Where(AboveFloor).ToList();
 
-        static RateQualityPoint ToRateQuality(EncodeGridPoint point) => new(point.BitrateBps, point.RawQuality);
+        foreach (var group in reference.Where(AboveFloor).GroupBy(point => point.Height).OrderByDescending(group => group.Key)) {
+            var testCurve = testPoints
+                .Where(point => point.Height == group.Key)
+                .Select(ToRateQuality)
+                .ToList();
+
+            var result = BdRate.Compute(group.Select(ToRateQuality).ToList(), testCurve);
+            if (result.Success) {
+                byResolution[group.First().Label] = result.BdRatePercent;
+                interpolation[group.First().Label] = result.Interpolation!;
+            }
+        }
+
+        return (byResolution, interpolation);
+
+        bool AboveFloor(EncodeGridPoint point) => quality(point) is { } value && value >= floor;
+
+        RateQualityPoint ToRateQuality(EncodeGridPoint point) => new(point.BitrateBps, quality(point)!.Value);
     }
 
     private static AnalysisTreeNode BuildSection(TuningComparisonDocument document) {
