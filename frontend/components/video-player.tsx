@@ -44,6 +44,7 @@ import {
   pinHighestDash,
   pinHighestHls,
 } from "@/lib/abr/driver";
+import { getLadderHints, type LadderHints } from "@/lib/ladderHintsApi";
 import { getVideoUrl } from "@/lib/streamingLabels";
 import { loadDashLibrary } from "@/lib/dashLibrary";
 import { useVideoStatsTracking } from "@/hooks/useVideoStatsTracking";
@@ -214,6 +215,30 @@ export const VideoPlayer = forwardRef<VideoPlayerHandle, VideoPlayerProps>(funct
   // player, so a driver left running would keep ticking against a detached instance.
   const driverRef = useRef<AbrDriver | null>(null);
 
+  // What the pipeline measured about the ladder being played, read by the rules at every decision.
+  // A sidecar of the measuring environment: fetched outside the run's shaped network, since a
+  // production player would find the same figures in its manifest. Missing hints leave the rules
+  // on the manifest alone.
+  const hintsRef = useRef<LadderHints | null>(null);
+  useEffect(() => {
+    hintsRef.current = null;
+    if (streamingMethod === "source" || !transcodeId) {
+      return;
+    }
+    let current = true;
+    getLadderHints(apiUrl, routeId, transcodeId)
+      .then((hints) => {
+        if (current) {
+          hintsRef.current = hints;
+        }
+      })
+      .catch(() => {});
+    return () => {
+      current = false;
+    };
+  }, [apiUrl, routeId, transcodeId, streamingMethod]);
+  const readHints = useCallback(() => hintsRef.current, []);
+
   useEffect(() => {
     setError(null);
     setHlsInstance(null);
@@ -264,7 +289,7 @@ export const VideoPlayer = forwardRef<VideoPlayerHandle, VideoPlayerProps>(funct
                     library.DefaultConfig.abrController,
                     abrAlgorithm,
                     targetBufferSec,
-                    { fastStart },
+                    { fastStart, hints: readHints },
                   ),
                 }
               : {}),
@@ -354,6 +379,7 @@ export const VideoPlayer = forwardRef<VideoPlayerHandle, VideoPlayerProps>(funct
             driverRef.current?.stop();
             driverRef.current = driveDash(dash, abrAlgorithm, targetBufferSec, SEGMENT_SEC, {
               fastStart,
+              hints: readHints,
             });
           };
 
@@ -361,7 +387,7 @@ export const VideoPlayer = forwardRef<VideoPlayerHandle, VideoPlayerProps>(funct
         });
       }
     },
-    [abrAlgorithm, fastStart, runToken, runTag],
+    [abrAlgorithm, fastStart, runToken, runTag, readHints],
   );
 
   const onProviderSetup = useCallback(

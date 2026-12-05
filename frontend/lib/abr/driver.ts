@@ -7,6 +7,8 @@ import {
   pickFastStartLevel,
   pickStartLevel,
 } from "@/lib/streamingConfig";
+import type { LadderHints } from "@/lib/ladderHintsApi";
+import { attachHints, nextSegmentIndex } from "./hints";
 import {
   type AbrLevel,
   type AbrState,
@@ -62,15 +64,24 @@ export interface DriverOptions {
    * Never set for a measured profile — see `pickFastStartLevel`.
    */
   fastStart?: boolean;
+  /**
+   * The played ladder's hints, read at every decision since they arrive after the player starts.
+   * Null until then and for a ladder without hints; the rules then see the manifest alone.
+   */
+  hints?: () => LadderHints | null;
 }
 
 /** The state a rule needs, read out of one player. */
 interface StateReader {
+  /** Which packaging the player downloads, for the segment sizes in the hints. */
+  protocol: "hls" | "dash";
   readLevels(): AbrLevel[];
   /** The rung the next request would use if nothing changed. */
   readCurrentIndex(): number;
   readBandwidthBps(): number;
   readBufferSec(): number;
+  /** Media time where the forward buffer ends, seconds: the start of what the next request fetches. */
+  readBufferedEndSec(): number;
   readSegmentSec(): number;
   /** Media time left to play, seconds; Infinity while the duration is unknown. */
   readRemainingSec(): number;
@@ -120,7 +131,8 @@ function createDecider(
 
     next() {
       startedAt ??= performance.now();
-      const levels = reader.readLevels();
+      const hints = options.hints?.() ?? null;
+      const levels = attachHints(reader.readLevels(), hints, reader.protocol);
       if (levels.length === 0) {
         return null;
       }
@@ -132,6 +144,7 @@ function createDecider(
         bufferSec: reader.readBufferSec(),
         targetBufferSec,
         segmentSec: reader.readSegmentSec(),
+        nextSegmentIndex: nextSegmentIndex(hints, reader.readBufferedEndSec()),
       };
       const hold: Decision = { index: state.currentIndex, immediate: false };
 
@@ -200,6 +213,7 @@ function bufferAhead(media: HTMLMediaElement | null | undefined): number {
 
 function hlsReader(hls: Hls): StateReader {
   return {
+    protocol: "hls",
     readLevels: () =>
       hls.levels.map((level, index) => ({
         index,
@@ -210,6 +224,7 @@ function hlsReader(hls: Hls): StateReader {
     readCurrentIndex: () => (hls.loadLevel >= 0 ? hls.loadLevel : (hls.currentLevel ?? 0)),
     readBandwidthBps: () => hls.bandwidthEstimate,
     readBufferSec: () => bufferAhead(hls.media),
+    readBufferedEndSec: () => (hls.media?.currentTime ?? 0) + bufferAhead(hls.media),
     // The packaging segment length, as on DASH. hls.js would report TARGETDURATION, the rounded-up
     // longest segment — 7 on ladders packaged before keyframes were forced — so reading it here
     // handed the buffer rule a different figure on each protocol for the same segments.
@@ -326,6 +341,7 @@ export function driveDash(
   const representations = () => player.getRepresentationsByType?.("video") ?? [];
 
   const reader: StateReader = {
+    protocol: "dash",
     // Video plus audio, to match what hls.js reports: an HLS BANDWIDTH covers every stream the
     // variant plays, its audio group included, while an MPD @bandwidth covers one representation.
     // The backend declares both from the same measured peaks, so with the audio added the rules see
@@ -350,6 +366,14 @@ export function driveDash(
       return kbps > 0 ? kbps * 1000 : INITIAL_BANDWIDTH_BPS;
     },
     readBufferSec: () => player.getBufferLength?.("video") ?? 0,
+    readBufferedEndSec: () => {
+      try {
+        return (player.time?.() ?? 0) + (player.getBufferLength?.("video") ?? 0);
+      } catch {
+        // dash.js throws from time() before a source is attached; nothing is buffered then.
+        return 0;
+      }
+    },
     readSegmentSec: () => segmentSec,
     readRemainingSec: () => {
       try {

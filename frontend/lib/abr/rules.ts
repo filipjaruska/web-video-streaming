@@ -11,11 +11,25 @@
  * throughput estimate and the buffer level, and applies the index they return.
  */
 
+/**
+ * One rung as a rule sees it. The optional fields are what the pipeline measured about the rung,
+ * from the ladder's hints (`lib/abr/hints.ts`). They are absent without hints, and every rule must
+ * then decide exactly as it would without them.
+ */
 export interface AbrLevel {
   /** Index into the player's own level list. */
   index: number;
+  /** What the manifest declares: the video's peak segment rate plus audio. */
   bitrateBps: number;
   height: number;
+  /** Measured average bitrate of the video stream. */
+  avgBps?: number;
+  /** Harmonic mean VMAF of the whole level. */
+  quality?: number;
+  /** Size of each media segment as downloaded, bytes, video only, in segment order. */
+  segmentBytes?: Array<number | null>;
+  /** Harmonic mean VMAF of each segment, in segment order. */
+  segmentQuality?: Array<number | null>;
 }
 
 export interface AbrState {
@@ -29,6 +43,8 @@ export interface AbrState {
   /** Buffer the player is trying to keep, seconds. */
   targetBufferSec: number;
   segmentSec: number;
+  /** The segment the decision is for, from the ladder's hints. Absent without them. */
+  nextSegmentIndex?: number;
 }
 
 export interface AbrDecision {
