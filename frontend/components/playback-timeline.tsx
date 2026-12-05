@@ -146,11 +146,13 @@ export function PlaybackTimeline({
   const scaleFrom =
     rungsMbps.length > 0 ? rungsMbps[0] : points.find((point) => point.rungMbps)?.rungMbps;
   const scaleTo = rungsMbps.length > 0 ? rungsMbps.at(-1) : scaleFrom;
-  const bitrateDomain: [number, number] | undefined =
-    scaleFrom && scaleTo ? [scaleFrom / 1.6, scaleTo * 2.5] : undefined;
-  const offTop =
-    bitrateDomain !== undefined &&
-    points.some((point) => point.throughput != null && point.throughput > bitrateDomain[1]);
+  // Before the ladder and the first sample are known the chart is drawn empty, on a span wide
+  // enough for any ladder, since a log scale has no automatic domain without data.
+  const bitrateDomain: [number, number] =
+    scaleFrom && scaleTo ? [scaleFrom / 1.6, scaleTo * 2.5] : [0.1, 20];
+  const offTop = points.some(
+    (point) => point.throughput != null && point.throughput > bitrateDomain[1],
+  );
   const bufferTop = Math.max(targetBufferSec * 1.15, ...points.map((point) => point.buffer));
 
   const stallAreas = shaded.map((stall) => (
@@ -194,9 +196,9 @@ export function PlaybackTimeline({
             {xAxis(false)}
             <YAxis
               scale="log"
-              domain={bitrateDomain ?? ["auto", "auto"]}
+              domain={bitrateDomain}
               allowDataOverflow
-              ticks={rungsMbps.length > 0 ? rungsMbps : undefined}
+              ticks={rungsMbps.length > 0 || points.length === 0 ? rungsMbps : undefined}
               tickFormatter={(value: number) => {
                 const index = rungsMbps.indexOf(value);
                 return index >= 0 && ladder

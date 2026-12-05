@@ -176,14 +176,14 @@ export function PlaybackStats({
         </p>
       </div>
 
-      {history.length > 0 && (
-        <PlaybackTimeline
-          history={history}
-          ladder={ladder}
-          stalls={stats.stalls}
-          targetBufferSec={targetBufferSec}
-        />
-      )}
+      {/* Mounted from the start and empty until the first sample, so nothing moves when playback
+          begins, and a restart only clears the values. */}
+      <PlaybackTimeline
+        history={history}
+        ladder={ladder}
+        stalls={stats.stalls}
+        targetBufferSec={targetBufferSec}
+      />
 
       <div className="grid gap-x-10 gap-y-6 sm:grid-cols-2">
         <Values title="Now" rows={now} />
