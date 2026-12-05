@@ -60,7 +60,6 @@ describe("attachHints", () => {
   it("joins each level to its rung by height and declared bandwidth", () => {
     const levels = attachHints(LEVELS, HINTS, "hls");
     expect(levels.map((level) => level.avgBps)).toEqual([360_000, 1_000_000, 2_000_000]);
-    expect(levels[2].quality).toBe(92);
     expect(levels[1].segmentBytes).toEqual([20_000, 21_000, 22_000, 23_000]);
   });
 

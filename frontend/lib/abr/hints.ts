@@ -31,7 +31,7 @@ function rungFor(level: AbrLevel, hints: LadderHints) {
 }
 
 /**
- * Each level with its measured average bitrate, quality and per-segment sizes and scores. A level
+ * Each level with its measured average bitrate and per-segment sizes. A level
  * the hints do not describe is returned as it was, so a rule reading the new fields has to cope with
  * their absence, which is also the state of every player without hints.
  *
@@ -55,11 +55,9 @@ export function attachHints(
     return {
       ...level,
       avgBps: rung.avgBps ?? undefined,
-      quality: rung.vmaf ?? undefined,
       segmentBytes: rung.segments.map((segment) =>
         protocol === "hls" ? segment.hlsBytes : segment.dashBytes,
       ),
-      segmentQuality: rung.segments.map((segment) => segment.vmaf),
     };
   });
 }

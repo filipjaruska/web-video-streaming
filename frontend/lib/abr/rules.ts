@@ -24,12 +24,8 @@ export interface AbrLevel {
   height: number;
   /** Measured average bitrate of the video stream. */
   avgBps?: number;
-  /** Harmonic mean VMAF of the whole level. */
-  quality?: number;
   /** Size of each media segment as downloaded, bytes, video only, in segment order. */
   segmentBytes?: Array<number | null>;
-  /** Harmonic mean VMAF of each segment, in segment order. */
-  segmentQuality?: Array<number | null>;
 }
 
 export interface AbrState {
@@ -58,84 +54,27 @@ export interface AbrState {
 export type RuleName = "throughput" | "buffer" | "hybrid";
 
 /**
- * The quality loss on one segment the step-down accepts to fetch a cheaper rung, VMAF points. Tied
- * to the smallest difference a viewer is taken to notice. Swept from 0 to 3 in the simulator.
- */
-export const STEP_DOWN_EPSILON = 2;
-
-/**
  * What a rule takes from the ladder's hints.
  *
- * Measured quality as BOLA's utility was tried as well and left out. On these 30-second videos BOLA
- * rarely decides, since the hybrid rule hands over to it at half the buffer target, and with the end
- * utilities kept it changed 3 of 72 simulated runs by at most 0.14 VMAF.
+ * Two more uses were tried and left out. Measured quality as BOLA's utility changed 3 of 72
+ * simulated runs by at most 0.14 VMAF: on these 30-second videos BOLA rarely decides, since the
+ * hybrid rule hands over to it at half the buffer target. A step-down to the cheapest rung within
+ * 2 VMAF of the chosen one on the next segment saved up to 40 % of the bits in the browser, but only
+ * by delivering less: on a fast link a 30-second video is buffered in seconds, so there is no stall
+ * for it to prevent, and Tatami Galaxy played 720p at 0.6 VMAF less where the rule without it played
+ * 1080p throughout.
  */
 export interface Informed {
   /** The throughput part and BOLA's segment sizes read the next segment's real size. */
   sizes: boolean;
-  /** After the choice, step down where a cheaper rung loses less than ε on the segment. */
-  stepDown?: boolean;
 }
 
 const UNINFORMED: Informed = { sizes: false };
 
-/** The hybrid rule reads both. Without hints it decides as the DYNAMIC arrangement it builds on. */
+/** The hybrid rule reads the sizes. Without hints it decides as the DYNAMIC arrangement it builds on. */
 const INFORMED: Partial<Record<RuleName, Informed>> = {
-  hybrid: { sizes: true, stepDown: true },
+  hybrid: { sizes: true },
 };
-
-/**
- * The step-down: do not pay for quality that is not there. Given the rung the rule chose, the cheapest
- * rung whose score on the next segment is less than `epsilon` below the chosen rung's.
- *
- * The saving exists where content alternates between held drawings and motion: a cheap rung can
- * score within a point of the top on a held segment and far below it in motion. Stays on the
- * current rung when it already qualifies, so a quality change under `epsilon` never causes a switch.
- * At an `epsilon` of 0 the choice is returned unchanged, even where a cheaper rung happens to score
- * higher on the segment, so the stage switches off completely. Without a score for the chosen rung
- * on the segment the choice is returned unchanged too.
- */
-export function stepDown(chosen: number, state: AbrState, epsilon: number): number {
-  if (epsilon <= 0) {
-    return chosen;
-  }
-
-  const levels = sorted(state.levels);
-  const pick = levels.find((level) => level.index === chosen);
-  const target = pick ? nextSegmentQuality(pick, state) : undefined;
-  if (!pick || target === undefined || state.nextSegmentIndex === undefined) {
-    return chosen;
-  }
-
-  const cost = (level: AbrLevel) => nextSegmentBps(level, state);
-  const qualifies = (level: AbrLevel) => {
-    const quality = level.segmentQuality?.[state.nextSegmentIndex!];
-    return (
-      quality !== undefined &&
-      quality !== null &&
-      target - quality < epsilon &&
-      cost(level) <= cost(pick)
-    );
-  };
-
-  const current = levels.find((level) => level.index === state.currentIndex);
-  if (current && current.index !== chosen && qualifies(current)) {
-    return current.index;
-  }
-
-  const cheapest = levels.filter(qualifies).toSorted((a, b) => cost(a) - cost(b))[0];
-  return cheapest?.index ?? chosen;
-}
-
-/**
- * The quality a level offers on the next segment: that segment's score where the hints have it,
- * else the level's own score. Undefined without hints.
- */
-function nextSegmentQuality(level: AbrLevel, state: AbrState): number | undefined {
-  const index = state.nextSegmentIndex;
-  const segment = index === undefined ? undefined : level.segmentQuality?.[index];
-  return segment ?? level.quality;
-}
 
 /**
  * Bits per second a level's next segment needs to arrive within its own duration: its real size
@@ -322,11 +261,10 @@ function bufferForRung(state: AbrState, index: number, informed: Informed): numb
  * Hybrid rule, the optimised one: throughput while the buffer is short, BOLA once it is healthy, the
  * arrangement of dash.js's DYNAMIC rule, fed with what the pipeline measured about the ladder.
  *
- * Two things come from the ladder's hints. Both parts judge a rung by the real size of its next
- * segment instead of the peak it declares, so a rung whose segments are mostly far below its peak is
- * no longer passed over. And after the choice, `decide` steps down to the cheapest rung that loses
- * less than `STEP_DOWN_EPSILON` on that segment, so no bits are spent on quality the segment does not
- * show. Without hints it decides exactly as the DYNAMIC arrangement.
+ * From the ladder's hints both parts judge a rung by the real size of its next segment instead of the
+ * peak it declares, so a rung whose segments are mostly far below its peak is no longer passed over,
+ * and the start rung is the one whose measured average fits. Without hints it decides exactly as the
+ * DYNAMIC arrangement.
  *
  * Each rule is used where it is strong. With little buffer (startup, after a stall) there is
  * nothing for BOLA to go on — it would open on the bottom rung — while a throughput estimate already
@@ -382,7 +320,6 @@ export function decide(
   algorithm: RuleName,
   state: AbrState,
   hybridMemory: HybridMemory = INITIAL_HYBRID_MEMORY,
-  stepDownEpsilon: number = STEP_DOWN_EPSILON,
 ): AbrDecision {
   const levels = sorted(state.levels);
   if (levels.length === 0) {
@@ -408,14 +345,5 @@ export function decide(
     return bufferRule(state);
   }
 
-  const informed = INFORMED[algorithm] ?? UNINFORMED;
-  const decision = hybridRule(state, hybridMemory, informed);
-  if (!informed.stepDown) {
-    return decision;
-  }
-
-  const index = stepDown(decision.index, state, stepDownEpsilon);
-  return index === decision.index
-    ? decision
-    : { ...decision, index, reason: `${decision.reason}, stepped down on the segment` };
+  return hybridRule(state, hybridMemory, INFORMED[algorithm] ?? UNINFORMED);
 }

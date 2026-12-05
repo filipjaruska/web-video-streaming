@@ -56,7 +56,7 @@ const ABR_RULES = [
   },
   {
     rule: "Hybrid",
-    how: "The optimised rule. Throughput until the buffer reaches half of its target, then BOLA, and back to throughput below a quarter of the target, as in dash.js DYNAMIC. Both parts judge a rung by the real size of its next segment. After the choice it fetches the cheapest rung that loses less than 2 VMAF on that segment.",
+    how: "The optimised rule. Throughput until the buffer reaches half of its target, then BOLA, and back to throughput below a quarter of the target, as in dash.js DYNAMIC. Both parts judge a rung by the real size of its next segment rather than the peak it declares.",
   },
   {
     rule: "Baseline",
@@ -374,15 +374,11 @@ export default async function MethodPage() {
               <p>
                 The throughput and buffer rules are kept as published and see only the manifest. The
                 hybrid rule is the optimised one and also reads what the pipeline measured about the
-                ladder. For every segment of every rung the player is given its size on disk and its
-                harmonic VMAF. The declared bandwidth is the peak segment rate, which is well above
-                what most segments weigh, so a rule that compares it with the throughput estimate
-                passes over rungs the link would carry. The hybrid rule compares the real size of
-                the next segment instead and opens on the rung whose average bitrate fits. After it
-                has chosen a rung it looks at the next segment once more and fetches the cheapest
-                rung that scores less than 2 VMAF below the chosen one there. A held drawing often
-                scores almost as well on a low rung as on the top one, and these bits are saved. A
-                segment in motion keeps the chosen rung.
+                ladder. For every segment of every rung the player is given its size on disk. The
+                declared bandwidth is the peak segment rate, which is well above what most segments
+                weigh, so a rule that compares it with the throughput estimate passes over rungs the
+                link would carry. The hybrid rule compares the real size of the next segment instead
+                and opens on the rung whose average bitrate fits.
               </p>
             </Prose>
             <Figure title="ABR rules">

@@ -65,8 +65,6 @@ function state(partial: Partial<AbrState>): AbrState {
 
 /** The DYNAMIC arrangement the rule builds on, without anything from the hints. */
 const dynamic = (s: AbrState) => hybridRule(s, INITIAL_HYBRID_MEMORY);
-/** The rule with real segment sizes and without the step-down. */
-const sized = (s: AbrState) => hybridRule(s, INITIAL_HYBRID_MEMORY, { sizes: true });
 
 describe("the optimised hybrid rule, real segment sizes", () => {
   it("reads a level's next segment as its real size plus the audio beside it", () => {
@@ -102,63 +100,5 @@ describe("the optimised hybrid rule, real segment sizes", () => {
     expect(startRateBps("hybrid", level, 132_000)).toBe(1_098_000 + 132_000);
     expect(startRateBps("throughput", level, 132_000)).toBe(1_937_000);
     expect(startRateBps("buffer", level, 132_000)).toBe(1_937_000);
-  });
-});
-
-describe("the optimised hybrid rule, stepping down where quality is not there", () => {
-  // Segment 0 is motion, where every rung below the top loses much; segment 1 a held drawing, where
-  // 360p scores within a point of the top.
-  const qualities = [
-    [20, 30],
-    [50, 95.5],
-    [70, 96],
-    [85, 96.4],
-    [95, 96.5],
-  ];
-  const levels = state({}).levels.map((level, position) => ({
-    ...level,
-    segmentQuality: [qualities[position][0], qualities[position][1], 80, 80, 80],
-  }));
-  const at = (nextSegmentIndex: number, partial: Partial<AbrState> = {}) =>
-    state({
-      levels,
-      nextSegmentIndex,
-      bandwidthBps: 30_000_000,
-      bufferSec: 8,
-      currentIndex: 4,
-      ...partial,
-    });
-
-  it("steps down to the cheapest rung within ε on a held segment, and keeps the rung in motion", () => {
-    expect(sized(at(1)).index).toBe(4);
-    expect(decide("hybrid", at(1), INITIAL_HYBRID_MEMORY).index).toBe(1);
-    expect(decide("hybrid", at(0), INITIAL_HYBRID_MEMORY).index).toBe(4);
-  });
-
-  it("stays on the current rung when it already loses less than ε", () => {
-    expect(decide("hybrid", at(1, { currentIndex: 3 }), INITIAL_HYBRID_MEMORY).index).toBe(3);
-  });
-
-  it("decides as with sizes alone at ε = 0, and never fetches more than that", () => {
-    for (const next of [0, 1, 2]) {
-      for (const bufferSec of [5, 8, 16, 24, 30]) {
-        for (const bandwidthBps of [800_000, 1_500_000, 4_000_000, 30_000_000]) {
-          for (const currentIndex of [0, 2, 4]) {
-            const s = at(next, { bufferSec, bandwidthBps, currentIndex });
-            const base = sized(s);
-            expect(decide("hybrid", s, INITIAL_HYBRID_MEMORY, 0)).toEqual(base);
-            for (const epsilon of [1, 2, 3]) {
-              const stepped = decide("hybrid", s, INITIAL_HYBRID_MEMORY, epsilon);
-              const bytes = (index: number) =>
-                nextSegmentBps(
-                  s.levels.find((l) => l.index === index)!,
-                  s,
-                );
-              expect(bytes(stepped.index)).toBeLessThanOrEqual(bytes(base.index));
-            }
-          }
-        }
-      }
-    }
   });
 });

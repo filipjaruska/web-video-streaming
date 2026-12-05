@@ -176,8 +176,6 @@ export interface SimulationInput {
   estimator?: ThroughputEstimator;
   /** Simulation step, seconds. */
   stepSec?: number;
-  /** The step-down's ε, for sweeping it; the rule's default otherwise. 0 turns the step-down off. */
-  stepDownEpsilon?: number;
   /**
    * False hides the hints from the rule while the download model still uses the real segment sizes,
    * so the hybrid rule decides as the plain DYNAMIC arrangement it builds on. True by default.
@@ -257,7 +255,6 @@ export function simulate(input: SimulationInput): SimulationResult {
   const ruleHints = input.ruleSeesHints === false ? null : hints;
   const decider = createDecider(reader, algorithm, targetBufferSec, {
     hints: () => ruleHints,
-    stepDownEpsilon: input.stepDownEpsilon,
   });
 
   interface Download {
