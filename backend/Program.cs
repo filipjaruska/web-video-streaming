@@ -100,20 +100,10 @@ builder.Services.ConfigureHttpJsonOptions(options =>
     options.SerializerOptions.Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping);
 // Error answers the framework writes itself (a body that cannot be read) come as problem+json.
 builder.Services.AddProblemDetails();
-builder.Services.AddEndpointsApiExplorer();
-builder.Services.AddOpenApi();
-builder.Services.AddSwaggerGen();
 
 // —— Pipeline ——————————————————————————————————————————————————————————————
 
 var app = builder.Build();
-
-app.MapOpenApi();
-app.UseSwagger();
-app.UseSwaggerUI(options => {
-    options.SwaggerEndpoint("/swagger/v1/swagger.json", "Video Streaming API v1");
-    options.RoutePrefix = "swagger";
-});
 
 app.UseCors("AllowReactApp");
 // Never on the streaming routes: their bytes are what the playback benchmark measures, through the

@@ -20,8 +20,6 @@ Run these from the repo root.
 - `vp run api:build`: build the backend
 - `vp run api:format`: format all C# with `dotnet format`
 
-Swagger UI is at http://localhost:5000/swagger while the backend runs.
-
 ## Prerequisites
 
 - **Vite+ CLI (`vp`).** It also manages Node and pnpm.
