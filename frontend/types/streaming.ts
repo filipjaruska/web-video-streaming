@@ -19,7 +19,7 @@ export interface PlaybackEvent {
 }
 
 /**
- * `hybrid-sizes`, `hybrid-quality` and `hybrid-step-down` are the informed stages of the hybrid
+ * `hybrid-sizes` and `hybrid-step-down` are the informed stages of the hybrid
  * rule, each adding one use of the ladder's hints to the one before (see `lib/abr/rules.ts`). The
  * fixed-quality control is `baseline`.
  */
@@ -28,7 +28,6 @@ export type AbrAlgorithm =
   | "buffer"
   | "hybrid"
   | "hybrid-sizes"
-  | "hybrid-quality"
   | "hybrid-step-down"
   | "baseline";
 

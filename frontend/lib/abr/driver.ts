@@ -71,7 +71,7 @@ export interface DriverOptions {
    * Null until then and for a ladder without hints; the rules then see the manifest alone.
    */
   hints?: () => LadderHints | null;
-  /** Stage H3's ε, VMAF points; `STEP_DOWN_EPSILON` unless a simulation sweeps it. */
+  /** The step-down's ε, VMAF points; `STEP_DOWN_EPSILON` unless a simulation sweeps it. */
   stepDownEpsilon?: number;
 }
 

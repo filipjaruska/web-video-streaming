@@ -52,16 +52,10 @@ export interface AbrState {
 }
 
 /** Every rule a player can be driven by. */
-export type RuleName =
-  | "throughput"
-  | "buffer"
-  | "hybrid"
-  | "hybrid-sizes"
-  | "hybrid-quality"
-  | "hybrid-step-down";
+export type RuleName = "throughput" | "buffer" | "hybrid" | "hybrid-sizes" | "hybrid-step-down";
 
 /**
- * The quality loss on one segment that stage H3 accepts to fetch a cheaper rung, VMAF points. Tied
+ * The quality loss on one segment the step-down accepts to fetch a cheaper rung, VMAF points. Tied
  * to the smallest difference a viewer is taken to notice. Swept from 0 to 3 in the simulator.
  */
 export const STEP_DOWN_EPSILON = 2;
@@ -69,13 +63,15 @@ export const STEP_DOWN_EPSILON = 2;
 /**
  * What a rule takes from the ladder's hints. The informed stages of the hybrid rule are cumulative,
  * each adding one thing to the one before, so every stage's result shows what that one addition buys.
+ *
+ * Measured quality as BOLA's utility was tried as a stage between these two and left out. On these
+ * 30-second videos BOLA rarely decides, since the hybrid rule hands over to it at half the buffer
+ * target, and with the end utilities kept it changed 3 of 72 simulated runs by at most 0.14 VMAF.
  */
 export interface Informed {
-  /** Stage H2: the throughput part and BOLA's segment sizes read the next segment's real size. */
+  /** The throughput part and BOLA's segment sizes read the next segment's real size. */
   sizes: boolean;
-  /** Stage H1: BOLA values a rung by its measured quality rather than the log of its bitrate. */
-  quality?: boolean;
-  /** Stage H3: after the choice, step down where a cheaper rung loses less than ε on the segment. */
+  /** After the choice, step down where a cheaper rung loses less than ε on the segment. */
   stepDown?: boolean;
 }
 
@@ -83,12 +79,11 @@ const UNINFORMED: Informed = { sizes: false };
 
 const INFORMED: Partial<Record<RuleName, Informed>> = {
   "hybrid-sizes": { sizes: true },
-  "hybrid-quality": { sizes: true, quality: true },
-  "hybrid-step-down": { sizes: true, quality: true, stepDown: true },
+  "hybrid-step-down": { sizes: true, stepDown: true },
 };
 
 /**
- * Stage H3: do not pay for quality that is not there. Given the rung the rule chose, the cheapest
+ * The step-down: do not pay for quality that is not there. Given the rung the rule chose, the cheapest
  * rung whose score on the next segment is less than `epsilon` below the chosen rung's.
  *
  * The saving exists where content alternates between held drawings and motion: a cheap rung can
@@ -138,39 +133,6 @@ function nextSegmentQuality(level: AbrLevel, state: AbrState): number | undefine
   const index = state.nextSegmentIndex;
   const segment = index === undefined ? undefined : level.segmentQuality?.[index];
   return segment ?? level.quality;
-}
-
-/**
- * BOLA's utility per level. By default `ln(b_i / b_0)`. With `informed.quality` (stage H1) the
- * measured quality, rescaled so the bottom and top rungs keep their old utilities:
- *
- *     u_i = ln(b_top / b_0) · (Q_i − Q_0) / (Q_top − Q_0)
- *
- * so `V` and `BOLA_GP` stay valid and only the shape between the ends changes. A rung that adds
- * little quality for its size then needs a fuller buffer before BOLA picks it. Falls back to the log
- * form when any level lacks a quality or the top adds nothing over the bottom on this segment.
- */
-function utilities(levels: AbrLevel[], state: AbrState, informed: Informed): number[] {
-  const base = levels[0].bitrateBps;
-  const logUtility = levels.map((level) => Math.log(level.bitrateBps / base));
-  if (!informed.quality) {
-    return logUtility;
-  }
-
-  const quality = levels.map((level) => nextSegmentQuality(level, state));
-  const bottom = quality[0];
-  const top = quality[quality.length - 1];
-  if (
-    quality.some((value) => value === undefined) ||
-    bottom === undefined ||
-    top === undefined ||
-    top <= bottom
-  ) {
-    return logUtility;
-  }
-
-  const span = logUtility[logUtility.length - 1];
-  return quality.map((value) => (span * (value! - bottom)) / (top - bottom));
 }
 
 /** True for the rules that read the ladder's hints. */
@@ -261,7 +223,7 @@ function sorted(levels: AbrLevel[]): AbrLevel[] {
  * switched up to, but is only abandoned once it no longer fits inside 100% of it, so the two
  * thresholds differ and a stream parked between them stays where it is.
  *
- * With `informed.sizes` (stage H2) a rung fits when its next segment, at its real size and with the
+ * With `informed.sizes` a rung fits when its next segment, at its real size and with the
  * audio beside it, arrives within the segment's duration, rather than when its declared peak fits.
  */
 export function throughputRule(state: AbrState, informed: Informed = UNINFORMED): AbrDecision {
@@ -292,14 +254,14 @@ export function throughputRule(state: AbrState, informed: Informed = UNINFORMED)
 /**
  * Buffer rule, following BOLA-BASIC.
  *
- * Each rung scores `(V·(u_i + gp) − Q) / S_i`, where `u_i` is its utility (see `utilities`), `S_i` is
+ * Each rung scores `(V·(u_i + gp) − Q) / S_i`, where `u_i = ln(b_i / b_0)` is its utility, `S_i` is
  * its segment size and `Q` is the current buffer. The shape of that expression is what produces
  * BOLA's behaviour without any throughput estimate at all: while the buffer is small the numerator
  * is positive and dividing by segment size favours the cheap rungs, and once the buffer grows past
  * it the numerator turns negative, where a larger segment size is *less* penalised and the
  * expensive rungs win. `V` is set so the extremes line up with an empty and a full buffer.
  *
- * With `informed.sizes` (stage H2) `S_i` is the next segment's real size. Only the ratio between
+ * With `informed.sizes` `S_i` is the next segment's real size. Only the ratio between
  * rungs matters to the choice, so the sizes keep the declared scale.
  */
 export function bufferRule(state: AbrState, informed: Informed = UNINFORMED): AbrDecision {
@@ -313,7 +275,7 @@ export function bufferRule(state: AbrState, informed: Informed = UNINFORMED): Ab
   }
 
   const base = levels[0].bitrateBps;
-  const utility = utilities(levels, state, informed);
+  const utility = levels.map((level) => Math.log(level.bitrateBps / base));
   const maxUtility = utility[utility.length - 1];
 
   // Anchors the rule to the ladder in hand: an empty buffer lands on the bottom rung and a full

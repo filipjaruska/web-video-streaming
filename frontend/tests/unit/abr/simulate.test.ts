@@ -77,7 +77,8 @@ describe("simulate", () => {
   });
 
   it("keeps throughput on 360p at 3G, where 432p declares more than the link carries", () => {
-    // The case stage H2 is for: 432p averages 1.10 Mb/s on a 2 Mb/s link but declares 1.94 Mb/s.
+    // The case the hybrid with segment sizes is for: 432p averages 1.10 Mb/s on a 2 Mb/s link but
+    // declares 1.94 Mb/s.
     const { segments } = simulate({
       hints: HINTS,
       protocol: "hls",

@@ -62,7 +62,7 @@ function state(partial: Partial<AbrState>): AbrState {
   };
 }
 
-describe("stage H2, real segment sizes", () => {
+describe("hybrid with segment sizes", () => {
   it("reads a level's next segment as its real size plus the audio beside it", () => {
     expect(nextSegmentBps(state({}).levels[2], state({}))).toBeCloseTo(1_098_000 + 132_000, -1);
   });
@@ -93,18 +93,15 @@ describe("stage H2, real segment sizes", () => {
     }
   });
 
-  it("opens by a level's measured average where the informed stages open, the declared peak elsewhere", () => {
-    expect(startRateBps("hybrid-quality", state({}).levels[2], 132_000)).toBe(1_098_000 + 132_000);
-  });
-
   it("opens by a level's measured average where the others open by its declared peak", () => {
     const level = state({}).levels[2];
     expect(startRateBps("hybrid-sizes", level, 132_000)).toBe(1_098_000 + 132_000);
+    expect(startRateBps("hybrid-step-down", level, 132_000)).toBe(1_098_000 + 132_000);
     expect(startRateBps("hybrid", level, 132_000)).toBe(1_937_000);
   });
 });
 
-describe("stage H3, stepping down where quality is not there", () => {
+describe("hybrid with sizes and step-down", () => {
   // Segment 0 is motion, where every rung below the top loses much; segment 1 a held drawing, where
   // 360p scores within a point of the top.
   const qualities = [
@@ -129,7 +126,7 @@ describe("stage H3, stepping down where quality is not there", () => {
     });
 
   it("steps down to the cheapest rung within ε on a held segment, and keeps the rung in motion", () => {
-    expect(decide("hybrid-quality", at(1), INITIAL_HYBRID_MEMORY).index).toBe(4);
+    expect(decide("hybrid-sizes", at(1), INITIAL_HYBRID_MEMORY).index).toBe(4);
     expect(decide("hybrid-step-down", at(1), INITIAL_HYBRID_MEMORY).index).toBe(1);
     expect(decide("hybrid-step-down", at(0), INITIAL_HYBRID_MEMORY).index).toBe(4);
   });
@@ -140,13 +137,13 @@ describe("stage H3, stepping down where quality is not there", () => {
     ).toBe(3);
   });
 
-  it("decides as stage H1 at ε = 0, and never fetches more than it", () => {
+  it("decides as hybrid with segment sizes at ε = 0, and never fetches more than it", () => {
     for (const next of [0, 1, 2]) {
       for (const bufferSec of [5, 8, 16, 24, 30]) {
         for (const bandwidthBps of [800_000, 1_500_000, 4_000_000, 30_000_000]) {
           for (const currentIndex of [0, 2, 4]) {
             const s = at(next, { bufferSec, bandwidthBps, currentIndex });
-            const base = decide("hybrid-quality", s, INITIAL_HYBRID_MEMORY);
+            const base = decide("hybrid-sizes", s, INITIAL_HYBRID_MEMORY);
             expect(decide("hybrid-step-down", s, INITIAL_HYBRID_MEMORY, 0)).toEqual(base);
             for (const epsilon of [1, 2, 3]) {
               const stepped = decide("hybrid-step-down", s, INITIAL_HYBRID_MEMORY, epsilon);
@@ -160,54 +157,6 @@ describe("stage H3, stepping down where quality is not there", () => {
           }
         }
       }
-    }
-  });
-});
-
-describe("stage H1, measured quality as BOLA's utility", () => {
-  // States where BOLA is in charge: a buffer past half the 30 s target.
-  const bolaStates = [16, 20, 24, 28, 30].flatMap((bufferSec) =>
-    [0, 2, 4].map((currentIndex) => ({ bufferSec, currentIndex, bandwidthBps: 30_000_000 })),
-  );
-
-  /** The ladder with each rung's quality on the next segment set by `qualityOf`. */
-  const withQuality = (qualityOf: (level: AbrLevel, position: number) => number) =>
-    state({}).levels.map((level, position) => {
-      const quality = qualityOf(level, position);
-      return { ...level, quality, segmentQuality: Array.from({ length: 5 }, () => quality) };
-    });
-
-  it("decides as stage H2 when quality grows with the log of the bitrate", () => {
-    const levels = withQuality(
-      (level) => 20 + 10 * Math.log(level.bitrateBps / LEVELS[0].bitrateBps),
-    );
-    for (const partial of bolaStates) {
-      expect(
-        decide("hybrid-quality", state({ ...partial, levels }), INITIAL_HYBRID_MEMORY),
-      ).toEqual(decide("hybrid-sizes", state({ ...partial, levels }), INITIAL_HYBRID_MEMORY));
-    }
-  });
-
-  it("decides exactly as the plain hybrid without hints", () => {
-    for (const partial of bolaStates) {
-      const plain: AbrState = { levels: LEVELS, targetBufferSec: 30, segmentSec: 6, ...partial };
-      expect(decide("hybrid-quality", plain, INITIAL_HYBRID_MEMORY)).toEqual(
-        decide("hybrid", plain, INITIAL_HYBRID_MEMORY),
-      );
-    }
-  });
-
-  it("never climbs higher than stage H2 when the upper rungs add almost nothing on the segment", () => {
-    // A held drawing: from 432p up every rung scores within a point of the top.
-    const levels = withQuality((_, position) => [40, 80, 97, 97.5, 98][position]);
-    for (const partial of bolaStates) {
-      const informed = decide(
-        "hybrid-quality",
-        state({ ...partial, levels }),
-        INITIAL_HYBRID_MEMORY,
-      );
-      const sized = decide("hybrid-sizes", state({ ...partial, levels }), INITIAL_HYBRID_MEMORY);
-      expect(informed.index).toBeLessThanOrEqual(sized.index);
     }
   });
 });
