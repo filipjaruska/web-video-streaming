@@ -71,8 +71,8 @@ export interface DriverOptions {
   hints?: () => LadderHints | null;
 }
 
-/** The state a rule needs, read out of one player. */
-interface StateReader {
+/** The state a rule needs, read out of one player, or out of the playback simulator. */
+export interface StateReader {
   /** Which packaging the player downloads, for the segment sizes in the hints. */
   protocol: "hls" | "dash";
   readLevels(): AbrLevel[];
@@ -87,13 +87,13 @@ interface StateReader {
   readRemainingSec(): number;
 }
 
-interface Decision {
+export interface Decision {
   index: number;
   /** Abandon what is in flight — only when fast start gives up on its opening segment. */
   immediate: boolean;
 }
 
-interface Decider {
+export interface Decider {
   /** The rung for the very first request. */
   opening(): number | null;
   /** The rung for the next request. */
@@ -107,8 +107,11 @@ interface Decider {
  * to decide on — no throughput sample, and an empty buffer that is expected rather than an
  * emergency. Letting the rules run on it would fire the panic rule on every start and open each
  * run on the bottom rung, whatever start rung had been chosen.
+ *
+ * Exported for the playback simulator, which drives this same decider so that a simulated run
+ * decides exactly as a browser does.
  */
-function createDecider(
+export function createDecider(
   reader: StateReader,
   algorithm: AbrRuleName,
   targetBufferSec: number,
