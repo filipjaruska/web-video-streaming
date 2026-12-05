@@ -38,6 +38,13 @@ interface Point {
   buffer: number;
   throughput: number | null;
   rungMbps: number | null;
+  /** Seconds of the buffer fetched at each rung, keyed `r0`, `r1`… by position in the ladder. */
+  [rung: `r${number}`]: number;
+}
+
+/** Fill opacity of a rung's share of the buffer: the lowest rung lightest, the top rung darkest. */
+function rungOpacity(index: number, count: number): number {
+  return count <= 1 ? 0.6 : 0.12 + (0.68 * index) / (count - 1);
 }
 
 const bitrateConfig = {
@@ -68,9 +75,12 @@ function chartTooltip(config: ChartConfig, format: (value: number) => string) {
       content={
         <ChartTooltipContent
           labelFormatter={timeOfPoint}
-          formatter={(value, name) => (
-            <TooltipRow label={config[String(name)]?.label} value={format(Number(value))} />
-          )}
+          formatter={(value, name) =>
+            // A rung with nothing in the buffer is left out of the hover.
+            String(name).startsWith("r") && Number(value) <= 0 ? null : (
+              <TooltipRow label={config[String(name)]?.label} value={format(Number(value))} />
+            )
+          }
         />
       }
     />
@@ -122,13 +132,35 @@ export function PlaybackTimeline({
   // Recomputed on every render: the history is one array the stats hook appends to, so a memo keyed
   // on it would never see a new sample.
   const origin = history[0]?.timestamp ?? 0;
-  const all: Point[] = history.map((snapshot) => ({
-    t: (snapshot.timestamp - origin) / 1000,
-    buffer: snapshot.bufferLevel,
-    throughput: snapshot.bandwidth > 0 ? snapshot.bandwidth : null,
-    rungMbps:
-      snapshot.quality && snapshot.quality.bitrate > 0 ? snapshot.quality.bitrate / 1e6 : null,
-  }));
+  const rungs = ladder ?? [];
+  const all: Point[] = history.map((snapshot) => {
+    const point: Point = {
+      t: (snapshot.timestamp - origin) / 1000,
+      buffer: snapshot.bufferLevel,
+      throughput: snapshot.bandwidth > 0 ? snapshot.bandwidth : null,
+      rungMbps:
+        snapshot.quality && snapshot.quality.bitrate > 0 ? snapshot.quality.bitrate / 1e6 : null,
+    };
+    // Every rung present, at zero where nothing of it is buffered, so the stack has no gaps.
+    rungs.forEach((_, index) => {
+      point[`r${index}`] = 0;
+    });
+    for (const part of snapshot.bufferedByRung ?? []) {
+      const index = rungs.findIndex((rung) => rung.bitrate === part.bitrate);
+      if (index >= 0) {
+        point[`r${index}`] = (point[`r${index}`] ?? 0) + part.seconds;
+      }
+    }
+    return point;
+  });
+  // The buffer is drawn split by rung once the player reports which rung each segment came at.
+  const byRung = rungs.length > 0 && history.some((snapshot) => snapshot.bufferedByRung);
+  const bufferedConfig: ChartConfig = {
+    ...bufferConfig,
+    ...Object.fromEntries(
+      rungs.map((rung, index) => [`r${index}`, { label: rung.label, color: ACCENT }]),
+    ),
+  };
   const last = all.at(-1)?.t ?? 0;
   const from = Math.max(0, last - WINDOW_SEC);
   const to = Math.max(from + MIN_SPAN_SEC, last);
@@ -240,6 +272,18 @@ export function PlaybackTimeline({
       <div className="space-y-1.5">
         <div className="flex flex-wrap gap-x-4 text-xs text-muted-foreground">
           <Key color={NEUTRAL}>Buffer ahead</Key>
+          {byRung && (
+            <span>
+              <span
+                aria-hidden
+                className="mr-1.5 inline-block h-2.5 w-6 rounded-sm align-middle"
+                style={{
+                  background: `linear-gradient(to right, color-mix(in oklab, ${ACCENT} 12%, transparent), ${ACCENT})`,
+                }}
+              />
+              shaded by the rung it was fetched at, darker is higher
+            </span>
+          )}
           <Key color={NEUTRAL} dashed>
             Target {targetBufferSec} s
           </Key>
@@ -253,7 +297,7 @@ export function PlaybackTimeline({
             </span>
           )}
         </div>
-        <ChartContainer config={bufferConfig} className="aspect-auto h-24 w-full">
+        <ChartContainer config={bufferedConfig} className="aspect-auto h-24 w-full">
           <ComposedChart data={points} syncId="playback" margin={margin}>
             {stallAreas}
             {xAxis(true)}
@@ -272,13 +316,28 @@ export function PlaybackTimeline({
               strokeDasharray="4 4"
               ifOverflow="extendDomain"
             />
-            {chartTooltip(bufferConfig, formatSec)}
+            {chartTooltip(bufferedConfig, formatSec)}
+            {byRung &&
+              rungs.map((rung, index) => (
+                <Area
+                  key={rung.bitrate}
+                  dataKey={`r${index}`}
+                  stackId="buffered"
+                  type="linear"
+                  stroke="none"
+                  fill={ACCENT}
+                  fillOpacity={rungOpacity(index, rungs.length)}
+                  dot={false}
+                  activeDot={false}
+                  isAnimationActive={false}
+                />
+              ))}
             <Area
               dataKey="buffer"
               type="linear"
               stroke="var(--color-buffer)"
               fill="var(--color-buffer)"
-              fillOpacity={0.1}
+              fillOpacity={byRung ? 0 : 0.1}
               strokeWidth={1.5}
               dot={false}
               isAnimationActive={false}

@@ -3,6 +3,7 @@ import type Hls from "hls.js";
 import type { StreamingMethod, CurrentStats, PlaybackEvent, VideoQuality } from "@/types/streaming";
 import { formatQualityLabel } from "@/hooks/useVideoStats";
 import { dashAudioBandwidth } from "@/lib/abr/driver";
+import { bufferedByRung, recordSegment, type BufferedSegment } from "@/lib/bufferedRungs";
 
 interface UseVideoStatsTrackingProps {
   videoElement: HTMLVideoElement | null;
@@ -68,6 +69,8 @@ export function useVideoStatsTracking({
   const bitrateStateRef = useRef<HttpRangeBitrateState>({ ...EMPTY_BITRATE_STATE });
   /** DASH video representations in the order they reached the screen, most recent last. */
   const renderedDashIdsRef = useRef<string[]>([]);
+  /** Every video segment buffered so far, with the rung it came at, so the buffer can be split by rung. */
+  const segmentsRef = useRef<BufferedSegment[]>([]);
 
   useEffect(() => {
     hasStartedPlayingRef.current = false;
@@ -78,6 +81,7 @@ export function useVideoStatsTracking({
       lastBandwidthMbps: 0,
     };
     bitrateStateRef.current = { ...EMPTY_BITRATE_STATE };
+    segmentsRef.current = [];
     // oxlint-disable-next-line react/exhaustive-effect-dependencies -- a new protocol or video element is the trigger: tracking state starts over
   }, [streamingMethod, videoElement]);
 
@@ -141,8 +145,67 @@ export function useVideoStatsTracking({
         bitrateStateRef.current,
         renderedDashIdsRef.current,
       );
+      if (streamingMethod !== "source" && stats.bufferLevel !== undefined) {
+        stats.bufferedByRung = bufferedByRung(
+          segmentsRef.current,
+          videoElement.currentTime,
+          videoElement.currentTime + stats.bufferLevel,
+        );
+      }
       statsCallbackRef.current?.(stats);
     };
+
+    // Each video segment as it lands, with the rung it was fetched at. hls.js names the level in
+    // its fragment; dash.js names the representation in its request.
+    segmentsRef.current = [];
+    const record = (segment: BufferedSegment) => {
+      segmentsRef.current = recordSegment(segmentsRef.current, segment);
+    };
+    const handleHlsFragment = (
+      _event: string,
+      data: { frag?: { type?: string; level?: number; start?: number; duration?: number } },
+    ) => {
+      const frag = data.frag;
+      const level = frag?.level !== undefined ? hlsInstance?.levels?.[frag.level] : undefined;
+      if (frag?.type !== "main" || !level || frag.start === undefined || !frag.duration) return;
+      record({
+        startSec: frag.start,
+        endSec: frag.start + frag.duration,
+        bitrate: level.bitrate,
+        label: formatQualityLabel(level.width, level.height),
+      });
+    };
+    const handleDashFragment = (event: {
+      request?: {
+        mediaType?: string;
+        type?: string;
+        startTime?: number;
+        duration?: number;
+        representation?: { id?: string; bandwidth?: number; width?: number; height?: number };
+        representationId?: string;
+      };
+    }) => {
+      const request = event.request;
+      if (request?.mediaType !== "video" || request.type === "InitializationSegment") return;
+      if (request.startTime === undefined || !request.duration) return;
+      const id = request.representation?.id ?? request.representationId;
+      const representation =
+        request.representation?.bandwidth !== undefined
+          ? request.representation
+          : (dashInstance?.getRepresentationsByType?.("video") ?? []).find(
+              (item: { id?: string }) => item.id === id,
+            );
+      if (!representation?.bandwidth || !representation.height) return;
+      record({
+        startSec: request.startTime,
+        endSec: request.startTime + request.duration,
+        // Video plus audio, as the ladder measures a DASH rung.
+        bitrate: representation.bandwidth + dashAudioBandwidth(dashInstance),
+        label: formatQualityLabel(representation.width ?? 0, representation.height),
+      });
+    };
+    hlsInstance?.on?.("hlsFragBuffered" as never, handleHlsFragment as never);
+    dashInstance?.on?.("fragmentLoadingCompleted", handleDashFragment);
 
     // dash.js raises this as the playhead enters a segment of another representation, the first one
     // included; the frame height alone cannot tell apart two rungs of one resolution.
@@ -196,6 +259,8 @@ export function useVideoStatsTracking({
       videoElement.removeEventListener("ended", handleEnded);
       videoElement.removeEventListener("error", handleError);
       dashInstance?.off?.("qualityChangeRendered", handleDashRendered);
+      hlsInstance?.off?.("hlsFragBuffered" as never, handleHlsFragment as never);
+      dashInstance?.off?.("fragmentLoadingCompleted", handleDashFragment);
       clearInterval(interval);
       hasStartedPlayingRef.current = false;
       stalledSinceRef.current = null;

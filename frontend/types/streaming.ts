@@ -57,6 +57,18 @@ export interface CurrentStats {
    * `quality.bitrate` is (audio included). Absent for the progressive source, which has one.
    */
   ladder?: VideoQuality[];
+  /**
+   * The forward buffer split by the rung each part was fetched at, lowest bitrate first, with
+   * bitrates measured as `ladder` measures them. Absent for the progressive source.
+   */
+  bufferedByRung?: BufferedRung[];
+}
+
+/** Seconds of the forward buffer that were fetched at one rung. */
+export interface BufferedRung {
+  bitrate: number;
+  label: string;
+  seconds: number;
 }
 
 /** A finished stall, on the wall clock (`Date.now()`), as the snapshots' timestamps are. */
@@ -91,4 +103,6 @@ export interface StatsSnapshot {
   totalFrames: number;
   /** Media time in seconds, which advances only while playing. */
   playbackTime: number;
+  /** The forward buffer split by rung, as `CurrentStats.bufferedByRung`. */
+  bufferedByRung?: BufferedRung[];
 }

@@ -36,6 +36,7 @@ export function useVideoStats() {
         // Media time, so a series can be read against the video rather than against wall clock —
         // the two diverge by exactly the stalled time, which is the interesting part.
         playbackTime: updatedCurrent.playbackTime,
+        bufferedByRung: updatedCurrent.bufferedByRung,
       };
 
       snapshotsRef.current.push(snapshot);
