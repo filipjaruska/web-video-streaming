@@ -148,6 +148,11 @@ IEnumerable<(string Name, Func<string> Run)> Cases() {
         );
     }
 
+    // Ten frames over two 2 s segments at 2.5 fps. The second segment holds a frame scored 0, which
+    // libvmaf's form of the harmonic mean keeps finite.
+    yield return ("hints.segmentVmaf", () => Dump(LadderHints.SegmentVmaf(
+        [90, 92, 94, 96, 98, 80, 0, 85, 90, 95], [2.0, 2.0])));
+
     yield return ("args.keyframes", () => Transcoder.KeyframeArgs(6) + "\n" + Transcoder.KeyframeArgs(2) + "\n");
 
     var profiles = new (string Name, TranscodeProfile Profile, string? RungTune)[] {
@@ -215,6 +220,14 @@ IEnumerable<(string Name, Func<string> Run)> Cases() {
 
         if (source.Siti is { } siti) {
             yield return ($"{id}.duplicateFrameShare", () => Dump(SitiAnalyzer.DuplicateFrameShare(siti)));
+        }
+
+        // The static ladder's hints from its stored packaging check and per-frame scores. The segment
+        // files are not frozen with the inputs, so the byte fields stay empty here.
+        if (series.PackagingIntegrity is { } integrity) {
+            yield return ($"{id}.hints.static", () => Dump(LadderHints.Build(
+                Guid.Empty, 6, integrity, series.VmafByFormat?.Hls ?? series.VmafByFormat?.Dash,
+                new Dictionary<string, LadderHints.RungFiles>(), audioAvgBps: null)));
         }
     }
 

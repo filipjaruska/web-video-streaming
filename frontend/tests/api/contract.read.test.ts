@@ -7,6 +7,7 @@ import {
   checkAnalysis,
   checkBenchmarkTraces,
   checkBenchmarks,
+  checkLadderHints,
   checkSubtitles,
   checkThumbnail,
   checkTranscodes,
@@ -46,9 +47,10 @@ describe.skipIf(!backendUp)(`read API at ${apiUrl}`, () => {
 });
 
 describe.skipIf(!backendUp || routeIds.length === 0).each(routeIds)("video %s", (routeId) => {
-  it("serves its packaging runs, analysis, benchmarks, subtitles and thumbnail", async () => {
+  it("serves its packaging runs, analysis, hints, benchmarks, subtitles and thumbnail", async () => {
     const transcodes = await checkTranscodes(routeId);
     await checkAnalysis(routeId, isFullyProcessed(transcodes));
+    await checkLadderHints(routeId, transcodes);
     await checkBenchmarkTraces(routeId, await checkBenchmarks(routeId));
     await checkSubtitles(routeId);
     await checkThumbnail(routeId);

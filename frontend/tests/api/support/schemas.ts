@@ -26,6 +26,7 @@ import type {
   BenchmarkRunDto,
   VideoBenchmarksResponse,
 } from "@/lib/videoBenchmarksApi";
+import type { LadderHints } from "@/lib/ladderHintsApi";
 import type { VideoSubtitlesResponse } from "@/lib/videoSubtitlesApi";
 import type { VideoTranscodeListItem, VideoTranscodesResponse } from "@/lib/videoTranscodesApi";
 
@@ -219,6 +220,29 @@ export const benchmarkTracesResponse = z.object({
   schemaVersion: z.number().int(),
   runs: z.array(benchmarkTrace),
 });
+
+export const ladderHintsResponse = z.object({
+  transcodeId: z.string(),
+  segmentSec: z.number().int().positive(),
+  segmentsSec: z.array(finite).min(1),
+  audioAvgBps: finite.nullable(),
+  rungs: z.array(
+    z.object({
+      label: z.string(),
+      height: z.number().int(),
+      declaredBps: finite.nullable(),
+      avgBps: finite.nullable(),
+      vmaf: finite.nullable(),
+      segments: z.array(
+        z.object({
+          hlsBytes: z.number().int().nonnegative().nullable(),
+          dashBytes: z.number().int().nonnegative().nullable(),
+          vmaf: finite.nullable(),
+        }),
+      ),
+    }),
+  ),
+}) satisfies z.ZodType<LadderHints>;
 
 export const subtitlesResponse = z.object({
   routeId: z.string(),

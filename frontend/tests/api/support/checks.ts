@@ -10,6 +10,7 @@ import {
 import { NETWORK_PROFILE_RATE_BPS } from "@/lib/benchmark/types";
 import { tagRunRequest } from "@/lib/streamingConfig";
 import { getVideoUrl, getHlsVariantUrl } from "@/lib/streamingLabels";
+import { getLadderHints } from "@/lib/ladderHintsApi";
 import { getVideoAnalysis, type VideoAnalysisResponse } from "@/lib/videoAnalysisApi";
 import {
   getVideoBenchmarkTraces,
@@ -27,6 +28,7 @@ import {
   benchmarkTracesResponse,
   benchmarksResponse,
   expectSchema,
+  ladderHintsResponse,
   subtitlesResponse,
   transcodesResponse,
 } from "./schemas";
@@ -155,6 +157,49 @@ export async function checkSubtitles(routeId: string): Promise<number> {
     expect((await res.text()).replace(/^\uFEFF/, "")).toMatch(/^WEBVTT/);
   }
   return body.tracks.length;
+}
+
+/**
+ * Every packaged ladder's hints: one entry per segment in every rung, rungs ascending by what they
+ * declare, and the segment files adding up to the measured rate of the stream within container
+ * overhead. Scores are checked only where the ladder has been scored.
+ */
+export async function checkLadderHints(
+  routeId: string,
+  transcodes: VideoTranscodesResponse,
+): Promise<void> {
+  for (const run of transcodes.transcodes.filter((item) => item.status === "succeeded")) {
+    const hints = expectSchema(
+      ladderHintsResponse,
+      await getLadderHints(apiUrl, routeId, run.id),
+      `hints of ${run.ladderKind}`,
+    );
+    expect(hints.transcodeId.replace(/-/g, "")).toBe(run.id.replace(/-/g, ""));
+
+    const seconds = hints.segmentsSec.reduce((sum, value) => sum + value, 0);
+    const declared = hints.rungs.map((rung) => rung.declaredBps ?? 0);
+    expect(declared, "rungs ascending").toEqual(declared.toSorted((a, b) => a - b));
+
+    for (const rung of hints.rungs) {
+      expect(rung.segments, `${run.ladderKind} ${rung.label} segments`).toHaveLength(
+        hints.segmentsSec.length,
+      );
+      const bytes = rung.segments.map((segment) =>
+        run.hasHls ? segment.hlsBytes : segment.dashBytes,
+      );
+      if (rung.avgBps && bytes.every((value) => value !== null)) {
+        const rate = (bytes.reduce((sum, value) => sum + value, 0) * 8) / seconds;
+        expect(
+          rate / rung.avgBps,
+          `${run.ladderKind} ${rung.label} bytes against average`,
+        ).toBeGreaterThan(0.98);
+        expect(
+          rate / rung.avgBps,
+          `${run.ladderKind} ${rung.label} bytes against average`,
+        ).toBeLessThan(1.1);
+      }
+    }
+  }
 }
 
 export async function checkThumbnail(routeId: string): Promise<void> {

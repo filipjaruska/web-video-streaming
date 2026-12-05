@@ -127,6 +127,17 @@ describe.skipIf(!backendUp || !!process.env.CI)("golden snapshots", () => {
       );
     });
 
+    it.skipIf(!packaged.has(routeId))("ladder hints", async () => {
+      const transcodes = (await (
+        await fetchOk(`/api/videos/${routeId}/transcodes`)
+      ).json()) as VideoTranscodesResponse;
+      const hints: string[] = [];
+      for (const run of transcodes.transcodes.filter((item) => item.status === "succeeded")) {
+        hints.push(await wireJson(`/api/videos/${routeId}/transcodes/${run.id}/hints`));
+      }
+      await expect(hints.join("")).toMatchFileSnapshot(golden(routeId, "hints.json"));
+    });
+
     it("benchmarks", async () => {
       await expect(await wireJson(`/api/videos/${routeId}/benchmarks`)).toMatchFileSnapshot(
         golden(routeId, "benchmarks.json"),

@@ -49,6 +49,10 @@ public static class VideosEndpoints {
             .Produces<VideoTranscodesResponse>()
             .Produces(StatusCodes.Status404NotFound);
 
+        group.MapGet("{routeId}/transcodes/{transcodeId:guid}/hints", GetLadderHintsAsync)
+            .Produces<LadderHintsDocument>()
+            .Produces(StatusCodes.Status404NotFound);
+
         group.MapGet("{routeId}/analysis", GetAnalysisAsync)
             .WithConditionalJson()
             .Produces<VideoAnalysisResponse>()
@@ -114,6 +118,27 @@ public static class VideosEndpoints {
     private static async Task<IResult> ListTranscodesAsync(string routeId, Job job, CancellationToken cancellationToken) {
         var response = await VideoCatalogService.ListTranscodesAsync(job, routeId, cancellationToken);
         return response == null ? Results.NotFound(new { message = "Video not found" }) : Results.Ok(response);
+    }
+
+    /// <summary>
+    /// A packaged ladder's hints. Cached for a day once every rung has been scored, since packaged
+    /// files never change; revalidated before that, because the scores arrive after packaging.
+    /// </summary>
+    private static async Task<IResult> GetLadderHintsAsync(
+        string routeId,
+        Guid transcodeId,
+        Job job,
+        HttpResponse response,
+        CancellationToken cancellationToken) {
+        var hints = await LadderHints.LoadAsync(job, routeId, transcodeId, cancellationToken);
+        if (hints == null) {
+            return Results.NotFound(new { message = "Ladder not found" });
+        }
+
+        var complete = hints.Rungs.Count > 0 && hints.Rungs.All(rung =>
+            rung.Vmaf != null && rung.Segments.All(segment => segment.Vmaf != null));
+        response.Headers.CacheControl = complete ? "public, max-age=86400" : "no-cache";
+        return Results.Ok(hints);
     }
 
     private static async Task<IResult> GetAnalysisAsync(string routeId, Job job, CancellationToken cancellationToken) {
