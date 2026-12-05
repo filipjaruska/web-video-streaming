@@ -5,6 +5,8 @@ export function getAbrLabel(algorithm: AbrAlgorithm): string {
   switch (algorithm) {
     case "hybrid":
       return "Hybrid";
+    case "hybrid-sizes":
+      return "Hybrid with segment sizes";
     case "throughput":
       return "Throughput";
     case "buffer":

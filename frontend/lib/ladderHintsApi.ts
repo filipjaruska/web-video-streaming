@@ -36,11 +36,42 @@ export interface LadderHintsSegment {
   vmaf: number | null;
 }
 
+/**
+ * Hints already loaded on this page, keyed by API, video and ladder. A scored ladder's hints never
+ * change, so once loaded they are kept: a benchmark sweep loads every ladder's before its first run,
+ * and the player then has them before its first request, which an informed rule opens by.
+ */
+const loaded = new Map<string, LadderHints>();
+const cacheKey = (apiUrl: string, routeId: string, transcodeId: string) =>
+  `${apiUrl}|${routeId}|${transcodeId.replace(/-/g, "").toLowerCase()}`;
+
+/** True once every rung and segment is scored, after which the hints are final. */
+function isComplete(hints: LadderHints): boolean {
+  return (
+    hints.rungs.length > 0 &&
+    hints.rungs.every((rung) => rung.vmaf !== null && rung.segments.every((s) => s.vmaf !== null))
+  );
+}
+
+/** The hints of a ladder this page has already loaded, or null. */
+export function cachedLadderHints(
+  apiUrl: string,
+  routeId: string,
+  transcodeId: string,
+): LadderHints | null {
+  return loaded.get(cacheKey(apiUrl, routeId, transcodeId)) ?? null;
+}
+
 export async function getLadderHints(
   apiUrl: string,
   routeId: string,
   transcodeId: string,
 ): Promise<LadderHints> {
+  const cached = cachedLadderHints(apiUrl, routeId, transcodeId);
+  if (cached) {
+    return cached;
+  }
+
   const res = await fetch(
     `${apiUrl}/api/videos/${routeId}/transcodes/${transcodeId}/hints`,
     currentDocument(),
@@ -50,7 +81,11 @@ export async function getLadderHints(
     throw new Error(`Failed to load ladder hints: ${res.status}`);
   }
 
-  return res.json() as Promise<LadderHints>;
+  const hints = (await res.json()) as LadderHints;
+  if (isComplete(hints)) {
+    loaded.set(cacheKey(apiUrl, routeId, transcodeId), hints);
+  }
+  return hints;
 }
 
 /** Start of each segment on the media timeline, seconds, plus the end of the last one. */

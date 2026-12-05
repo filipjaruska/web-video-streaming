@@ -45,6 +45,58 @@ export interface AbrState {
   segmentSec: number;
   /** The segment the decision is for, from the ladder's hints. Absent without them. */
   nextSegmentIndex?: number;
+  /** That segment's duration, seconds, from the hints. */
+  nextSegmentSec?: number;
+  /** Average bitrate of the audio track that shares the link, from the hints. */
+  audioBps?: number;
+}
+
+/** Every rule a player can be driven by. */
+export type RuleName = "throughput" | "buffer" | "hybrid" | "hybrid-sizes";
+
+/**
+ * What a rule takes from the ladder's hints. The informed stages of the hybrid rule are cumulative,
+ * each adding one thing to the one before, so every stage's result shows what that one addition buys.
+ */
+export interface Informed {
+  /** Stage H2: the throughput part and BOLA's segment sizes read the next segment's real size. */
+  sizes: boolean;
+}
+
+const UNINFORMED: Informed = { sizes: false };
+
+const INFORMED: Partial<Record<RuleName, Informed>> = {
+  "hybrid-sizes": { sizes: true },
+};
+
+/** True for the rules that read the ladder's hints. */
+export function isInformed(rule: string): boolean {
+  return rule in INFORMED;
+}
+
+/**
+ * Bits per second a level's next segment needs to arrive within its own duration: its real size
+ * over that duration, plus the audio that shares the link. The declared bandwidth when the hints do
+ * not describe the segment, so a rule reading it decides as before without hints.
+ */
+export function nextSegmentBps(level: AbrLevel, state: AbrState): number {
+  const index = state.nextSegmentIndex;
+  const bytes = index === undefined ? undefined : level.segmentBytes?.[index];
+  const seconds = state.nextSegmentSec;
+  if (bytes === undefined || bytes === null || !seconds || seconds <= 0) {
+    return level.bitrateBps;
+  }
+  return (8 * bytes) / seconds + (state.audioBps ?? 0);
+}
+
+/**
+ * The rate the start rung is chosen by: for an informed rule the level's measured average plus the
+ * audio, which is what it costs over the run, rather than the peak segment rate it declares.
+ */
+export function startRateBps(rule: string, level: AbrLevel, audioBps = 0): number {
+  return INFORMED[rule as RuleName]?.sizes && level.avgBps !== undefined
+    ? level.avgBps + audioBps
+    : level.bitrateBps;
 }
 
 export interface AbrDecision {
@@ -104,8 +156,11 @@ function sorted(levels: AbrLevel[]): AbrLevel[] {
  * Asymmetric safety factors give the hysteresis. A rung must fit inside 90% of the estimate to be
  * switched up to, but is only abandoned once it no longer fits inside 100% of it, so the two
  * thresholds differ and a stream parked between them stays where it is.
+ *
+ * With `informed.sizes` (stage H2) a rung fits when its next segment, at its real size and with the
+ * audio beside it, arrives within the segment's duration, rather than when its declared peak fits.
  */
-export function throughputRule(state: AbrState): AbrDecision {
+export function throughputRule(state: AbrState, informed: Informed = UNINFORMED): AbrDecision {
   const levels = sorted(state.levels);
   if (levels.length === 0) {
     return { index: 0, reason: "no levels" };
@@ -113,11 +168,13 @@ export function throughputRule(state: AbrState): AbrDecision {
 
   const current = levels.find((level) => level.index === state.currentIndex) ?? levels[0];
   const goingUp = (candidate: AbrLevel) => candidate.bitrateBps > current.bitrateBps;
+  const needs = (level: AbrLevel) =>
+    informed.sizes ? nextSegmentBps(level, state) : level.bitrateBps;
 
   let chosen = levels[0];
   for (const level of levels) {
     const safety = goingUp(level) ? THROUGHPUT_SAFETY : THROUGHPUT_DOWN_SAFETY;
-    if (level.bitrateBps <= state.bandwidthBps * safety) {
+    if (needs(level) <= state.bandwidthBps * safety) {
       chosen = level;
     }
   }
@@ -137,8 +194,11 @@ export function throughputRule(state: AbrState): AbrDecision {
  * is positive and dividing by segment size favours the cheap rungs, and once the buffer grows past
  * it the numerator turns negative, where a larger segment size is *less* penalised and the
  * expensive rungs win. `V` is set so the extremes line up with an empty and a full buffer.
+ *
+ * With `informed.sizes` (stage H2) `S_i` is the next segment's real size. Only the ratio between
+ * rungs matters to the choice, so the sizes keep the declared scale.
  */
-export function bufferRule(state: AbrState): AbrDecision {
+export function bufferRule(state: AbrState, informed: Informed = UNINFORMED): AbrDecision {
   const levels = sorted(state.levels);
   if (levels.length === 0) {
     return { index: 0, reason: "no levels" };
@@ -162,7 +222,8 @@ export function bufferRule(state: AbrState): AbrDecision {
   let bestScore = -Infinity;
 
   for (const level of levels) {
-    const size = state.segmentSec * (level.bitrateBps / base);
+    const rate = informed.sizes ? nextSegmentBps(level, state) : level.bitrateBps;
+    const size = state.segmentSec * (rate / base);
     const score = (v * (utility(level) + BOLA_GP) - state.bufferSec) / size;
     if (score > bestScore) {
       bestScore = score;
@@ -179,14 +240,14 @@ export function bufferRule(state: AbrState): AbrDecision {
 /**
  * The smallest buffer at which BOLA would choose at least the given rung, seconds.
  */
-function bufferForRung(state: AbrState, index: number): number {
+function bufferForRung(state: AbrState, index: number, informed: Informed): number {
   const levels = sorted(state.levels);
   const rank = (candidate: number) => levels.findIndex((level) => level.index === candidate);
   const wanted = rank(index);
   const limit = Math.max(state.targetBufferSec, state.segmentSec * 2);
 
   for (let sec = 0; sec <= limit; sec += PLACEHOLDER_SCAN_STEP_SEC) {
-    if (rank(bufferRule({ ...state, bufferSec: sec }).index) >= wanted) {
+    if (rank(bufferRule({ ...state, bufferSec: sec }, informed).index) >= wanted) {
       return sec;
     }
   }
@@ -211,8 +272,9 @@ function bufferForRung(state: AbrState, index: number): number {
 export function hybridRule(
   state: AbrState,
   memory: HybridMemory = INITIAL_HYBRID_MEMORY,
+  informed: Informed = UNINFORMED,
 ): AbrDecision {
-  const byThroughput = throughputRule(state);
+  const byThroughput = throughputRule(state, informed);
   let { useBola, placeholderSec } = memory;
 
   if (useBola && state.bufferSec < state.targetBufferSec * HYBRID_BOLA_OFF_FRACTION) {
@@ -220,7 +282,10 @@ export function hybridRule(
     placeholderSec = 0;
   } else if (!useBola && state.bufferSec >= state.targetBufferSec * HYBRID_BOLA_ON_FRACTION) {
     useBola = true;
-    placeholderSec = Math.max(0, bufferForRung(state, byThroughput.index) - state.bufferSec);
+    placeholderSec = Math.max(
+      0,
+      bufferForRung(state, byThroughput.index, informed) - state.bufferSec,
+    );
   }
 
   if (!useBola) {
@@ -232,7 +297,7 @@ export function hybridRule(
   }
 
   const effectiveSec = Math.min(state.bufferSec + placeholderSec, state.targetBufferSec);
-  const byBuffer = bufferRule({ ...state, bufferSec: effectiveSec });
+  const byBuffer = bufferRule({ ...state, bufferSec: effectiveSec }, informed);
   return {
     index: byBuffer.index,
     reason: `hybrid → ${byBuffer.reason}`,
@@ -245,7 +310,7 @@ export function hybridRule(
  * arrives too late to matter, so the bottom rung is forced regardless of what the rule preferred.
  */
 export function decide(
-  algorithm: "throughput" | "buffer" | "hybrid",
+  algorithm: RuleName,
   state: AbrState,
   hybridMemory: HybridMemory = INITIAL_HYBRID_MEMORY,
 ): AbrDecision {
@@ -259,7 +324,7 @@ export function decide(
     return {
       index: levels[0].index,
       reason: `panic buffer ${state.bufferSec.toFixed(1)}s`,
-      hybrid: algorithm === "hybrid" ? INITIAL_HYBRID_MEMORY : undefined,
+      hybrid: algorithm === "hybrid" || isInformed(algorithm) ? INITIAL_HYBRID_MEMORY : undefined,
     };
   }
 
@@ -273,5 +338,5 @@ export function decide(
     return bufferRule(state);
   }
 
-  return hybridRule(state, hybridMemory);
+  return hybridRule(state, hybridMemory, INFORMED[algorithm] ?? UNINFORMED);
 }

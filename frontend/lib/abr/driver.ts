@@ -13,11 +13,13 @@ import {
   type AbrLevel,
   type AbrState,
   type HybridMemory,
+  type RuleName,
   INITIAL_HYBRID_MEMORY,
   decide,
+  startRateBps,
 } from "./rules";
 
-export type AbrRuleName = "throughput" | "buffer" | "hybrid";
+export type AbrRuleName = RuleName;
 
 /**
  * Backstop cadence for DASH decisions, milliseconds.
@@ -125,10 +127,14 @@ export function createDecider(
   return {
     opening() {
       startedAt ??= performance.now();
-      const levels = reader.readLevels();
+      const hints = options.hints?.() ?? null;
+      const levels = attachHints(reader.readLevels(), hints, reader.protocol);
+      // An informed rule opens by what a rung costs over the run, its measured average, where the
+      // others open by the peak it declares. Without hints both are the declared figure.
+      const audioBps = hints?.audioAvgBps ?? 0;
       const pick = options.fastStart
         ? pickFastStartLevel(levels, (level) => level.bitrateBps)
-        : pickStartLevel(levels, (level) => level.bitrateBps);
+        : pickStartLevel(levels, (level) => startRateBps(algorithm, level, audioBps));
       return pick?.index ?? null;
     },
 
@@ -147,8 +153,13 @@ export function createDecider(
         bufferSec: reader.readBufferSec(),
         targetBufferSec,
         segmentSec: reader.readSegmentSec(),
-        nextSegmentIndex: nextSegmentIndex(hints, reader.readBufferedEndSec()),
       };
+      const next = nextSegmentIndex(hints, reader.readBufferedEndSec());
+      if (hints && next !== undefined) {
+        state.nextSegmentIndex = next;
+        state.nextSegmentSec = hints.segmentsSec[next];
+        state.audioBps = hints.audioAvgBps ?? undefined;
+      }
       const hold: Decision = { index: state.currentIndex, immediate: false };
 
       if (opening) {

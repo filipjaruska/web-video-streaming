@@ -4,8 +4,8 @@ import { EmptyState } from "@/components/empty-state";
 import { Figure } from "@/components/figure";
 import { DataCell, DataHead, DataRow, DataTable } from "@/components/ui/data-table";
 import {
-  BENCHMARK_ALGORITHMS,
   BENCHMARK_PROTOCOLS,
+  DEFAULT_BENCHMARK_ALGORITHMS,
   BENCHMARK_REPETITIONS,
 } from "@/lib/benchmark/matrix";
 import { NETWORK_PROFILE_SHORT, type NetworkProfile } from "@/lib/benchmark/types";
@@ -16,8 +16,8 @@ const PROFILES: NetworkProfile[] = ["standard", "fourG", "threeG", "variable"];
 /** The three ladders every processed video gets. */
 const LADDERS = 3;
 
-/** Combinations in a full sweep of one network: each ladder × protocol × rule, plus the source. */
-const COMBINATIONS = LADDERS * BENCHMARK_PROTOCOLS.length * BENCHMARK_ALGORITHMS.length + 1;
+/** Combinations in a full sweep of one network: each ladder × protocol × default rule, plus the source. */
+const COMBINATIONS = LADDERS * BENCHMARK_PROTOCOLS.length * DEFAULT_BENCHMARK_ALGORITHMS.length + 1;
 
 function formatDate(iso: string): string {
   return new Date(iso).toLocaleString("en-GB", {

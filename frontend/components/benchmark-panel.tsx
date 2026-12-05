@@ -21,6 +21,7 @@ import { Figure } from "@/components/figure";
 import { slugFilename } from "@/lib/csvExport";
 import {
   BENCHMARK_ALGORITHMS,
+  DEFAULT_BENCHMARK_ALGORITHMS,
   BENCHMARK_PROTOCOLS,
   BENCHMARK_REPETITIONS,
   algorithmLabel,
@@ -181,12 +182,12 @@ function CheckGroup({ label, children }: { label: string; children: ReactNode })
 
 const mbps = (bps: number) => `${(bps / 1_000_000).toFixed(2)} Mb/s`;
 
-/** Every cell the server can play: all ladders, both protocols, all rules, plus the source file. */
+/** A full sweep: all ladders, both protocols, the default rules, plus the source file. */
 function fullSelection(ladders: BenchmarkLadder[]): BenchmarkSelection {
   return {
     ladders,
     protocols: [...BENCHMARK_PROTOCOLS],
-    algorithms: [...BENCHMARK_ALGORITHMS],
+    algorithms: [...DEFAULT_BENCHMARK_ALGORITHMS],
     includeSource: true,
   };
 }
@@ -211,7 +212,7 @@ export function BenchmarkPanel({
     () => new Set(BENCHMARK_PROTOCOLS),
   );
   const [algorithms, setAlgorithms] = useState<ReadonlySet<AbrAlgorithm>>(
-    () => new Set(BENCHMARK_ALGORITHMS),
+    () => new Set(DEFAULT_BENCHMARK_ALGORITHMS),
   );
   const [includeSource, setIncludeSource] = useState(true);
   const [customOpen, setCustomOpen] = useState(false);

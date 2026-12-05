@@ -2,7 +2,24 @@ import type { AbrAlgorithm, StatsSnapshot } from "@/types/streaming";
 import type { BenchmarkCell, BenchmarkSample, BenchmarkSelection, NetworkProfile } from "./types";
 
 /** The adaptive rules under test, plus the fixed-quality control, in the order they are run. */
-export const BENCHMARK_ALGORITHMS: AbrAlgorithm[] = ["throughput", "buffer", "hybrid", "baseline"];
+export const BENCHMARK_ALGORITHMS: AbrAlgorithm[] = [
+  "throughput",
+  "buffer",
+  "hybrid",
+  "hybrid-sizes",
+  "baseline",
+];
+
+/**
+ * The rules a sweep selects unless changed: the three literature rules and the control. The informed
+ * stages of the hybrid rule are chosen deliberately, for the cells they are measured in.
+ */
+export const DEFAULT_BENCHMARK_ALGORITHMS: AbrAlgorithm[] = [
+  "throughput",
+  "buffer",
+  "hybrid",
+  "baseline",
+];
 export const BENCHMARK_PROTOCOLS: Array<"hls" | "dash"> = ["hls", "dash"];
 
 /** Repetitions of each cell. Startup and rebuffering are noisy enough that one run proves nothing. */

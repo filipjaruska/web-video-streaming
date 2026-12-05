@@ -44,7 +44,7 @@ import {
   pinHighestDash,
   pinHighestHls,
 } from "@/lib/abr/driver";
-import { getLadderHints, type LadderHints } from "@/lib/ladderHintsApi";
+import { cachedLadderHints, getLadderHints, type LadderHints } from "@/lib/ladderHintsApi";
 import { getVideoUrl } from "@/lib/streamingLabels";
 import { loadDashLibrary } from "@/lib/dashLibrary";
 import { useVideoStatsTracking } from "@/hooks/useVideoStatsTracking";
@@ -223,6 +223,11 @@ export const VideoPlayer = forwardRef<VideoPlayerHandle, VideoPlayerProps>(funct
   useEffect(() => {
     hintsRef.current = null;
     if (streamingMethod === "source" || !transcodeId) {
+      return;
+    }
+    // A benchmark sweep has loaded them already, so they are in place before the first request.
+    hintsRef.current = cachedLadderHints(apiUrl, routeId, transcodeId);
+    if (hintsRef.current) {
       return;
     }
     let current = true;
