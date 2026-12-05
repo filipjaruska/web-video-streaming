@@ -52,7 +52,7 @@ export interface AbrState {
 }
 
 /** Every rule a player can be driven by. */
-export type RuleName = "throughput" | "buffer" | "hybrid" | "hybrid-sizes";
+export type RuleName = "throughput" | "buffer" | "hybrid" | "hybrid-sizes" | "hybrid-quality";
 
 /**
  * What a rule takes from the ladder's hints. The informed stages of the hybrid rule are cumulative,
@@ -61,13 +61,59 @@ export type RuleName = "throughput" | "buffer" | "hybrid" | "hybrid-sizes";
 export interface Informed {
   /** Stage H2: the throughput part and BOLA's segment sizes read the next segment's real size. */
   sizes: boolean;
+  /** Stage H1: BOLA values a rung by its measured quality rather than the log of its bitrate. */
+  quality?: boolean;
 }
 
 const UNINFORMED: Informed = { sizes: false };
 
 const INFORMED: Partial<Record<RuleName, Informed>> = {
   "hybrid-sizes": { sizes: true },
+  "hybrid-quality": { sizes: true, quality: true },
 };
+
+/**
+ * The quality a level offers on the next segment: that segment's score where the hints have it,
+ * else the level's own score. Undefined without hints.
+ */
+function nextSegmentQuality(level: AbrLevel, state: AbrState): number | undefined {
+  const index = state.nextSegmentIndex;
+  const segment = index === undefined ? undefined : level.segmentQuality?.[index];
+  return segment ?? level.quality;
+}
+
+/**
+ * BOLA's utility per level. By default `ln(b_i / b_0)`. With `informed.quality` (stage H1) the
+ * measured quality, rescaled so the bottom and top rungs keep their old utilities:
+ *
+ *     u_i = ln(b_top / b_0) · (Q_i − Q_0) / (Q_top − Q_0)
+ *
+ * so `V` and `BOLA_GP` stay valid and only the shape between the ends changes. A rung that adds
+ * little quality for its size then needs a fuller buffer before BOLA picks it. Falls back to the log
+ * form when any level lacks a quality or the top adds nothing over the bottom on this segment.
+ */
+function utilities(levels: AbrLevel[], state: AbrState, informed: Informed): number[] {
+  const base = levels[0].bitrateBps;
+  const logUtility = levels.map((level) => Math.log(level.bitrateBps / base));
+  if (!informed.quality) {
+    return logUtility;
+  }
+
+  const quality = levels.map((level) => nextSegmentQuality(level, state));
+  const bottom = quality[0];
+  const top = quality[quality.length - 1];
+  if (
+    quality.some((value) => value === undefined) ||
+    bottom === undefined ||
+    top === undefined ||
+    top <= bottom
+  ) {
+    return logUtility;
+  }
+
+  const span = logUtility[logUtility.length - 1];
+  return quality.map((value) => (span * (value! - bottom)) / (top - bottom));
+}
 
 /** True for the rules that read the ladder's hints. */
 export function isInformed(rule: string): boolean {
@@ -188,7 +234,7 @@ export function throughputRule(state: AbrState, informed: Informed = UNINFORMED)
 /**
  * Buffer rule, following BOLA-BASIC.
  *
- * Each rung scores `(V·(u_i + gp) − Q) / S_i`, where `u_i = ln(b_i / b_0)` is its utility, `S_i` is
+ * Each rung scores `(V·(u_i + gp) − Q) / S_i`, where `u_i` is its utility (see `utilities`), `S_i` is
  * its segment size and `Q` is the current buffer. The shape of that expression is what produces
  * BOLA's behaviour without any throughput estimate at all: while the buffer is small the numerator
  * is positive and dividing by segment size favours the cheap rungs, and once the buffer grows past
@@ -209,8 +255,8 @@ export function bufferRule(state: AbrState, informed: Informed = UNINFORMED): Ab
   }
 
   const base = levels[0].bitrateBps;
-  const utility = (level: AbrLevel) => Math.log(level.bitrateBps / base);
-  const maxUtility = utility(levels[levels.length - 1]);
+  const utility = utilities(levels, state, informed);
+  const maxUtility = utility[utility.length - 1];
 
   // Anchors the rule to the ladder in hand: an empty buffer lands on the bottom rung and a full
   // one on the top, whatever the ladder's actual spread of bitrates happens to be.
@@ -221,10 +267,10 @@ export function bufferRule(state: AbrState, informed: Informed = UNINFORMED): Ab
   let best = levels[0];
   let bestScore = -Infinity;
 
-  for (const level of levels) {
+  for (const [position, level] of levels.entries()) {
     const rate = informed.sizes ? nextSegmentBps(level, state) : level.bitrateBps;
     const size = state.segmentSec * (rate / base);
-    const score = (v * (utility(level) + BOLA_GP) - state.bufferSec) / size;
+    const score = (v * (utility[position] + BOLA_GP) - state.bufferSec) / size;
     if (score > bestScore) {
       bestScore = score;
       best = level;

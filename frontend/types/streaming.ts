@@ -19,10 +19,16 @@ export interface PlaybackEvent {
 }
 
 /**
- * `hybrid-sizes` is the first informed stage of the hybrid rule: it reads the ladder's hints (see
+ * `hybrid-sizes` and `hybrid-quality` are the informed stages of the hybrid rule, each adding one use of the ladder's hints to the one before (see
  * `lib/abr/rules.ts`). The fixed-quality control is `baseline`.
  */
-export type AbrAlgorithm = "throughput" | "buffer" | "hybrid" | "hybrid-sizes" | "baseline";
+export type AbrAlgorithm =
+  | "throughput"
+  | "buffer"
+  | "hybrid"
+  | "hybrid-sizes"
+  | "hybrid-quality"
+  | "baseline";
 
 /** Sentinel packaging-run id for original source progressive playback. */
 export const SOURCE_RUN_ID = "source";
