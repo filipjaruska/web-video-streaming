@@ -758,7 +758,7 @@ function VariableSection({ report }: { report: ResultsReport }) {
     <Section id="variable" title="Variable network">
       <Figure
         title="Hybrid against throughput and buffer over 4G, 3G and back to 4G"
-        description="Each ladder on a connection that drops from 4G to 3G and recovers, under the hybrid rule and the two rules it is built from. Hybrid follows the throughput estimate while the buffer is short and hands over to the buffer rule once it is healthy, so each rule decides where it is strong."
+        description="Each ladder on a connection that drops from 4G to 3G and recovers, under the optimised hybrid rule and the two rules it is built from. Hybrid follows the throughput estimate while the buffer is short and hands over to the buffer rule once it is healthy, so each rule decides where it is strong. It also reads the real size and quality of every segment."
         note="Values as HLS / DASH, mean over the repetitions. Target buffer 8 s; hybrid hands over to the buffer rule once the buffer is half full and takes control back below a quarter. Buffering and stalled time: lower is better. VMAF is time-weighted harmonic over the session: higher is better."
         actions={csv(
           "variable",

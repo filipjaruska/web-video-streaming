@@ -56,7 +56,7 @@ const ABR_RULES = [
   },
   {
     rule: "Hybrid",
-    how: "Throughput until the buffer reaches half of its target, then BOLA. Back to throughput below a quarter of the target. The same arrangement as dash.js DYNAMIC.",
+    how: "The optimised rule. Throughput until the buffer reaches half of its target, then BOLA, and back to throughput below a quarter of the target, as in dash.js DYNAMIC. Both parts judge a rung by the real size of its next segment. After the choice it fetches the cheapest rung that loses less than 2 VMAF on that segment.",
   },
   {
     rule: "Baseline",
@@ -371,6 +371,19 @@ export default async function MethodPage() {
                 <Cite ids={["spiteri2020"]} />. Below 4 s of buffer the three adaptive rules drop to
                 the lowest rung.
               </p>
+              <p>
+                The throughput and buffer rules are kept as published and see only the manifest. The
+                hybrid rule is the optimised one and also reads what the pipeline measured about the
+                ladder. For every segment of every rung the player is given its size on disk and its
+                harmonic VMAF. The declared bandwidth is the peak segment rate, which is well above
+                what most segments weigh, so a rule that compares it with the throughput estimate
+                passes over rungs the link would carry. The hybrid rule compares the real size of
+                the next segment instead and opens on the rung whose average bitrate fits. After it
+                has chosen a rung it looks at the next segment once more and fetches the cheapest
+                rung that scores less than 2 VMAF below the chosen one there. A held drawing often
+                scores almost as well on a low rung as on the top one, and these bits are saved. A
+                segment in motion keeps the chosen rung.
+              </p>
             </Prose>
             <Figure title="ABR rules">
               <DataTable headers={["Rule", "Decision"]}>
@@ -459,11 +472,12 @@ export default async function MethodPage() {
                 length of stalls, the buffering ratio, which is the stalled time over the time from
                 start to end, the mean buffer, the quality switches and oscillations, the
                 time-weighted bitrate, the share of time on the top rung and the delivered quality.
-                The delivered quality is the harmonic VMAF of each rung played, weighted by how long
-                it played. Time-weighted values count media time, so a stall does not add weight to
-                the rung it froze on. The delivered quality is also reported for the steady state
-                after the first segment, because every adaptive run plays that segment on the same
-                start rung whatever the ladder.
+                The delivered quality credits each second played with the harmonic VMAF of the
+                segment that was on screen, at the rung it was played at. A rung's mean over the
+                whole video would hide how quality moves along it. Time-weighted values count media
+                time, so a stall does not add weight to the rung it froze on. The delivered quality
+                is also reported for the steady state after the first segment, because every
+                adaptive run plays that segment on the same start rung whatever the ladder.
               </p>
             </Prose>
           </Section>

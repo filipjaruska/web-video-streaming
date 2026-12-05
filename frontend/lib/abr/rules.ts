@@ -51,8 +51,11 @@ export interface AbrState {
   audioBps?: number;
 }
 
-/** Every rule a player can be driven by. */
-export type RuleName = "throughput" | "buffer" | "hybrid" | "hybrid-sizes" | "hybrid-step-down";
+/**
+ * Every rule a player can be driven by. Throughput and buffer are the literature rules, kept as
+ * they are published. Hybrid is the optimised rule: it reads the ladder's hints.
+ */
+export type RuleName = "throughput" | "buffer" | "hybrid";
 
 /**
  * The quality loss on one segment the step-down accepts to fetch a cheaper rung, VMAF points. Tied
@@ -61,12 +64,11 @@ export type RuleName = "throughput" | "buffer" | "hybrid" | "hybrid-sizes" | "hy
 export const STEP_DOWN_EPSILON = 2;
 
 /**
- * What a rule takes from the ladder's hints. The informed stages of the hybrid rule are cumulative,
- * each adding one thing to the one before, so every stage's result shows what that one addition buys.
+ * What a rule takes from the ladder's hints.
  *
- * Measured quality as BOLA's utility was tried as a stage between these two and left out. On these
- * 30-second videos BOLA rarely decides, since the hybrid rule hands over to it at half the buffer
- * target, and with the end utilities kept it changed 3 of 72 simulated runs by at most 0.14 VMAF.
+ * Measured quality as BOLA's utility was tried as well and left out. On these 30-second videos BOLA
+ * rarely decides, since the hybrid rule hands over to it at half the buffer target, and with the end
+ * utilities kept it changed 3 of 72 simulated runs by at most 0.14 VMAF.
  */
 export interface Informed {
   /** The throughput part and BOLA's segment sizes read the next segment's real size. */
@@ -77,9 +79,9 @@ export interface Informed {
 
 const UNINFORMED: Informed = { sizes: false };
 
+/** The hybrid rule reads both. Without hints it decides as the DYNAMIC arrangement it builds on. */
 const INFORMED: Partial<Record<RuleName, Informed>> = {
-  "hybrid-sizes": { sizes: true },
-  "hybrid-step-down": { sizes: true, stepDown: true },
+  hybrid: { sizes: true, stepDown: true },
 };
 
 /**
@@ -133,11 +135,6 @@ function nextSegmentQuality(level: AbrLevel, state: AbrState): number | undefine
   const index = state.nextSegmentIndex;
   const segment = index === undefined ? undefined : level.segmentQuality?.[index];
   return segment ?? level.quality;
-}
-
-/** True for the rules that read the ladder's hints. */
-export function isInformed(rule: string): boolean {
-  return rule in INFORMED;
 }
 
 /**
@@ -322,8 +319,14 @@ function bufferForRung(state: AbrState, index: number, informed: Informed): numb
 }
 
 /**
- * Hybrid rule: throughput while the buffer is short, BOLA once it is healthy — the arrangement of
- * dash.js's DYNAMIC rule.
+ * Hybrid rule, the optimised one: throughput while the buffer is short, BOLA once it is healthy, the
+ * arrangement of dash.js's DYNAMIC rule, fed with what the pipeline measured about the ladder.
+ *
+ * Two things come from the ladder's hints. Both parts judge a rung by the real size of its next
+ * segment instead of the peak it declares, so a rung whose segments are mostly far below its peak is
+ * no longer passed over. And after the choice, `decide` steps down to the cheapest rung that loses
+ * less than `STEP_DOWN_EPSILON` on that segment, so no bits are spent on quality the segment does not
+ * show. Without hints it decides exactly as the DYNAMIC arrangement.
  *
  * Each rule is used where it is strong. With little buffer (startup, after a stall) there is
  * nothing for BOLA to go on — it would open on the bottom rung — while a throughput estimate already
@@ -391,7 +394,7 @@ export function decide(
     return {
       index: levels[0].index,
       reason: `panic buffer ${state.bufferSec.toFixed(1)}s`,
-      hybrid: algorithm === "hybrid" || isInformed(algorithm) ? INITIAL_HYBRID_MEMORY : undefined,
+      hybrid: algorithm === "hybrid" ? INITIAL_HYBRID_MEMORY : undefined,
     };
   }
 

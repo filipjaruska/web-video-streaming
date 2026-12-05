@@ -18,18 +18,7 @@ export interface PlaybackEvent {
   message?: string;
 }
 
-/**
- * `hybrid-sizes` and `hybrid-step-down` are the informed stages of the hybrid
- * rule, each adding one use of the ladder's hints to the one before (see `lib/abr/rules.ts`). The
- * fixed-quality control is `baseline`.
- */
-export type AbrAlgorithm =
-  | "throughput"
-  | "buffer"
-  | "hybrid"
-  | "hybrid-sizes"
-  | "hybrid-step-down"
-  | "baseline";
+export type AbrAlgorithm = "throughput" | "buffer" | "hybrid" | "baseline";
 
 /** Sentinel packaging-run id for original source progressive playback. */
 export const SOURCE_RUN_ID = "source";

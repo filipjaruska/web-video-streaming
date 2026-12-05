@@ -93,12 +93,13 @@ describe("nextSegmentIndex", () => {
   });
 });
 
-describe("the existing rules with hints attached", () => {
-  // Every decision of every rule over a grid of buffers and estimates, with and without the hints.
-  // This is what keeps every stored result valid once the hints reach the players.
+describe("the literature rules with hints attached", () => {
+  // Every decision of the throughput and buffer rules over a grid of buffers and estimates, with and
+  // without the hints. They are kept as published, so the hints must change nothing for them; only
+  // the hybrid rule reads the hints.
   it("decide exactly as they do without them", () => {
     const enriched = attachHints(LEVELS, HINTS, "hls");
-    for (const algorithm of ["throughput", "buffer", "hybrid"] as const) {
+    for (const algorithm of ["throughput", "buffer"] as const) {
       for (const bufferSec of [0, 3, 5, 8, 12, 16, 20, 25, 30]) {
         for (const bandwidthBps of [300_000, 800_000, 1_700_000, 3_500_000, 8_000_000]) {
           for (const currentIndex of [0, 1, 2]) {
