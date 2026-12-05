@@ -104,6 +104,66 @@ describe("stage H2, real segment sizes", () => {
   });
 });
 
+describe("stage H3, stepping down where quality is not there", () => {
+  // Segment 0 is motion, where every rung below the top loses much; segment 1 a held drawing, where
+  // 360p scores within a point of the top.
+  const qualities = [
+    [20, 30],
+    [50, 95.5],
+    [70, 96],
+    [85, 96.4],
+    [95, 96.5],
+  ];
+  const levels = state({}).levels.map((level, position) => ({
+    ...level,
+    segmentQuality: [qualities[position][0], qualities[position][1], 80, 80, 80],
+  }));
+  const at = (nextSegmentIndex: number, partial: Partial<AbrState> = {}) =>
+    state({
+      levels,
+      nextSegmentIndex,
+      bandwidthBps: 30_000_000,
+      bufferSec: 8,
+      currentIndex: 4,
+      ...partial,
+    });
+
+  it("steps down to the cheapest rung within ε on a held segment, and keeps the rung in motion", () => {
+    expect(decide("hybrid-quality", at(1), INITIAL_HYBRID_MEMORY).index).toBe(4);
+    expect(decide("hybrid-step-down", at(1), INITIAL_HYBRID_MEMORY).index).toBe(1);
+    expect(decide("hybrid-step-down", at(0), INITIAL_HYBRID_MEMORY).index).toBe(4);
+  });
+
+  it("stays on the current rung when it already loses less than ε", () => {
+    expect(
+      decide("hybrid-step-down", at(1, { currentIndex: 3 }), INITIAL_HYBRID_MEMORY).index,
+    ).toBe(3);
+  });
+
+  it("decides as stage H1 at ε = 0, and never fetches more than it", () => {
+    for (const next of [0, 1, 2]) {
+      for (const bufferSec of [5, 8, 16, 24, 30]) {
+        for (const bandwidthBps of [800_000, 1_500_000, 4_000_000, 30_000_000]) {
+          for (const currentIndex of [0, 2, 4]) {
+            const s = at(next, { bufferSec, bandwidthBps, currentIndex });
+            const base = decide("hybrid-quality", s, INITIAL_HYBRID_MEMORY);
+            expect(decide("hybrid-step-down", s, INITIAL_HYBRID_MEMORY, 0)).toEqual(base);
+            for (const epsilon of [1, 2, 3]) {
+              const stepped = decide("hybrid-step-down", s, INITIAL_HYBRID_MEMORY, epsilon);
+              const bytes = (index: number) =>
+                nextSegmentBps(
+                  s.levels.find((l) => l.index === index)!,
+                  s,
+                );
+              expect(bytes(stepped.index)).toBeLessThanOrEqual(bytes(base.index));
+            }
+          }
+        }
+      }
+    }
+  });
+});
+
 describe("stage H1, measured quality as BOLA's utility", () => {
   // States where BOLA is in charge: a buffer past half the 30 s target.
   const bolaStates = [16, 20, 24, 28, 30].flatMap((bufferSec) =>

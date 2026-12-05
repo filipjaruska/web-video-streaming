@@ -8,6 +8,7 @@ export const BENCHMARK_ALGORITHMS: AbrAlgorithm[] = [
   "hybrid",
   "hybrid-sizes",
   "hybrid-quality",
+  "hybrid-step-down",
   "baseline",
 ];
 

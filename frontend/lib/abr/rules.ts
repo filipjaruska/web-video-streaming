@@ -52,7 +52,19 @@ export interface AbrState {
 }
 
 /** Every rule a player can be driven by. */
-export type RuleName = "throughput" | "buffer" | "hybrid" | "hybrid-sizes" | "hybrid-quality";
+export type RuleName =
+  | "throughput"
+  | "buffer"
+  | "hybrid"
+  | "hybrid-sizes"
+  | "hybrid-quality"
+  | "hybrid-step-down";
+
+/**
+ * The quality loss on one segment that stage H3 accepts to fetch a cheaper rung, VMAF points. Tied
+ * to the smallest difference a viewer is taken to notice. Swept from 0 to 3 in the simulator.
+ */
+export const STEP_DOWN_EPSILON = 2;
 
 /**
  * What a rule takes from the ladder's hints. The informed stages of the hybrid rule are cumulative,
@@ -63,6 +75,8 @@ export interface Informed {
   sizes: boolean;
   /** Stage H1: BOLA values a rung by its measured quality rather than the log of its bitrate. */
   quality?: boolean;
+  /** Stage H3: after the choice, step down where a cheaper rung loses less than ε on the segment. */
+  stepDown?: boolean;
 }
 
 const UNINFORMED: Informed = { sizes: false };
@@ -70,7 +84,51 @@ const UNINFORMED: Informed = { sizes: false };
 const INFORMED: Partial<Record<RuleName, Informed>> = {
   "hybrid-sizes": { sizes: true },
   "hybrid-quality": { sizes: true, quality: true },
+  "hybrid-step-down": { sizes: true, quality: true, stepDown: true },
 };
+
+/**
+ * Stage H3: do not pay for quality that is not there. Given the rung the rule chose, the cheapest
+ * rung whose score on the next segment is less than `epsilon` below the chosen rung's.
+ *
+ * The saving exists where content alternates between held drawings and motion: a cheap rung can
+ * score within a point of the top on a held segment and far below it in motion. Stays on the
+ * current rung when it already qualifies, so a quality change under `epsilon` never causes a switch.
+ * At an `epsilon` of 0 the choice is returned unchanged, even where a cheaper rung happens to score
+ * higher on the segment, so the stage switches off completely. Without a score for the chosen rung
+ * on the segment the choice is returned unchanged too.
+ */
+export function stepDown(chosen: number, state: AbrState, epsilon: number): number {
+  if (epsilon <= 0) {
+    return chosen;
+  }
+
+  const levels = sorted(state.levels);
+  const pick = levels.find((level) => level.index === chosen);
+  const target = pick ? nextSegmentQuality(pick, state) : undefined;
+  if (!pick || target === undefined || state.nextSegmentIndex === undefined) {
+    return chosen;
+  }
+
+  const cost = (level: AbrLevel) => nextSegmentBps(level, state);
+  const qualifies = (level: AbrLevel) => {
+    const quality = level.segmentQuality?.[state.nextSegmentIndex!];
+    return (
+      quality !== undefined &&
+      quality !== null &&
+      target - quality < epsilon &&
+      cost(level) <= cost(pick)
+    );
+  };
+
+  const current = levels.find((level) => level.index === state.currentIndex);
+  if (current && current.index !== chosen && qualifies(current)) {
+    return current.index;
+  }
+
+  const cheapest = levels.filter(qualifies).toSorted((a, b) => cost(a) - cost(b))[0];
+  return cheapest?.index ?? chosen;
+}
 
 /**
  * The quality a level offers on the next segment: that segment's score where the hints have it,
@@ -359,6 +417,7 @@ export function decide(
   algorithm: RuleName,
   state: AbrState,
   hybridMemory: HybridMemory = INITIAL_HYBRID_MEMORY,
+  stepDownEpsilon: number = STEP_DOWN_EPSILON,
 ): AbrDecision {
   const levels = sorted(state.levels);
   if (levels.length === 0) {
@@ -384,5 +443,14 @@ export function decide(
     return bufferRule(state);
   }
 
-  return hybridRule(state, hybridMemory, INFORMED[algorithm] ?? UNINFORMED);
+  const informed = INFORMED[algorithm] ?? UNINFORMED;
+  const decision = hybridRule(state, hybridMemory, informed);
+  if (!informed.stepDown) {
+    return decision;
+  }
+
+  const index = stepDown(decision.index, state, stepDownEpsilon);
+  return index === decision.index
+    ? decision
+    : { ...decision, index, reason: `${decision.reason}, stepped down on the segment` };
 }

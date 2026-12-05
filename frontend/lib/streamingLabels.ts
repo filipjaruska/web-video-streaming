@@ -9,6 +9,8 @@ export function getAbrLabel(algorithm: AbrAlgorithm): string {
       return "Hybrid with segment sizes";
     case "hybrid-quality":
       return "Hybrid with sizes and quality";
+    case "hybrid-step-down":
+      return "Hybrid with sizes, quality and step-down";
     case "throughput":
       return "Throughput";
     case "buffer":

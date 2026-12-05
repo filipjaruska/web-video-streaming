@@ -176,6 +176,8 @@ export interface SimulationInput {
   estimator?: ThroughputEstimator;
   /** Simulation step, seconds. */
   stepSec?: number;
+  /** Stage H3's ε, for sweeping it; the rule's default otherwise. */
+  stepDownEpsilon?: number;
 }
 
 export interface SimulatedSegment {
@@ -247,7 +249,10 @@ export function simulate(input: SimulationInput): SimulationResult {
     readSegmentSec: () => SEGMENT_SEC,
     readRemainingSec: () => totalSec - playhead,
   };
-  const decider = createDecider(reader, algorithm, targetBufferSec, { hints: () => hints });
+  const decider = createDecider(reader, algorithm, targetBufferSec, {
+    hints: () => hints,
+    stepDownEpsilon: input.stepDownEpsilon,
+  });
 
   interface Download {
     segment: number;

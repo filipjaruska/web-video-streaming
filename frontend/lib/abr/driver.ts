@@ -71,6 +71,8 @@ export interface DriverOptions {
    * Null until then and for a ladder without hints; the rules then see the manifest alone.
    */
   hints?: () => LadderHints | null;
+  /** Stage H3's ε, VMAF points; `STEP_DOWN_EPSILON` unless a simulation sweeps it. */
+  stepDownEpsilon?: number;
 }
 
 /** The state a rule needs, read out of one player, or out of the playback simulator. */
@@ -190,7 +192,7 @@ export function createDecider(
         return hold;
       }
 
-      const decision = decide(algorithm, state, hybridMemory);
+      const decision = decide(algorithm, state, hybridMemory, options.stepDownEpsilon);
       hybridMemory = decision.hybrid ?? hybridMemory;
       return { index: decision.index, immediate: false };
     },
