@@ -169,6 +169,12 @@ export interface LadderQuality {
    * rungs rather than heights; absent for ladders analysed before the declared bandwidth was stored.
    */
   rungs?: LadderRung[];
+  /**
+   * Start of every segment on the media timeline, seconds, plus the end of the last one, from the
+   * ladder's hints. Present only together with each rung's `segmentVmaf`; then delivered quality is
+   * read per segment rather than per rung.
+   */
+  segmentBoundaries?: number[];
 }
 
 /** One rung, identified the way a player reports it: its height and declared bandwidth. */
@@ -183,6 +189,8 @@ export interface LadderRung {
   vmaf?: number;
   /** Measured average video bitrate. */
   bitrateBps?: number;
+  /** Harmonic mean VMAF of each segment of this rung, in segment order, from the ladder's hints. */
+  segmentVmaf?: Array<number | null>;
 }
 
 /**

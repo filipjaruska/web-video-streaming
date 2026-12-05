@@ -227,6 +227,83 @@ describe("steady state", () => {
   });
 });
 
+describe("quality read per segment", () => {
+  // Two rungs over three 4 s segments. The cheap rung holds up in the middle segment, a held
+  // drawing say, and falls apart in the motion around it.
+  const rungs = [
+    { label: "360p", height: 360, declaredBps: 500_000, vmaf: 60, segmentVmaf: [50, 90, 40] },
+    { label: "1080p", height: 1080, declaredBps: 3_000_000, vmaf: 94, segmentVmaf: [93, 96, 93] },
+  ];
+  const ladder: LadderQuality = {
+    topHeight: 1080,
+    vmafByHeight: { 360: 60, 1080: 94 },
+    rungs,
+    segmentBoundaries: [0, 4, 8, 12],
+  };
+  const at = (playbackSec: number, height: number): BenchmarkSample => ({
+    ...sample(playbackSec * 1000, height === 1080 ? 1 : 0, height === 1080 ? 3_000_000 : 500_000),
+    playbackSec,
+    height,
+  });
+  const startup: BenchmarkEvent = { kind: "startup", atMs: 0 };
+
+  it("credits each second with the segment on screen", () => {
+    // 1080p over the first segment, 360p over the second, 1080p over the third: (4·93 + 4·90 + 4·93) / 12.
+    const heights = [1080, 1080, 1080, 1080, 360, 360, 360, 360, 1080, 1080, 1080, 1080];
+    const run = trace(
+      heights.map((height, s) => at(s, height)),
+      [startup],
+      12_000,
+    );
+    expect(computeMetrics(run, ladder).timeWeightedVmaf).toBeCloseTo(
+      (4 * 93 + 4 * 90 + 4 * 93) / 12,
+      6,
+    );
+  });
+
+  it("equals the per-rung form when every segment scores like its rung", () => {
+    const flat: LadderQuality = {
+      ...ladder,
+      rungs: rungs.map((rung) => ({ ...rung, segmentVmaf: [rung.vmaf, rung.vmaf, rung.vmaf] })),
+    };
+    const heights = [360, 360, 360, 1080, 1080, 1080, 1080, 1080, 360, 360, 1080, 1080];
+    const run = trace(
+      heights.map((height, s) => at(s, height)),
+      [startup],
+      12_000,
+    );
+    const { segmentBoundaries: _, ...perRung } = flat;
+    expect(computeMetrics(run, flat).timeWeightedVmaf).toBeCloseTo(
+      computeMetrics(run, perRung).timeWeightedVmaf!,
+      9,
+    );
+  });
+
+  it("falls back to the rung's score when the hints do not cover every rung", () => {
+    const partial: LadderQuality = {
+      ...ladder,
+      rungs: [rungs[0], { ...rungs[1], segmentVmaf: undefined }],
+    };
+    const run = trace(
+      [0, 1, 2, 3].map((s) => at(s, 1080)),
+      [startup],
+      4_000,
+    );
+    expect(computeMetrics(run, partial).timeWeightedVmaf).toBeCloseTo(94, 6);
+  });
+
+  it("reads steady state per segment too", () => {
+    const heights = [360, 360, 360, 360, 360, 360, 360, 360, 360, 360, 360, 360];
+    const run = trace(
+      heights.map((height, s) => at(s, height)),
+      [startup],
+      12_000,
+    );
+    // From 4 s on: the second and third segments at 360p, (4·90 + 4·40) / 8.
+    expect(steadyStateVmaf(run, ladder, 4)).toBeCloseTo(65, 6);
+  });
+});
+
 describe("summarize", () => {
   it("returns the mean and sample standard deviation", () => {
     const { mean, stdDev } = summarize([2, 4, 4, 4, 5, 5, 7, 9]);

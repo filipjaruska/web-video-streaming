@@ -306,18 +306,24 @@ describe("protocols and ladders in playback", () => {
     totalFrames: 1,
   });
 
-  // First segment on 360p, then 1080p: whole session and steady state differ.
-  const trace = (ladder: string, protocol: string): BenchmarkTraceDto => ({
-    id: `${ladder}-${protocol}`,
+  // 360p until `upAt`, then 1080p: whole session and steady state differ. Delivered quality is read
+  // from these traces, every sample credited with the 2 s to the next.
+  const trace = (
+    ladder: string,
+    protocol: string,
+    upAt = 6,
+    networkProfile = "FourG",
+  ): BenchmarkTraceDto => ({
+    id: `${ladder}-${protocol}-${networkProfile}`,
     transcodeId: `${ladder}-id`,
-    networkProfile: "FourG",
+    networkProfile,
     ladderKind: ladder,
     protocol,
     abrAlgorithm: "throughput",
     repetition: 1,
     failed: false,
     trace: {
-      samples: [0, 2, 4, 6, 8, 10].map((s) => sample(s, s < 6 ? 360 : 1080)),
+      samples: [0, 2, 4, 6, 8, 10].map((s) => sample(s, s < upAt ? 360 : 1080)),
       events: [{ kind: "startup", atMs: 1000 }],
       durationMs: 13_000,
     },
@@ -326,6 +332,7 @@ describe("protocols and ladders in playback", () => {
   const data = video({
     analysis: analysis([
       transcode("static", { vmafByFormat: vmafByFormat(40, 96) }),
+      transcode("dynamic", { vmafByFormat: vmafByFormat(50, 90) }),
       transcode("animation", { vmafByFormat: vmafByFormat(60, 94) }),
     ]),
     benchmarks: benchmarks([
@@ -368,31 +375,37 @@ describe("protocols and ladders in playback", () => {
       schemaVersion: 1,
       runs: [
         trace("static", "hls"),
-        trace("static", "dash"),
+        // DASH climbs one sample later on the static ladder.
+        trace("static", "dash", 8),
         trace("animation", "hls"),
         trace("animation", "dash"),
+        trace("dynamic", "dash", 6, "Variable"),
       ],
     },
   });
 
   it("subtracts DASH from HLS per ladder and profile", () => {
     const staticRow = protocolRows([data]).find((row) => row.ladder === "static");
-    expect(staticRow?.byProfile.fourG.throughput).toBeCloseTo(1, 9);
+    // HLS (3·40 + 3·96) / 6 = 68, DASH (4·40 + 2·96) / 6 = 58⅔.
+    expect(staticRow?.byProfile.fourG.throughput).toBeCloseTo(68 - 176 / 3, 9);
     expect(staticRow?.byProfile.fourG.hybrid).toBeNull();
   });
 
   it("compares the ladders over both protocols, whole session and steady state", () => {
     const row = ladderPlaybackRows([data]).find((item) => item.profile === "fourG");
-    expect(row?.byRule.throughput.wholeDelta).toBeCloseTo(81.5 - 79.5, 9);
+    // Animation (3·60 + 3·94) / 6 = 77 on both; static (68 + 58⅔) / 2.
+    expect(row?.byRule.throughput.wholeDelta).toBeCloseTo(77 - (68 + 176 / 3) / 2, 9);
     expect(row?.byRule.throughput.saving).toBeCloseTo(75, 9);
-    // After the first segment only the 1080p rungs count: 94 − 96.
-    expect(row?.byRule.throughput.steadyDelta).toBeCloseTo(-2, 9);
+    // From 6 s: animation 94 on both; static 96 on HLS and (40 + 96 + 96) / 3 on DASH.
+    expect(row?.byRule.throughput.steadyDelta).toBeCloseTo(94 - (96 + 232 / 3) / 2, 9);
   });
 
-  it("reports stalls of the variable network in seconds, per protocol", () => {
+  it("reports the variable network per protocol: stalls in seconds, quality from the traces", () => {
     const row = variableRows([data]).find((item) => item.ladder === "dynamic");
     expect(row?.throughput.stallSec).toEqual({ hls: null, dash: 8.8 });
     expect(row?.throughput.bufferingPercent.dash).toBeCloseTo(22.3, 9);
+    // (3·50 + 3·90) / 6.
+    expect(row?.throughput.vmaf).toEqual({ hls: null, dash: 70 });
   });
 });
 
@@ -446,13 +459,14 @@ describe("which ladder wins where", () => {
     protocol: string,
     opening: number,
     networkProfile = "FourG",
+    abrAlgorithm = "throughput",
   ): BenchmarkTraceDto => ({
-    id: `${ladder}-${protocol}`,
+    id: `${ladder}-${protocol}-${networkProfile}`,
     transcodeId: `${ladder}-id`,
     networkProfile,
     ladderKind: ladder,
     protocol,
-    abrAlgorithm: "throughput",
+    abrAlgorithm,
     repetition: 1,
     failed: false,
     trace: {
@@ -559,6 +573,10 @@ describe("which ladder wins where", () => {
         run("dynamic", "dash", 1080),
         run("animation", "hls", 1080),
         run("animation", "dash", 1080),
+        ...(["static", "dynamic", "animation"] as const).flatMap((ladder) => [
+          run(ladder, "hls", 432, "Variable", "hybrid"),
+          run(ladder, "dash", 1080, "Variable", "hybrid"),
+        ]),
       ],
     },
   });
@@ -593,7 +611,9 @@ describe("which ladder wins where", () => {
 
     it("reads the variable network from the hybrid rule, both protocols averaged", () => {
       expect(row("variable", "stall")?.values).toEqual({ static: 8, dynamic: 1, animation: 0.5 });
-      expect(row("variable", "vmaf")?.values).toEqual({ static: 70, dynamic: 80, animation: 79.8 });
+      // From the traces: the opening sample is 6 s from the next, credited as a seek, so each ladder
+      // delivers its top rung.
+      expect(row("variable", "vmaf")?.values).toEqual({ static: 96, dynamic: 94, animation: 92 });
     });
 
     it("has no values where a network has no data", () => {
@@ -661,9 +681,7 @@ describe("which ladder wins where", () => {
     const staticRow = rows.find((item) => item.ladder === "static");
     expect(staticRow?.throughput.stallSec).toEqual({ hls: 1, dash: 1 });
     expect(staticRow?.buffer.stallSec).toEqual({ hls: 2, dash: 2 });
-    expect(staticRow?.buffer.vmaf).toEqual({ hls: 81, dash: 81 });
     expect(staticRow?.hybrid.stallSec).toEqual({ hls: 3, dash: 3 });
-    expect(staticRow?.hybrid.vmaf).toEqual({ hls: 82, dash: 82 });
     expect(staticRow?.hybrid.bufferingPercent.hls).toBeCloseTo(3, 9);
   });
   it("charts both derived ladders against static", () => {

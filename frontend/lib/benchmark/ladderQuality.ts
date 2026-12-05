@@ -1,7 +1,32 @@
+import { getLadderHints, segmentBoundaries, type LadderHints } from "@/lib/ladderHintsApi";
 import { getVideoAnalysis, type AnalysisTarget } from "@/lib/videoAnalysisApi";
 import type { LadderQuality, LadderRung } from "./types";
 
 const normaliseId = (id: string | null | undefined) => id?.replace(/-/g, "").toLowerCase();
+
+/**
+ * Adds each rung's per-segment scores from the ladder's hints, matched by label. Left as it was
+ * when the hints do not score every rung, so a ladder is read either wholly per segment or wholly
+ * per rung.
+ */
+function withSegments(quality: LadderQuality, hints?: LadderHints | null): LadderQuality {
+  if (!hints || !quality.rungs) {
+    return quality;
+  }
+
+  const byLabel = new Map(hints.rungs.map((rung) => [rung.label, rung]));
+  const rungs = quality.rungs.map((rung) => ({
+    ...rung,
+    segmentVmaf: byLabel.get(rung.label)?.segments.map((segment) => segment.vmaf),
+  }));
+  const complete = rungs.every(
+    (rung) =>
+      rung.segmentVmaf?.length === hints.segmentsSec.length &&
+      rung.segmentVmaf.every((value) => value !== null),
+  );
+
+  return complete ? { ...quality, rungs, segmentBoundaries: segmentBoundaries(hints) } : quality;
+}
 
 function ladderQualityOf(target: AnalysisTarget): LadderQuality | null {
   // HLS and DASH carry the same encoded rungs, so either format's scores describe both.
@@ -56,22 +81,45 @@ function ladderQualityOf(target: AnalysisTarget): LadderQuality | null {
     : null;
 }
 
-/** The played ladder's qualities for one packaging run, from an analysis already in hand. */
+/**
+ * The played ladder's qualities for one packaging run, from an analysis already in hand. With the
+ * ladder's hints, delivered quality is read per segment.
+ */
 export function ladderQualityForTranscode(
   targets: AnalysisTarget[],
   transcodeId: string | null | undefined,
+  hints?: LadderHints | null,
 ): LadderQuality | null {
   if (!transcodeId) {
     return null;
   }
   const target = targets.find((item) => normaliseId(item.transcodeId) === normaliseId(transcodeId));
-  return target ? ladderQualityOf(target) : null;
+  const quality = target ? ladderQualityOf(target) : null;
+  return quality ? withSegments(quality, hints) : null;
+}
+
+/** Every listed ladder's hints, keyed by transcode id; a ladder whose hints fail to load is left out. */
+export async function loadLadderHints(
+  apiUrl: string,
+  routeId: string,
+  transcodeIds: string[],
+): Promise<Map<string, LadderHints>> {
+  const entries = await Promise.all(
+    transcodeIds.map(async (transcodeId) => {
+      try {
+        return [transcodeId, await getLadderHints(apiUrl, routeId, transcodeId)] as const;
+      } catch {
+        return null;
+      }
+    }),
+  );
+  return new Map(entries.filter((entry) => entry !== null));
 }
 
 /**
  * The top rung and each rung's measured harmonic VMAF for every packaging run a sweep plays, read
- * from the video's analysis. This is what turns "which rung was on screen" into "what quality the
- * viewer received".
+ * from the video's analysis, with each segment's score from the ladder's hints. This is what turns
+ * "which rung was on screen" into "what quality the viewer received".
  *
  * Loaded once per sweep, whatever the number of ladders: the analysis document is large — it carries
  * per-frame scores — but one fetch before a sweep that plays for minutes is negligible. A ladder
@@ -89,9 +137,16 @@ export async function loadLadderQualities(
   }
 
   try {
-    const analysis = await getVideoAnalysis(apiUrl, routeId);
+    const [analysis, hints] = await Promise.all([
+      getVideoAnalysis(apiUrl, routeId),
+      loadLadderHints(apiUrl, routeId, transcodeIds),
+    ]);
     for (const transcodeId of transcodeIds) {
-      const quality = ladderQualityForTranscode(analysis.targets, transcodeId);
+      const quality = ladderQualityForTranscode(
+        analysis.targets,
+        transcodeId,
+        hints.get(transcodeId),
+      );
       if (quality) {
         qualities.set(transcodeId, quality);
       }

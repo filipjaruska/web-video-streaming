@@ -7,8 +7,9 @@ import {
   type VmafEntry,
 } from "@/lib/analysisTargets";
 import { ladderQualityForTranscode } from "@/lib/benchmark/ladderQuality";
-import { rungOf, steadyStateVmaf } from "@/lib/benchmark/metrics";
-import type { NetworkProfile } from "@/lib/benchmark/types";
+import { computeMetrics, rungOf, steadyStateVmaf } from "@/lib/benchmark/metrics";
+import type { BenchmarkTrace, LadderQuality, NetworkProfile } from "@/lib/benchmark/types";
+import type { LadderHints } from "@/lib/ladderHintsApi";
 import { SEGMENT_SEC } from "@/lib/streamingConfig";
 import type { AnalysisTarget, StageTiming, VideoAnalysisResponse } from "@/lib/videoAnalysisApi";
 import {
@@ -30,8 +31,26 @@ export interface VideoData {
   analysis: VideoAnalysisResponse | null;
   benchmarks: VideoBenchmarksResponse | null;
   traces: VideoBenchmarkTracesResponse | null;
+  /** Each packaged ladder's hints, keyed by transcode id. Delivered quality is read per segment where present. */
+  hints?: Map<string, LadderHints>;
   /** What failed to load, so a row with dashes can say why. */
   errors?: string[];
+}
+
+const normaliseId = (id: string | null | undefined) => id?.replace(/-/g, "").toLowerCase();
+
+/** The played ladder's qualities for one run, per segment when the ladder's hints were loaded. */
+function qualityOf(
+  video: VideoData,
+  transcodeId: string | null | undefined,
+): LadderQuality | undefined {
+  if (!video.analysis || !transcodeId) {
+    return undefined;
+  }
+  const hints = [...(video.hints ?? [])].find(
+    ([id]) => normaliseId(id) === normaliseId(transcodeId),
+  )?.[1];
+  return ladderQualityForTranscode(video.analysis.targets, transcodeId, hints) ?? undefined;
 }
 
 export type Protocol = "hls" | "dash";
@@ -385,20 +404,22 @@ function bothProtocols(perProtocol: (protocol: Protocol) => Num): Num {
 }
 
 /**
- * Steady-state VMAF of one cell: each run's delivered quality after the first segment, from its
- * trace, averaged over the runs that started.
+ * Delivered VMAF of one cell, read from each run's trace and averaged over the runs that started.
+ *
+ * Read from the traces rather than the stored per-run values, so every run is scored the same way
+ * whenever it was recorded: per segment where the ladder's hints are loaded.
  */
-function steadyVmaf(
+function traceVmaf(
   video: VideoData,
   profile: NetworkProfile,
   ladder: string,
   protocol: Protocol,
   rule: string,
+  read: (trace: BenchmarkTrace, quality: LadderQuality | undefined) => number | null,
 ): Num {
   if (!video.analysis || !video.traces) {
     return null;
   }
-  const targets = video.analysis.targets;
   const values = video.traces.runs.flatMap((run) => {
     if (
       run.failed ||
@@ -410,11 +431,41 @@ function steadyVmaf(
     ) {
       return [];
     }
-    const quality = ladderQualityForTranscode(targets, run.transcodeId) ?? undefined;
-    const value = steadyStateVmaf(run.trace, quality, SEGMENT_SEC);
+    const value = read(run.trace, qualityOf(video, run.transcodeId));
     return value === null ? [] : [value];
   });
   return mean(values);
+}
+
+/** Delivered VMAF over the whole session of one cell. */
+function cellVmaf(
+  video: VideoData,
+  profile: NetworkProfile,
+  ladder: string,
+  protocol: Protocol,
+  rule: string,
+): Num {
+  return traceVmaf(
+    video,
+    profile,
+    ladder,
+    protocol,
+    rule,
+    (trace, quality) => computeMetrics(trace, quality).timeWeightedVmaf,
+  );
+}
+
+/** Delivered VMAF of one cell after the first segment. */
+function steadyVmaf(
+  video: VideoData,
+  profile: NetworkProfile,
+  ladder: string,
+  protocol: Protocol,
+  rule: string,
+): Num {
+  return traceVmaf(video, profile, ladder, protocol, rule, (trace, quality) =>
+    steadyStateVmaf(trace, quality, SEGMENT_SEC),
+  );
 }
 
 export interface ProtocolRow {
@@ -436,8 +487,8 @@ export function protocolRows(videos: VideoData[]): ProtocolRow[] {
         PROFILES.map((profile) => {
           const delta = (rule: Rule) =>
             difference(
-              cell(video, profile, ladder, "hls", rule)?.timeWeightedVmafMean ?? null,
-              cell(video, profile, ladder, "dash", rule)?.timeWeightedVmafMean ?? null,
+              cellVmaf(video, profile, ladder, "hls", rule),
+              cellVmaf(video, profile, ladder, "dash", rule),
             );
           return [profile, { throughput: delta("throughput"), hybrid: delta("hybrid") }];
         }),
@@ -464,9 +515,7 @@ export interface LadderPlaybackRow {
 
 /** Time-weighted VMAF over the whole session, both protocols averaged. */
 function sessionVmaf(video: VideoData, profile: NetworkProfile, ladder: string, rule: Rule): Num {
-  return bothProtocols(
-    (protocol) => cell(video, profile, ladder, protocol, rule)?.timeWeightedVmafMean ?? null,
-  );
+  return bothProtocols((protocol) => cellVmaf(video, profile, ladder, protocol, rule));
 }
 
 /** Time-weighted VMAF after the first segment, both protocols averaged. */
@@ -599,9 +648,7 @@ function openingRung(
   if (!sample?.height) {
     return null;
   }
-  const quality = video.analysis
-    ? (ladderQualityForTranscode(video.analysis.targets, run.transcodeId) ?? undefined)
-    : undefined;
+  const quality = qualityOf(video, run.transcodeId);
   return {
     height: sample.height,
     vmaf: rungOf(sample, quality)?.vmaf ?? quality?.vmafByHeight[sample.height] ?? null,
@@ -680,7 +727,10 @@ export function variableRows(videos: VideoData[]): VariableRow[] {
       const figures = (rule: Rule): VariableFigures => ({
         bufferingPercent: per(rule, (aggregate) => aggregate.bufferingRatioMean * 100),
         stallSec: per(rule, (aggregate) => aggregate.rebufferMsMean / 1000),
-        vmaf: per(rule, (aggregate) => aggregate.timeWeightedVmafMean ?? null),
+        vmaf: {
+          hls: cellVmaf(video, "variable", ladder, "hls", rule),
+          dash: cellVmaf(video, "variable", ladder, "dash", rule),
+        },
       });
       return {
         routeId: video.routeId,

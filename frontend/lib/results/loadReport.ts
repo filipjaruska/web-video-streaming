@@ -1,3 +1,4 @@
+import { loadLadderHints } from "@/lib/benchmark/ladderQuality";
 import { listVideos, videoTitle, type VideoListItem } from "@/lib/videoApi";
 import { getVideoAnalysis } from "@/lib/videoAnalysisApi";
 import { getVideoBenchmarkTraces, getVideoBenchmarks } from "@/lib/videoBenchmarksApi";
@@ -14,6 +15,17 @@ async function loadVideo(apiUrl: string, video: VideoListItem): Promise<VideoDat
     getVideoBenchmarks(apiUrl, video.routeId, NO_STORE),
     getVideoBenchmarkTraces(apiUrl, video.routeId, NO_STORE),
   ]);
+  // A ladder without hints is read per rung; its rows are still built.
+  const hints =
+    analysis.status === "fulfilled"
+      ? await loadLadderHints(
+          apiUrl,
+          video.routeId,
+          analysis.value.targets.flatMap((target) =>
+            target.transcodeId ? [target.transcodeId] : [],
+          ),
+        )
+      : undefined;
   const errors = (
     [
       ["Analysis", analysis],
@@ -29,6 +41,7 @@ async function loadVideo(apiUrl: string, video: VideoListItem): Promise<VideoDat
     analysis: analysis.status === "fulfilled" ? analysis.value : null,
     benchmarks: benchmarks.status === "fulfilled" ? benchmarks.value : null,
     traces: traces.status === "fulfilled" ? traces.value : null,
+    hints,
     errors,
   };
 }

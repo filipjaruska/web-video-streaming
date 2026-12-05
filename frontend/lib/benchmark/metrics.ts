@@ -1,3 +1,5 @@
+import { segmentAt } from "@/lib/ladderHintsApi";
+
 import type {
   BenchmarkEvent,
   BenchmarkMetrics,
@@ -219,16 +221,15 @@ function rungShare(
     : mediaTimeShare(samples, startupMs, (sample) => rungOf(sample, ladder)!.label);
 }
 
-/** Media-time share of the playing samples by a key, as described on {@link resolutionShare}. */
-function mediaTimeShare<K>(
+/**
+ * The samples taken while playing, each with the media time it is credited with: the step to the
+ * next sample, zero for a seek, and the median step for the last one.
+ */
+function playingSteps(
   samples: BenchmarkSample[],
   startupMs: number,
-  keyOf: (sample: BenchmarkSample) => K,
-): Map<K, number> {
+): Array<{ sample: BenchmarkSample; step: number }> {
   const playing = samples.filter((sample) => sample.atMs >= startupMs && (sample.height ?? 0) > 0);
-  if (playing.length === 0) {
-    return new Map();
-  }
 
   const steps: number[] = [];
   for (let i = 0; i + 1 < playing.length; i++) {
@@ -239,12 +240,28 @@ function mediaTimeShare<K>(
   const ordered = steps.filter((step) => step > 0).toSorted((a, b) => a - b);
   const typicalStep = ordered.length > 0 ? ordered[Math.floor(ordered.length / 2)] : 1;
 
+  return playing.map((sample, index) => ({
+    sample,
+    step: index < steps.length ? steps[index] : typicalStep,
+  }));
+}
+
+/** Media-time share of the playing samples by a key, as described on {@link resolutionShare}. */
+function mediaTimeShare<K>(
+  samples: BenchmarkSample[],
+  startupMs: number,
+  keyOf: (sample: BenchmarkSample) => K,
+): Map<K, number> {
+  const playing = playingSteps(samples, startupMs);
+  if (playing.length === 0) {
+    return new Map();
+  }
+
   const seconds = new Map<K, number>();
-  playing.forEach((sample, index) => {
+  for (const { sample, step } of playing) {
     const key = keyOf(sample);
-    const step = index < steps.length ? steps[index] : typicalStep;
     seconds.set(key, (seconds.get(key) ?? 0) + step);
-  });
+  }
 
   const total = Array.from(seconds.values()).reduce((sum, value) => sum + value, 0);
   if (total <= 0) {
@@ -307,6 +324,50 @@ function deliveredVmaf(
   }
 
   return total;
+}
+
+/** True when the ladder's hints give every rung a score per segment. */
+function scoredBySegment(ladder?: LadderQuality): ladder is LadderQuality & {
+  rungs: LadderRung[];
+  segmentBoundaries: number[];
+} {
+  return (
+    !!ladder?.segmentBoundaries &&
+    ladder.segmentBoundaries.length > 1 &&
+    !!ladder.rungs &&
+    ladder.rungs.every((rung) => rung.segmentVmaf?.length === ladder.segmentBoundaries!.length - 1)
+  );
+}
+
+/**
+ * Delivered VMAF read per segment: each played second is credited with the score of the segment that
+ * was on screen, at the rung it was played at, weighted by media time like the per-rung form.
+ *
+ * A rung's mean hides how quality moves along the video. A rule that picks a rung per segment can only
+ * be judged this way, since it may play a cheap rung exactly where that rung scores well. Null when a
+ * played sample cannot be placed on a rung or its segment has no score.
+ */
+function deliveredVmafBySegment(
+  samples: BenchmarkSample[],
+  startupMs: number,
+  ladder: LadderQuality & { rungs: LadderRung[]; segmentBoundaries: number[] },
+): number | null {
+  const playing = playingSteps(samples, startupMs);
+  let weighted = 0;
+  let total = 0;
+
+  for (const { sample, step } of playing) {
+    const rung = rungOf(sample, ladder);
+    const vmaf = rung?.segmentVmaf?.[segmentAt(ladder.segmentBoundaries, sample.playbackSec)];
+    if (vmaf === undefined || vmaf === null) {
+      return null;
+    }
+
+    weighted += vmaf * step;
+    total += step;
+  }
+
+  return total > 0 ? weighted / total : null;
 }
 
 /** Share of played media time on the ladder's top rung — the highest-bitrate one. */
@@ -431,7 +492,9 @@ export function computeMetrics(trace: BenchmarkTrace, ladder?: LadderQuality): B
     avgThroughputBps: averageThroughput(samples, startupMs),
     resolutionShare: share,
     topRungShare: topRungShare(share, byRung, ladder),
-    timeWeightedVmaf: deliveredVmaf(share, byRung, ladder),
+    timeWeightedVmaf: scoredBySegment(ladder)
+      ? deliveredVmafBySegment(samples, startupMs, ladder)
+      : deliveredVmaf(share, byRung, ladder),
     droppedFrameRatio: last && last.totalFrames > 0 ? last.droppedFrames / last.totalFrames : 0,
     recoveryMs: measureRecovery(samples, events),
   };
@@ -457,6 +520,10 @@ export function steadyStateVmaf(
   }
 
   const tail = trace.samples.filter((sample) => sample.playbackSec >= fromSec);
+  if (scoredBySegment(ladder)) {
+    return deliveredVmafBySegment(tail, startup.atMs, ladder);
+  }
+
   const share = resolutionShare(tail, startup.atMs);
   const byRung = ladder.rungs ? rungShare(tail, startup.atMs, ladder) : null;
   return deliveredVmaf(share, byRung, ladder);
