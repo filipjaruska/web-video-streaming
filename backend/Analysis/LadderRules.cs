@@ -62,6 +62,19 @@ public sealed record LadderRules {
     public double TopRungMaxCostFactor { get; init; } = 2.5;
 
     /// <summary>
+    /// Heights the encode grid samples on top of the static ladder's six resolutions, 16:9, for
+    /// gaps no static resolution can fill. Empty by default; the static ladder never changes.
+    /// </summary>
+    /// <remarks>
+    /// With one rung per resolution a gap wider than <see cref="MaxGap"/> can be filled only with a
+    /// resolution the ladder does not have yet. On Frieren every derived ladder jumps from 540p to 720p
+    /// by about three times in bitrate and 17 to 19 VMAF, right where a 2 Mb/s link lands, and no
+    /// static resolution lies between them. 648p does. Bound from the section's
+    /// <c>ExtraGridHeights</c> array, for example <c>LadderDerivation__ExtraGridHeights__0=648</c>.
+    /// </remarks>
+    public int[] ExtraGridHeights { get; init; } = [];
+
+    /// <summary>
     /// Harmonic-mean VMAF below which a grid sample is left out of hull construction.
     /// </summary>
     /// <remarks>
