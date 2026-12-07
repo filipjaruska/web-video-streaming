@@ -49,8 +49,11 @@ public sealed record LadderRules {
     /// For a viewer with bandwidth to spare the top rung's extra bits cost nearly nothing, so it is
     /// bought on quality instead, as long as that costs at most <see cref="TopRungMaxCostFactor"/>
     /// times the rate it was placed at. Not specific to animation: it applies to every derived ladder.
+    /// 94 brings every animation top rung on the four test videos within 1.3 VMAF of the static
+    /// ladder's, at 23 to 78 % less bitrate. 95 would have cut its banding further but cost Frieren's
+    /// top rung as much as the static one.
     /// </remarks>
-    public double? TopRungTarget { get; init; }
+    public double? TopRungTarget { get; init; } = 94;
 
     /// <summary>
     /// The most the top rung may cost when raised toward <see cref="TopRungTarget"/>, as a multiple of
