@@ -244,8 +244,8 @@ export default async function MethodPage() {
                 rung at the lowest bitrate where it matches the quality of that rung, so keeping the
                 source resolution costs bitrate and not quality. The top rung is then bought on
                 quality rather than on slope. A viewer with bandwidth to spare pays almost nothing
-                for its extra bits, so it is raised along its own curve toward a quality of 94, by
-                at most 2.5 times its bitrate and never past the measured samples. When two
+                for its extra bits, so it is raised along its own curve toward a VMAF of 94, by at
+                most 2.5 times its bitrate and never past the measured samples. When two
                 neighbouring rungs end up more than two times apart, a resolution that the ladder
                 does not have yet is added at their geometric mean. No resolution appears twice.
                 Every rung records the rule that placed it.
