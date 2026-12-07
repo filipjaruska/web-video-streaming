@@ -105,7 +105,7 @@ public static partial class LadderDerivation {
     }
 
     /// <summary>
-    /// Raises the top rung toward <see cref="LadderRules.TopRungTarget"/>, once every other rule has
+    /// Raises the top rung toward the VMAF of <see cref="LadderRules.TopRungTarget"/>, once every other rule has
     /// placed it: to the lowest rate on its own curve that reaches the target, or, when that costs
     /// more than <see cref="LadderRules.TopRungMaxCostFactor"/> times its rate or lies beyond its
     /// measured samples, as far as the cost factor and the samples allow.
@@ -115,7 +115,7 @@ public static partial class LadderDerivation {
     /// Raising part of the way matters on content whose highest resolution levels off below the
     /// target. Tatami Galaxy's 1080p never passes about 92 within its samples, so an all-or-nothing
     /// target left its top rung at 0.69 Mb/s with CAMBI 4.1, where 1.7 Mb/s on the same curve gives
-    /// 2.7 more decision quality and CAMBI 1.6. The cost stays bounded by the factor either way.
+    /// 1.5 more VMAF and CAMBI 1.6. The cost stays bounded by the factor either way.
     /// </para>
     /// <para>
     /// Runs after <see cref="KeepHighestResolution"/>, so it raises the rung that ships, and before
@@ -133,7 +133,11 @@ public static partial class LadderDerivation {
         }
 
         var top = rungs.MaxBy(rung => rung.BitrateBps)!;
-        if (top.Prediction.DecisionQuality >= target - 1e-9) {
+        // Raw VMAF, not decision quality: the target is not specific to animation, so it holds every
+        // ladder to the same picture quality. On the animation ladder decision quality subtracts half
+        // the CAMBI, and a target on it asked that ladder for about 1.4 more VMAF than the
+        // content-adaptive one, a third charge for banding on top of the penalty in λ and the limit.
+        if (top.Prediction.RawQuality >= target - 1e-9) {
             return;
         }
 
@@ -144,7 +148,7 @@ public static partial class LadderDerivation {
             return;
         }
 
-        var reach = Edge(hull, start, limit, prediction => prediction.DecisionQuality >= target - 1e-9);
+        var reach = Edge(hull, start, limit, prediction => prediction.RawQuality >= target - 1e-9);
         // Rounded up from the edge so the rung ships at the quality reached, or down from the limit
         // so it never costs more than the factor allows.
         var bitrate = reach is { } edge
@@ -162,10 +166,10 @@ public static partial class LadderDerivation {
         warnings.Add(reach != null
             ? string.Create(
                 CultureInfo.InvariantCulture,
-                $"The top rung, {hull.Label}, is raised from {Mbps(start)} with decision quality {top.Prediction.DecisionQuality:0.##} to {Mbps(bitrate)} with {prediction.DecisionQuality:0.##}, {bitrate / start:0.##}× the rate, to reach the target of {target:0.#}.")
+                $"The top rung, {hull.Label}, is raised from {Mbps(start)} with VMAF {top.Prediction.RawQuality:0.##} to {Mbps(bitrate)} with {prediction.RawQuality:0.##}, {bitrate / start:0.##}× the rate, to reach the target of {target:0.#}.")
             : string.Create(
                 CultureInfo.InvariantCulture,
-                $"The top rung, {hull.Label}, is raised from {Mbps(start)} with decision quality {top.Prediction.DecisionQuality:0.##} to {Mbps(bitrate)} with {prediction.DecisionQuality:0.##}, as far as ×{rules.TopRungMaxCostFactor:0.#} and its samples allow; the target of {target:0.#} lies beyond."));
+                $"The top rung, {hull.Label}, is raised from {Mbps(start)} with VMAF {top.Prediction.RawQuality:0.##} to {Mbps(bitrate)} with {prediction.RawQuality:0.##}, as far as ×{rules.TopRungMaxCostFactor:0.#} and its samples allow; the target of {target:0.#} lies beyond."));
     }
 
     /// <summary>

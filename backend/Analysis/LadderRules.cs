@@ -41,17 +41,17 @@ public sealed record LadderRules {
     public double TopFloor { get; init; } = 88.0;
 
     /// <summary>
-    /// Decision quality the top rung is raised toward after every other rule has placed it, or null
-    /// to leave it where λ put it.
+    /// VMAF (harmonic mean) the top rung is raised toward after every other rule has placed it, or
+    /// null to leave it where λ put it.
     /// </summary>
     /// <remarks>
     /// λ prices every rung by the same return per bit, which is right where the link is the limit.
     /// For a viewer with bandwidth to spare the top rung's extra bits cost nearly nothing, so it is
     /// bought on quality instead, as long as that costs at most <see cref="TopRungMaxCostFactor"/>
-    /// times the rate it was placed at. Not specific to animation: it applies to every derived ladder.
-    /// 94 brings every animation top rung on the four test videos within 1.3 VMAF of the static
-    /// ladder's, at 23 to 78 % less bitrate. 95 would have cut its banding further but cost Frieren's
-    /// top rung as much as the static one.
+    /// times the rate it was placed at. Not specific to animation, so it measures raw VMAF and holds
+    /// every derived ladder to the same bar; banding stays with the penalty in λ and
+    /// <see cref="MaxCambi"/>. At 94 the four test videos' top rungs cost, on the mean, 2.99 Mb/s on
+    /// the content-adaptive ladder and 3.04 on the animation one, which delivers 1.0 VMAF more.
     /// </remarks>
     public double? TopRungTarget { get; init; } = 94;
 
