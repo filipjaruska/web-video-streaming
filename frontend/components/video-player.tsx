@@ -28,8 +28,6 @@ import type { AbrAlgorithm, StreamingMethod, CurrentStats, PlaybackEvent } from 
 import {
   createHlsConfig,
   createDashSettings,
-  pickFastStartLevel,
-  pickStartLevel,
   SEGMENT_SEC,
   targetBufferFor,
   benchmarkRunToken,
@@ -41,6 +39,7 @@ import {
   createRuleAbrController,
   dashAudioBandwidth,
   driveDash,
+  openingIndex,
   pinHighestDash,
   pinHighestHls,
 } from "@/lib/abr/driver";
@@ -366,20 +365,25 @@ export const VideoPlayer = forwardRef<VideoPlayerHandle, VideoPlayerProps>(funct
               return;
             }
 
-            const levels = dash.getRepresentationsByType?.("video") ?? [];
-            if (levels.length === 0) {
+            const representations: Array<{ index?: number; bandwidth?: number; height?: number }> =
+              dash.getRepresentationsByType?.("video") ?? [];
+            if (representations.length === 0) {
               return;
             }
 
-            // Video plus audio — the figure an HLS BANDWIDTH declares — so both protocols open
-            // on the same rung.
+            // Video plus audio, the figure an HLS BANDWIDTH declares, and chosen by the same
+            // function as on HLS, hints included, so both protocols open on the same rung.
             const audio = dashAudioBandwidth(dash);
-            const pick = fastStart ? pickFastStartLevel : pickStartLevel;
-            const startAt = pick<{ index?: number; bandwidth?: number }>(
-              levels,
-              (level) => (level.bandwidth ?? 0) + audio,
-            );
-            dash.setRepresentationForTypeByIndex?.("video", startAt?.index ?? 0, true);
+            const levels = representations.map((representation, position) => ({
+              index: representation.index ?? position,
+              bitrateBps: (representation.bandwidth ?? 0) + audio,
+              height: representation.height ?? 0,
+            }));
+            const startAt = openingIndex(levels, abrAlgorithm, "dash", {
+              fastStart,
+              hints: readHints,
+            });
+            dash.setRepresentationForTypeByIndex?.("video", startAt ?? 0, true);
 
             driverRef.current?.stop();
             driverRef.current = driveDash(dash, abrAlgorithm, targetBufferSec, SEGMENT_SEC, {

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 
+import { openingIndex } from "@/lib/abr/driver";
 import { attachHints } from "@/lib/abr/hints";
 import {
   type AbrLevel,
@@ -93,6 +94,16 @@ describe("the optimised hybrid rule, real segment sizes", () => {
         }
       }
     }
+  });
+
+  it("opens on the same rung over HLS and DASH, chosen by measured average", () => {
+    // 432p averages 1.10 Mb/s, plus 0.13 of audio, under the 1.8 Mb/s a start may take; it declares
+    // 1.94 Mb/s, over it, so without the hints both open on 360p.
+    const options = { hints: () => HINTS };
+    expect(openingIndex(LEVELS, "hybrid", "hls", options)).toBe(2);
+    expect(openingIndex(LEVELS, "hybrid", "dash", options)).toBe(2);
+    expect(openingIndex(LEVELS, "hybrid", "dash", {})).toBe(1);
+    expect(openingIndex(LEVELS, "throughput", "dash", options)).toBe(1);
   });
 
   it("opens by a level's measured average, where the literature rules open by its declared peak", () => {

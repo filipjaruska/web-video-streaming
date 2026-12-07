@@ -73,6 +73,30 @@ export interface DriverOptions {
   hints?: () => LadderHints | null;
 }
 
+/**
+ * The rung a run opens on, the same on both protocols. An informed rule opens by what a rung costs
+ * over the run, its measured average, where the others open by the peak it declares. Without hints
+ * both are the declared figure. Null without levels.
+ *
+ * Used by the decider and by the DASH player, which sets its opening rung itself before the driver
+ * starts: when DASH chose it from the declared peak alone, the hybrid rule opened one rung lower
+ * there than on HLS.
+ */
+export function openingIndex(
+  levels: AbrLevel[],
+  algorithm: AbrRuleName,
+  protocol: "hls" | "dash",
+  options: DriverOptions,
+): number | null {
+  const hints = options.hints?.() ?? null;
+  const informed = attachHints(levels, hints, protocol);
+  const audioBps = hints?.audioAvgBps ?? 0;
+  const pick = options.fastStart
+    ? pickFastStartLevel(informed, (level) => level.bitrateBps)
+    : pickStartLevel(informed, (level) => startRateBps(algorithm, level, audioBps));
+  return pick?.index ?? null;
+}
+
 /** The state a rule needs, read out of one player, or out of the playback simulator. */
 export interface StateReader {
   /** Which packaging the player downloads, for the segment sizes in the hints. */
@@ -127,15 +151,7 @@ export function createDecider(
   return {
     opening() {
       startedAt ??= performance.now();
-      const hints = options.hints?.() ?? null;
-      const levels = attachHints(reader.readLevels(), hints, reader.protocol);
-      // An informed rule opens by what a rung costs over the run, its measured average, where the
-      // others open by the peak it declares. Without hints both are the declared figure.
-      const audioBps = hints?.audioAvgBps ?? 0;
-      const pick = options.fastStart
-        ? pickFastStartLevel(levels, (level) => level.bitrateBps)
-        : pickStartLevel(levels, (level) => startRateBps(algorithm, level, audioBps));
-      return pick?.index ?? null;
+      return openingIndex(reader.readLevels(), algorithm, reader.protocol, options);
     },
 
     next() {
