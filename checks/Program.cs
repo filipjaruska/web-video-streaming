@@ -189,6 +189,11 @@ IEnumerable<(string Name, Func<string> Run)> Cases() {
 
         yield return ($"{id}.sensitivity", () => Dump(LadderDerivation.Sensitivity(pooled, CambiLimitMode.TopRung)));
 
+        // Both derived ladders with the top rung raised toward decision quality 95.
+        var targeted = LadderRules.Default with { TopRungTarget = 95 };
+        yield return ($"{id}.plan.dynamic.target95", () => Dump(LadderDerivation.Plan(grid, cambiLimit: CambiLimitMode.Off, rules: targeted)));
+        yield return ($"{id}.plan.animation.target95", () => Dump(LadderDerivation.Plan(pooled, cambiLimit: CambiLimitMode.TopRung, rules: targeted)));
+
         yield return ($"{id}.nextTargets.dynamic", () => Dump(EncodeGrid.NextTargets(
             grid, LadderDerivation.Plan(grid), TranscodeProfile.Default.Variants)));
         yield return ($"{id}.nextTargets.animation", () => Dump(EncodeGrid.NextTargets(

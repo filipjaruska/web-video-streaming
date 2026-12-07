@@ -118,6 +118,9 @@ public static partial class LadderDerivation {
         /// raised for the CAMBI limit when it applies.
         /// </summary>
         public const string Top = "top";
+
+        /// <summary>The top rung raised to <see cref="LadderRules.TopRungTarget"/>.</summary>
+        public const string Target = "target";
     }
 
     /// <summary>What the CAMBI limit did to a rung it applies to.</summary>
@@ -455,6 +458,9 @@ public static partial class LadderDerivation {
         Placements.Top => string.Create(
             CultureInfo.InvariantCulture,
             $"the highest resolution in the top rung's slot, at the lowest rate that keeps the displaced rung's decision quality (at least {rules.TopFloor:0.#}) and meets the CAMBI limit"),
+        Placements.Target => string.Create(
+            CultureInfo.InvariantCulture,
+            $"raised toward decision quality {rules.TopRungTarget:0.#}, by at most ×{rules.TopRungMaxCostFactor:0.#} of the rate it was placed at"),
         _ => "at the λ point"
     };
 

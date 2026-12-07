@@ -41,6 +41,24 @@ public sealed record LadderRules {
     public double TopFloor { get; init; } = 88.0;
 
     /// <summary>
+    /// Decision quality the top rung is raised toward after every other rule has placed it, or null
+    /// to leave it where λ put it.
+    /// </summary>
+    /// <remarks>
+    /// λ prices every rung by the same return per bit, which is right where the link is the limit.
+    /// For a viewer with bandwidth to spare the top rung's extra bits cost nearly nothing, so it is
+    /// bought on quality instead, as long as that costs at most <see cref="TopRungMaxCostFactor"/>
+    /// times the rate it was placed at. Not specific to animation: it applies to every derived ladder.
+    /// </remarks>
+    public double? TopRungTarget { get; init; }
+
+    /// <summary>
+    /// The most the top rung may cost when raised toward <see cref="TopRungTarget"/>, as a multiple of
+    /// the rate it was placed at. A target out of reach within it raises the rung as far as it allows.
+    /// </summary>
+    public double TopRungMaxCostFactor { get; init; } = 2.5;
+
+    /// <summary>
     /// Harmonic-mean VMAF below which a grid sample is left out of hull construction.
     /// </summary>
     /// <remarks>

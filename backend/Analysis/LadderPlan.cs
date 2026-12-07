@@ -143,6 +143,7 @@ public static partial class LadderDerivation {
         }
 
         var displaced = KeepHighestResolution(rungs, hulls, lambda, pooledHull, dropped, warnings, cambiLimit, rules);
+        RaiseTopRung(rungs, pooledHull, warnings, rules);
         FillGaps(rungs, hulls, envelope, pooledHull, warnings, rules);
         if (displaced != null && rungs.All(rung => rung.Hull.Height != displaced.Hull.Height)) {
             dropped[displaced.Hull.Label] =
