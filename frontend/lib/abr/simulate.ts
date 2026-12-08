@@ -177,6 +177,11 @@ export interface SimulationInput {
   /** Simulation step, seconds. */
   stepSec?: number;
   /**
+   * The link over the run, in place of the profile's shape, for rates no profile has. The profile
+   * still sets the default buffer target.
+   */
+  link?: (sinceStartSec: number) => LinkShape;
+  /**
    * False hides the hints from the rule while the download model still uses the real segment sizes,
    * so the hybrid rule decides as the plain DYNAMIC arrangement it builds on. True by default.
    */
@@ -226,6 +231,7 @@ export function simulate(input: SimulationInput): SimulationResult {
   const targetBufferSec = input.targetBufferSec ?? targetBufferFor(network);
   const estimator = input.estimator ?? (protocol === "hls" ? hlsEstimator() : dashEstimator());
   const step = input.stepSec ?? 0.005;
+  const linkAt = input.link ?? ((sinceStartSec: number) => shapeAt(network, sinceStartSec));
 
   const levels = levelsOf(hints);
   const durations = hints.segmentsSec;
@@ -312,7 +318,7 @@ export function simulate(input: SimulationInput): SimulationResult {
             ? hints.rungs[level].segments[nextSegment].hlsBytes
             : hints.rungs[level].segments[nextSegment].dashBytes) ?? 0)
         : 0;
-    const shape = shapeAt(network, t);
+    const shape = linkAt(t);
     segments.push({
       index: nextSegment,
       level,
@@ -335,7 +341,7 @@ export function simulate(input: SimulationInput): SimulationResult {
     };
   };
 
-  const firstRequestSec = setupSec(protocol, shapeAt(network, 0));
+  const firstRequestSec = setupSec(protocol, linkAt(0));
   let dashClock = firstRequestSec + 1;
 
   // Bounded so a misbehaving rule cannot loop forever: ten times the video's length.
@@ -347,7 +353,7 @@ export function simulate(input: SimulationInput): SimulationResult {
     // The link: bytes leave at the shape in force, lost ones twice, once the first byte is due.
     const active = download as Download | null;
     if (active && active.sentSec === null && t >= active.firstByteSec) {
-      const shape = shapeAt(network, t);
+      const shape = linkAt(t);
       active.remainingBytes -= (shape.bitsPerSecond / 8 / (1 + shape.loss)) * step;
       if (active.remainingBytes <= 0) {
         active.sentSec = t;

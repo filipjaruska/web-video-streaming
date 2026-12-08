@@ -48,6 +48,30 @@ const QUALITY: LadderQuality = {
 };
 
 describe("simulate", () => {
+  it("plays a supplied link exactly as the profile with the same shape", () => {
+    const input = {
+      hints: HINTS,
+      protocol: "hls",
+      algorithm: "hybrid",
+      network: "threeG",
+    } as const;
+    const link = () => ({ bitsPerSecond: 2_000_000, roundTripSec: 0.1, loss: 0.05 });
+    expect(simulate({ ...input, link })).toEqual(simulate(input));
+  });
+
+  it("follows a supplied link's rate", () => {
+    const at = (bitsPerSecond: number) =>
+      simulate({
+        hints: HINTS,
+        protocol: "hls",
+        algorithm: "hybrid",
+        network: "threeG",
+        link: () => ({ bitsPerSecond, roundTripSec: 0.1, loss: 0.05 }),
+      }).segments.reduce((sum, segment) => sum + segment.level, 0);
+    expect(at(1_000_000)).toBeLessThan(at(3_000_000));
+    expect(at(3_000_000)).toBeLessThan(at(20_000_000));
+  });
+
   it("is deterministic", () => {
     const input = {
       hints: HINTS,
