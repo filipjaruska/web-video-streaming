@@ -36,28 +36,6 @@ public static class EncodeGrid {
     internal const int LowestCrf = 12;
     internal const int HighestCrf = 51;
 
-    /// <summary>Refinement samples on top of the coarse pass, whatever the number of resolutions.</summary>
-    private const int RefinementSamples = 15;
-
-    /// <summary>
-    /// The resolutions the grid samples: the static ladder's six, plus any extra heights the rules
-    /// name, at 16:9, highest first. A static resolution named again is not added twice.
-    /// </summary>
-    internal static IReadOnlyList<TranscodeVariant> GridVariants(LadderRules rules) {
-        var variants = TranscodeProfile.Default.Variants.ToList();
-        foreach (var height in rules.ExtraGridHeights.Distinct()) {
-            if (height <= 0 || variants.Any(variant => ParseResolution(variant.Resolution)?.Height == height)) {
-                continue;
-            }
-
-            var width = (int)Math.Round(height * 16 / 9.0 / 2) * 2;
-            // The bitrate is the CRF grid's placeholder: grid samples are encoded at constant quality.
-            variants.Add(new TranscodeVariant($"{width}:{height}", "0k", $"{height}p"));
-        }
-
-        return variants.OrderByDescending(variant => ParseResolution(variant.Resolution)?.Height ?? 0).ToList();
-    }
-
     /// <summary>Quality gap next to a selected rung wide enough to justify another encode.</summary>
     private const double MaxQualityGap = 2.5;
 
@@ -93,17 +71,12 @@ public static class EncodeGrid {
                 };
             }
 
-            var variants = GridVariants(rules);
+            var variants = TranscodeProfile.Default.Variants;
             var done = 0;
-
-            // Six coarse CRFs per resolution and a fixed number of refinements, so an extra
-            // resolution adds its coarse samples without taking refinement from the others. With the
-            // static six this is MaxSamplesTotal.
-            var budget = variants.Count * recipe.CoarseCrfs.Length + RefinementSamples;
 
             // Upper bound while refinement is still deciding how many samples it needs; it settles
             // to the real count at the end.
-            var total = budget;
+            var total = Math.Max(variants.Count * recipe.CoarseCrfs.Length, MaxSamplesTotal);
 
             if (onProgress != null) {
                 await onProgress(done, total, cancellationToken);
@@ -129,7 +102,7 @@ public static class EncodeGrid {
                 }
             }
 
-            while (points.Count < budget) {
+            while (points.Count < MaxSamplesTotal) {
                 // A pooled ladder is refined against both settings' samples, the way it is derived.
                 var candidates = defaultGrid != null
                     ? LadderDerivation.Pool(points, defaultGrid, cambiPenaltyWeight)

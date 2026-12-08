@@ -153,10 +153,6 @@ IEnumerable<(string Name, Func<string> Run)> Cases() {
     yield return ("hints.segmentVmaf", () => Dump(LadderHints.SegmentVmaf(
         [90, 92, 94, 96, 98, 80, 0, 85, 90, 95], [2.0, 2.0])));
 
-    // The grid's resolutions with 648p added, and 720p named again, which must not be added twice.
-    yield return ("grid.variants.extra", () =>
-        Dump(EncodeGrid.GridVariants(LadderRules.Default with { ExtraGridHeights = [648, 720] })));
-
     yield return ("args.keyframes", () => Transcoder.KeyframeArgs(6) + "\n" + Transcoder.KeyframeArgs(2) + "\n");
 
     var profiles = new (string Name, TranscodeProfile Profile, string? RungTune)[] {
