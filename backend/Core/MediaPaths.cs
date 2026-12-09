@@ -8,7 +8,6 @@ namespace WebWVideoStreamingAPI.Core;
 public static class MediaNames {
     public const string SourceFile = "source.mp4";
     public const string Thumbnail = "thumb.webp";
-    public const string LegacyThumbnail = "thumb.jpg";
     public const string HlsMaster = "master.m3u8";
     public const string DashManifest = "manifest.mpd";
     public const string SubsManifest = "manifest.json";
@@ -69,11 +68,8 @@ public sealed class UploadOptions {
 /// build a path, the `Resolve*` methods return null when the file is not there.
 /// </summary>
 public sealed class MediaPaths {
-    /// <summary>
-    /// Segment files a packaged format may serve. HLS accepts <c>.ts</c> as well so runs packaged
-    /// before the switch to fMP4 keep playing.
-    /// </summary>
-    private static readonly string[] HlsSegmentExtensions = [".ts", ".m4s", ".mp4"];
+    /// <summary>Segment files a packaged format may serve. Both formats are fMP4.</summary>
+    private static readonly string[] HlsSegmentExtensions = [".m4s", ".mp4"];
     private static readonly string[] DashSegmentExtensions = [".m4s", ".mp4"];
 
     private readonly string _root;
@@ -93,8 +89,6 @@ public sealed class MediaPaths {
     public string SourceFile(string routeId) => Path.Combine(SourceDir(routeId), MediaNames.SourceFile);
 
     public string ThumbnailFile(string routeId) => Path.Combine(SourceDir(routeId), MediaNames.Thumbnail);
-
-    public string LegacyThumbnailFile(string routeId) => Path.Combine(SourceDir(routeId), MediaNames.LegacyThumbnail);
 
     /// <summary>Artefacts shared by every ladder of one video — the audio track.</summary>
     public string SharedDir(string routeId) => Path.Combine(VideoRoot(routeId), "shared");
@@ -132,8 +126,7 @@ public sealed class MediaPaths {
 
     public string? ResolveSubsManifest(string routeId) => Existing(SubsManifestFile(routeId));
 
-    public string? ResolveThumbnail(string routeId) =>
-        Existing(ThumbnailFile(routeId)) ?? Existing(LegacyThumbnailFile(routeId));
+    public string? ResolveThumbnail(string routeId) => Existing(ThumbnailFile(routeId));
 
     public string? ResolveHlsManifest(string routeId, Guid transcodeId) =>
         Existing(Path.Combine(HlsDir(routeId, transcodeId), MediaNames.HlsMaster));

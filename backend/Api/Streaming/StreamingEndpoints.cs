@@ -27,10 +27,10 @@ public static class StreamingEndpoints {
             ServeAsync(job, response, routeId, transcodeId, id => job.Media.Paths.ResolveHlsPlaylist(routeId, id, quality), HlsPlaylistType, requireHls: true, cancellationToken));
 
         hls.MapGet("{segment}", (string routeId, string segment, Job job, HttpResponse response, CancellationToken cancellationToken) =>
-            ServeSegmentAsync(job, response, routeId, null, id => job.Media.Paths.ResolveHlsSegment(routeId, id, segment), segment, MediaPaths.IsHlsSegmentName, HlsSegmentType(segment), requireHls: true, cancellationToken));
+            ServeSegmentAsync(job, response, routeId, null, id => job.Media.Paths.ResolveHlsSegment(routeId, id, segment), segment, MediaPaths.IsHlsSegmentName, "video/mp4", requireHls: true, cancellationToken));
 
         hls.MapGet("t/{transcodeId}/{segment}", (string routeId, string transcodeId, string segment, Job job, HttpResponse response, CancellationToken cancellationToken) =>
-            ServeSegmentAsync(job, response, routeId, transcodeId, id => job.Media.Paths.ResolveHlsSegment(routeId, id, segment), segment, MediaPaths.IsHlsSegmentName, HlsSegmentType(segment), requireHls: true, cancellationToken));
+            ServeSegmentAsync(job, response, routeId, transcodeId, id => job.Media.Paths.ResolveHlsSegment(routeId, id, segment), segment, MediaPaths.IsHlsSegmentName, "video/mp4", requireHls: true, cancellationToken));
 
         // —— DASH —————————————————————————————————————————————————————————————
 
@@ -50,13 +50,6 @@ public static class StreamingEndpoints {
     }
 
     // —— Shared ———————————————————————————————————————————————————————————
-
-    /// <summary>
-    /// HLS segments are fMP4 now; <c>.ts</c> remains for runs packaged before the switch, and each
-    /// must be served with its own type or MSE rejects the append.
-    /// </summary>
-    private static string HlsSegmentType(string segment) =>
-        segment.EndsWith(".ts", StringComparison.OrdinalIgnoreCase) ? "video/mp2t" : "video/mp4";
 
     private static async Task<IResult> ServeAsync(
         Job job,
