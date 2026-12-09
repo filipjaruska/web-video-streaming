@@ -15,6 +15,11 @@ export function createFormat(locale: AppLocale) {
     locale,
     /** `toFixed` with the language's decimal separator. */
     toFixed: (value: number, digits: number) => toFixed(value, digits, locale),
+    /** `toPrecision` with the language's decimal separator. */
+    toPrecision: (value: number, digits: number) => {
+      const text = value.toPrecision(digits);
+      return locale === "cs" ? text.replace(".", ",") : text;
+    },
     number: (value: number | null | undefined, digits = 2) => formatNumber(value, digits, locale),
     signed: (value: number | null | undefined, digits = 2) => formatSigned(value, digits, locale),
     bitrate: (bps: number | null | undefined) => formatBitrate(bps, locale),

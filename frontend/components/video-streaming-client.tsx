@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useTranslations } from "next-intl";
 import type { StreamingMethod, AbrAlgorithm, PlaybackEvent } from "@/types/streaming";
 import { SOURCE_RUN_ID, isSourceRun } from "@/types/streaming";
 import { StreamingControls } from "@/components/streaming-controls";
@@ -241,6 +242,7 @@ export function VideoStreamingClient({ routeId, mode, poll = false }: VideoStrea
    *  4. One attempt per run and protocol. `MediaPlayer` fires `onError` repeatedly, so without
    *     this the two protocols would ping-pong.
    */
+  const tFallback = useTranslations("Player");
   const attemptedFallbackRef = useRef<Set<string>>(new Set());
   const [fallbackNotice, setFallbackNotice] = useState<string | null>(null);
 
@@ -272,10 +274,17 @@ export function VideoStreamingClient({ routeId, mode, poll = false }: VideoStrea
       setAbrAlgorithm(effectiveAbr);
       setRunNonce((nonce) => nonce + 1);
       setFallbackNotice(
-        `${method.toUpperCase()} failed to play in this browser, so playback switched to ${other.toUpperCase()}.`,
+        tFallback("fallback", { failed: method.toUpperCase(), other: other.toUpperCase() }),
       );
     },
-    [benchmarkProgress.running, bestMode, effectivePackagingRunId, effectiveAbr, transcodes],
+    [
+      benchmarkProgress.running,
+      bestMode,
+      effectivePackagingRunId,
+      effectiveAbr,
+      transcodes,
+      tFallback,
+    ],
   );
 
   const playerTranscodeId =

@@ -1,6 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
+import { useTranslations } from "next-intl";
 import { Area, ComposedChart, Line, ReferenceArea, ReferenceLine, XAxis, YAxis } from "recharts";
 
 import {
@@ -9,6 +10,7 @@ import {
   ChartTooltipContent,
   type ChartConfig,
 } from "@/components/ui/chart";
+import { useFormat } from "@/hooks/useFormat";
 import type { StallInterval, StatsSnapshot, VideoQuality } from "@/types/streaming";
 
 /** How much of the session the timeline keeps in view, seconds. */
@@ -18,11 +20,6 @@ const MIN_SPAN_SEC = 30;
 
 const ACCENT = "var(--chart-1)";
 const NEUTRAL = "var(--muted-foreground)";
-
-/** Mb/s to three significant digits: 7.80, 0.365, 12.4. */
-export function formatMbps(bps: number): string {
-  return (bps / 1_000_000).toPrecision(3);
-}
 
 /** Index of the playing rung in the ladder, or -1 when it cannot be matched. */
 export function rungIndex(ladder: readonly VideoQuality[], quality: VideoQuality | null): number {
@@ -46,12 +43,6 @@ interface Point {
 function rungOpacity(index: number, count: number): number {
   return count <= 1 ? 0.6 : 0.12 + (0.68 * index) / (count - 1);
 }
-
-const bitrateConfig = {
-  rungMbps: { label: "Playing rung", color: ACCENT },
-  throughput: { label: "Throughput estimate", color: NEUTRAL },
-} satisfies ChartConfig;
-const bufferConfig = { buffer: { label: "Buffer ahead", color: NEUTRAL } } satisfies ChartConfig;
 
 function TooltipRow({ label, value }: { label: ReactNode; value: string }) {
   return (
@@ -86,9 +77,6 @@ function chartTooltip(config: ChartConfig, format: (value: number) => string) {
     />
   );
 }
-
-const formatSec = (value: number) => `${value.toFixed(1)} s`;
-const formatMbpsValue = (value: number) => `${value.toPrecision(3)} Mb/s`;
 
 /** A short line in a series' colour, naming it in the caption above the chart. */
 function Key({
@@ -129,6 +117,18 @@ export function PlaybackTimeline({
   stalls: readonly StallInterval[];
   targetBufferSec: number;
 }) {
+  const t = useTranslations("PlaybackTimeline");
+  const fmt = useFormat();
+  const bitrateConfig = {
+    rungMbps: { label: t("playingRung"), color: ACCENT },
+    throughput: { label: t("throughputEstimate"), color: NEUTRAL },
+  } satisfies ChartConfig;
+  const bufferConfig = {
+    buffer: { label: t("bufferAhead"), color: NEUTRAL },
+  } satisfies ChartConfig;
+  const formatSec = (value: number) => `${fmt.toFixed(value, 1)} s`;
+  const formatMbpsValue = (value: number) => `${fmt.toPrecision(value, 3)} Mb/s`;
+
   // Recomputed on every render: the history is one array the stats hook appends to, so a memo keyed
   // on it would never see a new sample.
   const origin = history[0]?.timestamp ?? 0;
@@ -218,9 +218,9 @@ export function PlaybackTimeline({
     <div className="space-y-5">
       <div className="space-y-1.5">
         <div className="flex flex-wrap gap-x-4 text-xs text-muted-foreground">
-          <Key color={ACCENT}>Playing rung</Key>
-          <Key color={NEUTRAL}>Throughput estimate</Key>
-          <span>Mb/s, log scale{offTop ? ", estimate above the scale cut off" : ""}</span>
+          <Key color={ACCENT}>{t("playingRung")}</Key>
+          <Key color={NEUTRAL}>{t("throughputEstimate")}</Key>
+          <span>{offTop ? t("logScaleCut") : t("logScale")}</span>
         </div>
         <ChartContainer config={bitrateConfig} className="aspect-auto h-36 w-full">
           <ComposedChart data={points} syncId="playback" margin={margin}>
@@ -234,8 +234,8 @@ export function PlaybackTimeline({
               tickFormatter={(value: number) => {
                 const index = rungsMbps.indexOf(value);
                 return index >= 0 && ladder
-                  ? `${ladder[index].label} ${value.toPrecision(3)}`
-                  : value.toPrecision(2);
+                  ? `${ladder[index].label} ${fmt.toPrecision(value, 3)}`
+                  : fmt.toPrecision(value, 2);
               }}
               interval={0}
               tickLine={false}
@@ -271,7 +271,7 @@ export function PlaybackTimeline({
 
       <div className="space-y-1.5">
         <div className="flex flex-wrap gap-x-4 text-xs text-muted-foreground">
-          <Key color={NEUTRAL}>Buffer ahead</Key>
+          <Key color={NEUTRAL}>{t("bufferAhead")}</Key>
           {byRung && (
             <span>
               <span
@@ -281,11 +281,11 @@ export function PlaybackTimeline({
                   background: `linear-gradient(to right, color-mix(in oklab, ${ACCENT} 12%, transparent), ${ACCENT})`,
                 }}
               />
-              shaded by the rung it was fetched at, darker is higher
+              {t("shadedByRung")}
             </span>
           )}
           <Key color={NEUTRAL} dashed>
-            Target {targetBufferSec} s
+            {t("target", { seconds: targetBufferSec })}
           </Key>
           {shaded.length > 0 && (
             <span>
@@ -293,7 +293,7 @@ export function PlaybackTimeline({
                 aria-hidden
                 className="mr-1.5 inline-block size-2.5 rounded-sm bg-warning/30 align-middle"
               />
-              Stalled
+              {t("stalled")}
             </span>
           )}
         </div>

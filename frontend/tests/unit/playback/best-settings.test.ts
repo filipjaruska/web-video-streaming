@@ -63,7 +63,7 @@ describe("pickBestPlaybackSettings", () => {
   it("falls back to native HLS without MSE", () => {
     const best = pickBestPlaybackSettings([transcode({})], "t", oldIos);
     expect(best.streamingMethod).toBe("hls");
-    expect(best.reason).toMatch(/native/);
+    expect(best.reason).toBe("hlsNative");
   });
 
   it("uses DASH only when the ladder has no HLS package", () => {

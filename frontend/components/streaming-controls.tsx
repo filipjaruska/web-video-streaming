@@ -1,6 +1,7 @@
 "use client";
 
 import { memo } from "react";
+import { useTranslations } from "next-intl";
 
 import { Label } from "@/components/ui/label";
 import {
@@ -11,9 +12,8 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
-import { ladderLabel } from "@/lib/analysisFormat";
-import { getAbrLabel } from "@/lib/streamingLabels";
-import type { VideoTranscodeListItem } from "@/lib/videoTranscodesApi";
+import { useLabels } from "@/hooks/useFormat";
+import type { BestReason, VideoTranscodeListItem } from "@/lib/videoTranscodesApi";
 import type { AbrAlgorithm, StreamingMethod } from "@/types/streaming";
 import { SOURCE_RUN_ID, isSourceRun } from "@/types/streaming";
 
@@ -30,18 +30,7 @@ interface StreamingControlsProps {
   onAbrAlgorithmChange: (algorithm: AbrAlgorithm) => void;
   onPackagingRunChange: (packagingRunId: string) => void;
   /** Why Best mode chose this protocol, shown so the decision can be checked. */
-  bestReason?: string;
-}
-
-function protocolLabel(method: StreamingMethod): string {
-  switch (method) {
-    case "source":
-      return "Progressive (HTTP range)";
-    case "hls":
-      return "HLS";
-    case "dash":
-      return "DASH";
-  }
+  bestReason?: BestReason;
 }
 
 function Row({ label, children }: { label: string; children: React.ReactNode }) {
@@ -66,6 +55,10 @@ function StreamingControlsComponent({
   onPackagingRunChange,
   bestReason,
 }: StreamingControlsProps) {
+  const t = useTranslations("StreamingControls");
+  const labels = useLabels();
+  const protocolLabel = (method: StreamingMethod) =>
+    method === "source" ? t("progressive") : method.toUpperCase();
   const sourceSelected = isSourceRun(packagingRunId);
   const isAdaptive = streamingMethod === "hls" || streamingMethod === "dash";
   const selectedTranscode =
@@ -82,10 +75,10 @@ function StreamingControlsComponent({
       <div className="flex items-start justify-between gap-3">
         <div>
           <Label htmlFor="best-mode" className="cursor-pointer">
-            Best mode
+            {t("bestMode")}
           </Label>
           <p className="mt-0.5 text-xs text-muted-foreground">
-            {bestMode ? "Picks the stream for this browser." : "Choose the stream yourself."}
+            {bestMode ? t("bestOn") : t("bestOff")}
           </p>
         </div>
         <Switch id="best-mode" checked={bestMode} onCheckedChange={onBestModeChange} />
@@ -93,35 +86,37 @@ function StreamingControlsComponent({
 
       {bestMode ? (
         <dl className="divide-y border-t">
-          <Row label="Ladder">
+          <Row label={t("ladder")}>
             {sourceSelected
-              ? "Source file"
+              ? t("sourceFile")
               : selectedTranscode
-                ? ladderLabel(selectedTranscode.ladderKind)
+                ? labels.ladder(selectedTranscode.ladderKind)
                 : "…"}
           </Row>
-          <Row label="Delivery">{protocolLabel(streamingMethod)}</Row>
-          <Row label="ABR rule">{isAdaptive ? getAbrLabel(abrAlgorithm) : "None"}</Row>
-          {bestReason && <p className="pt-2 text-xs text-muted-foreground">{bestReason}</p>}
+          <Row label={t("delivery")}>{protocolLabel(streamingMethod)}</Row>
+          <Row label={t("abrRule")}>{isAdaptive ? labels.abr(abrAlgorithm) : t("none")}</Row>
+          {bestReason && (
+            <p className="pt-2 text-xs text-muted-foreground">{t(`reason.${bestReason}`)}</p>
+          )}
         </dl>
       ) : (
         <div className="space-y-3 border-t pt-4">
           <div className="space-y-1.5">
-            <Label className="text-xs text-muted-foreground">Ladder</Label>
+            <Label className="text-xs text-muted-foreground">{t("ladder")}</Label>
             <Select
               value={packagingRunId ?? undefined}
               onValueChange={onPackagingRunChange}
               disabled={transcodesLoading}
             >
               <SelectTrigger className="w-full">
-                <SelectValue placeholder={transcodesLoading ? "Loading…" : "Select a ladder"} />
+                <SelectValue placeholder={transcodesLoading ? t("loading") : t("selectLadder")} />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value={SOURCE_RUN_ID}>Source file</SelectItem>
+                <SelectItem value={SOURCE_RUN_ID}>{t("sourceFile")}</SelectItem>
                 {succeeded.map((item) => (
                   <SelectItem key={item.id} value={item.id}>
-                    {ladderLabel(item.ladderKind)}
-                    {item.isActive ? " (active)" : ""}
+                    {labels.ladder(item.ladderKind)}
+                    {item.isActive ? ` ${t("active")}` : ""}
                   </SelectItem>
                 ))}
               </SelectContent>
@@ -129,7 +124,7 @@ function StreamingControlsComponent({
           </div>
 
           <div className="space-y-1.5">
-            <Label className="text-xs text-muted-foreground">Delivery</Label>
+            <Label className="text-xs text-muted-foreground">{t("delivery")}</Label>
             <Select
               value={streamingMethod}
               onValueChange={(value) => onStreamingMethodChange(value as StreamingMethod)}
@@ -144,10 +139,10 @@ function StreamingControlsComponent({
                 ) : (
                   <>
                     <SelectItem value="hls" disabled={hlsDisabled}>
-                      HLS{hlsDisabled ? " (not packaged)" : ""}
+                      HLS{hlsDisabled ? ` ${t("notPackaged")}` : ""}
                     </SelectItem>
                     <SelectItem value="dash" disabled={dashDisabled}>
-                      DASH{dashDisabled ? " (not packaged)" : ""}
+                      DASH{dashDisabled ? ` ${t("notPackaged")}` : ""}
                     </SelectItem>
                   </>
                 )}
@@ -156,7 +151,7 @@ function StreamingControlsComponent({
           </div>
 
           <div className="space-y-1.5">
-            <Label className="text-xs text-muted-foreground">ABR rule</Label>
+            <Label className="text-xs text-muted-foreground">{t("abrRule")}</Label>
             <Select
               value={isAdaptive ? abrAlgorithm : "none"}
               onValueChange={(value) => onAbrAlgorithmChange(value as AbrAlgorithm)}
@@ -169,11 +164,11 @@ function StreamingControlsComponent({
                 {isAdaptive ? (
                   (["hybrid", "throughput", "buffer", "baseline"] as const).map((algorithm) => (
                     <SelectItem key={algorithm} value={algorithm}>
-                      {getAbrLabel(algorithm)}
+                      {labels.abr(algorithm)}
                     </SelectItem>
                   ))
                 ) : (
-                  <SelectItem value="none">None</SelectItem>
+                  <SelectItem value="none">{t("none")}</SelectItem>
                 )}
               </SelectContent>
             </Select>

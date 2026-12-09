@@ -24,6 +24,7 @@ import {
   type MediaProviderSetupEvent,
 } from "@vidstack/react";
 import { DefaultVideoLayout, defaultLayoutIcons } from "@vidstack/react/player/layouts/default";
+import { useLocale, useTranslations } from "next-intl";
 import type { AbrAlgorithm, StreamingMethod, CurrentStats, PlaybackEvent } from "@/types/streaming";
 import {
   createHlsConfig,
@@ -48,6 +49,7 @@ import { getVideoUrl } from "@/lib/streamingLabels";
 import { loadDashLibrary } from "@/lib/dashLibrary";
 import { useVideoStatsTracking } from "@/hooks/useVideoStatsTracking";
 import { ErrorBanner } from "@/components/error-banner";
+import { CZECH_PLAYER_WORDS } from "@/lib/playerTranslations";
 import type { SubtitleTrack } from "@/lib/videoSubtitlesApi";
 
 import "@vidstack/react/player/styles/default/theme.css";
@@ -118,6 +120,8 @@ export const VideoPlayer = forwardRef<VideoPlayerHandle, VideoPlayerProps>(funct
   }: VideoPlayerProps,
   ref,
 ) {
+  const t = useTranslations("Player");
+  const locale = useLocale();
   const playerRef = useRef<MediaPlayerInstance>(null);
   const [videoElement, setVideoElement] = useState<HTMLVideoElement | null>(null);
   const [hlsInstance, setHlsInstance] = useState<Hls | null>(null);
@@ -410,7 +414,7 @@ export const VideoPlayer = forwardRef<VideoPlayerHandle, VideoPlayerProps>(funct
 
   return (
     <div className="relative space-y-3">
-      {error && <ErrorBanner title="Playback failed" message={error} />}
+      {error && <ErrorBanner title={t("failed")} message={error} />}
       <MediaPlayer
         key={`${streamingMethod}:${transcodeId ?? "source"}:${abrAlgorithm}:${fastStart ? "fast" : "fixed"}:${runNonce}`}
         className="aspect-video w-full overflow-hidden rounded-md bg-black shadow-sm media-player"
@@ -429,7 +433,7 @@ export const VideoPlayer = forwardRef<VideoPlayerHandle, VideoPlayerProps>(funct
         onError={(detail) => {
           const message =
             (detail as { message?: string })?.message ||
-            (typeof detail === "string" ? detail : "Playback failed");
+            (typeof detail === "string" ? detail : t("failed"));
           setError(message);
           // The player reports; the parent decides whether another protocol is worth trying. It
           // owns `streamingMethod` and knows whether a measurement is in flight.
@@ -449,7 +453,11 @@ export const VideoPlayer = forwardRef<VideoPlayerHandle, VideoPlayerProps>(funct
             />
           ))}
         </MediaProvider>
-        <DefaultVideoLayout icons={defaultLayoutIcons} slots={{ googleCastButton: null }} />
+        <DefaultVideoLayout
+          icons={defaultLayoutIcons}
+          slots={{ googleCastButton: null }}
+          translations={locale === "cs" ? CZECH_PLAYER_WORDS : undefined}
+        />
       </MediaPlayer>
     </div>
   );

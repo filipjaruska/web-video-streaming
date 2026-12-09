@@ -47,9 +47,19 @@ export interface BestPlaybackSettings {
   packagingRunId: string;
   streamingMethod: StreamingMethod;
   abrAlgorithm: AbrAlgorithm;
-  /** Why this protocol was chosen, in a form that can be shown to the user. */
-  reason: string;
+  /** Why this protocol was chosen, as the key of its `BestMode.reason` message. */
+  reason: BestReason;
 }
+
+/** Each reason Best mode can give for its choice; the words are in the messages. */
+export type BestReason =
+  | "hlsManaged"
+  | "hlsMse"
+  | "hlsNative"
+  | "dashNoHls"
+  | "hlsUnprobed"
+  | "dashOnly"
+  | "sourceOnly";
 
 /**
  * Picks the delivery protocol for one packaged ladder, given what the browser supports.
@@ -69,36 +79,31 @@ export interface BestPlaybackSettings {
 function pickDeliveryForLadder(
   item: VideoTranscodeListItem,
   capabilities?: PlaybackCapabilities | null,
-): { method: StreamingMethod; reason: string } | null {
+): { method: StreamingMethod; reason: BestReason } | null {
   if (capabilities) {
     if (item.hasHls && capabilities.mseHls) {
       return {
         method: "hls",
         reason:
-          capabilities.managedMediaSource && !capabilities.mediaSource
-            ? "HLS through hls.js, using ManagedMediaSource."
-            : "HLS through hls.js; this browser has Media Source Extensions.",
+          capabilities.managedMediaSource && !capabilities.mediaSource ? "hlsManaged" : "hlsMse",
       };
     }
 
     if (item.hasHls && capabilities.nativeHls) {
-      return {
-        method: "hls",
-        reason: "HLS played natively; this browser has no Media Source Extensions.",
-      };
+      return { method: "hls", reason: "hlsNative" };
     }
 
     if (item.hasDash && capabilities.dash) {
-      return { method: "dash", reason: "DASH through dash.js; this browser cannot play HLS." };
+      return { method: "dash", reason: "dashNoHls" };
     }
   }
 
   if (item.hasHls) {
-    return { method: "hls", reason: "HLS by default; the browser has not been probed yet." };
+    return { method: "hls", reason: "hlsUnprobed" };
   }
 
   if (item.hasDash) {
-    return { method: "dash", reason: "DASH, the only packaging of this ladder." };
+    return { method: "dash", reason: "dashOnly" };
   }
 
   return null;
@@ -142,6 +147,6 @@ export function pickBestPlaybackSettings(
     packagingRunId: SOURCE_RUN_ID,
     streamingMethod: "source",
     abrAlgorithm: "throughput",
-    reason: "No ladder is packaged yet, so the source file plays over HTTP range requests.",
+    reason: "sourceOnly",
   };
 }

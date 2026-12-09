@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { MoreHorizontal, Pencil, Trash2 } from "lucide-react";
-import { useLocale } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 
 import { useActionAuth } from "@/components/action-auth-provider";
 import { Button } from "@/components/ui/button";
@@ -32,6 +32,8 @@ type Open = "edit" | "delete" | null;
 
 /** Rename, describe or delete a video. Both go through the same password gate as every mutation. */
 export function VideoManageMenu({ video }: { video: VideoListItem }) {
+  const t = useTranslations("ManageVideo");
+  const tc = useTranslations("Catalogue");
   const { requireAuth } = useActionAuth();
   const locale = useLocale();
   const [open, setOpen] = useState<Open>(null);
@@ -40,7 +42,7 @@ export function VideoManageMenu({ video }: { video: VideoListItem }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const label = videoTitle(video);
+  const label = videoTitle(video, tc("untitled"));
 
   async function show(dialog: Open) {
     if (!(await requireAuth())) {
@@ -65,7 +67,7 @@ export function VideoManageMenu({ video }: { video: VideoListItem }) {
       setOpen(null);
       await then();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Something went wrong.");
+      setError(err instanceof Error ? err.message : t("failed"));
     } finally {
       setBusy(false);
     }
@@ -93,18 +95,18 @@ export function VideoManageMenu({ video }: { video: VideoListItem }) {
         <DropdownMenuTrigger asChild>
           <Button variant="outline" size="sm">
             <MoreHorizontal />
-            Manage
+            {t("manage")}
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
           <DropdownMenuItem onSelect={() => void show("edit")}>
             <Pencil />
-            Edit title and description
+            {t("edit")}
           </DropdownMenuItem>
           <DropdownMenuSeparator />
           <DropdownMenuItem variant="destructive" onSelect={() => void show("delete")}>
             <Trash2 />
-            Delete video
+            {t("delete")}
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
@@ -112,8 +114,8 @@ export function VideoManageMenu({ video }: { video: VideoListItem }) {
       <Dialog open={open === "edit"} onOpenChange={(next) => !next && setOpen(null)}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Edit video</DialogTitle>
-            <DialogDescription>Shown wherever the video is listed.</DialogDescription>
+            <DialogTitle>{t("editTitle")}</DialogTitle>
+            <DialogDescription>{t("editDescription")}</DialogDescription>
           </DialogHeader>
           <form
             className="space-y-4"
@@ -123,7 +125,7 @@ export function VideoManageMenu({ video }: { video: VideoListItem }) {
             }}
           >
             <div className="space-y-1.5">
-              <Label htmlFor="video-title">Title</Label>
+              <Label htmlFor="video-title">{t("title")}</Label>
               <Input
                 id="video-title"
                 value={title}
@@ -132,7 +134,7 @@ export function VideoManageMenu({ video }: { video: VideoListItem }) {
               />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="video-description">Description</Label>
+              <Label htmlFor="video-description">{t("description")}</Label>
               <Textarea
                 id="video-description"
                 value={description}
@@ -144,10 +146,10 @@ export function VideoManageMenu({ video }: { video: VideoListItem }) {
             {error && <p className="text-sm text-destructive">{error}</p>}
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => setOpen(null)}>
-                Cancel
+                {t("cancel")}
               </Button>
               <Button type="submit" disabled={busy}>
-                {busy ? "Saving…" : "Save"}
+                {busy ? t("saving") : t("save")}
               </Button>
             </DialogFooter>
           </form>
@@ -157,19 +159,16 @@ export function VideoManageMenu({ video }: { video: VideoListItem }) {
       <Dialog open={open === "delete"} onOpenChange={(next) => !next && setOpen(null)}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Delete {label}?</DialogTitle>
-            <DialogDescription>
-              Removes the source, all three ladders, the analysis and the saved benchmark runs. This
-              cannot be undone.
-            </DialogDescription>
+            <DialogTitle>{t("deleteTitle", { title: label })}</DialogTitle>
+            <DialogDescription>{t("deleteDescription")}</DialogDescription>
           </DialogHeader>
           {error && <p className="text-sm text-destructive">{error}</p>}
           <DialogFooter>
             <Button variant="outline" onClick={() => setOpen(null)}>
-              Cancel
+              {t("cancel")}
             </Button>
             <Button variant="destructive" disabled={busy} onClick={() => void remove()}>
-              {busy ? "Deleting…" : "Delete"}
+              {busy ? t("deleting") : t("confirmDelete")}
             </Button>
           </DialogFooter>
         </DialogContent>

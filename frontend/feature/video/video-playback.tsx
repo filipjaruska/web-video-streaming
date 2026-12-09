@@ -1,31 +1,33 @@
-import { Link } from "@/i18n/navigation";
+import { useTranslations } from "next-intl";
 
 import { EmptyState } from "@/components/empty-state";
 import { Figure } from "@/components/figure";
+import { richLink } from "@/components/rich-text";
 import { DataCell, DataHead, DataRow, DataTable } from "@/components/ui/data-table";
-import { ladderLabel } from "@/lib/analysisFormat";
-import { NETWORK_PROFILE_SHORT } from "@/lib/benchmark/types";
+import { useFormat, useLabels } from "@/hooks/useFormat";
 import { PROFILES, STEADY_PROFILES, type ResultsReport } from "@/lib/results/report";
-import { fixed, pair, percent, signed } from "@/lib/results/format";
+import { pair } from "@/lib/results/format";
+
+const RULES = ["throughput", "hybrid", "buffer"] as const;
 
 /**
  * This video's saved playback runs, pivoted the way the results page presents all videos.
  * Expects a report built from this video alone.
  */
 export function VideoPlayback({ report, routeId }: { report: ResultsReport; routeId: string }) {
+  const t = useTranslations("VideoPlayback");
+  const fmt = useFormat().table;
+  const labels = useLabels();
   const progressive = report.progressive[0];
   const protocols = report.protocols;
   const ladderPlayback = report.ladderPlayback;
   const variable = report.variable;
+  const benchmarkLink = richLink(`/${routeId}/benchmark`);
 
   if (report.runs.total === 0) {
     return (
-      <EmptyState title="No playback runs saved">
-        Run them from the{" "}
-        <Link href={`/${routeId}/benchmark`} className="underline underline-offset-4">
-          Benchmark tab
-        </Link>
-        .
+      <EmptyState title={t("emptyTitle")}>
+        {t.rich("emptyBody", { link: benchmarkLink })}
       </EmptyState>
     );
   }
@@ -33,29 +35,24 @@ export function VideoPlayback({ report, routeId }: { report: ResultsReport; rout
   return (
     <>
       <p className="text-sm text-muted-foreground">
-        {report.runs.total} runs saved
-        {report.runs.failed > 0 && `, ${report.runs.failed} did not start and are left out`}. Every
-        cell is the mean over its repetitions;{" "}
-        <Link href={`/${routeId}/benchmark`} className="underline underline-offset-4">
-          all cells
-        </Link>{" "}
-        are on the Benchmark tab.
+        {t.rich("summary", {
+          total: report.runs.total,
+          failed: report.runs.failed,
+          link: benchmarkLink,
+        })}
       </p>
 
       <div className="grid gap-8 xl:grid-cols-2">
-        <Figure
-          title="Source file over progressive download"
-          note="Startup and buffering ratio, mean over the repetitions."
-        >
-          <DataTable headers={["Network", "Startup", "Buffering"]}>
+        <Figure title={t("progressiveTitle")} note={t("progressiveNote")}>
+          <DataTable headers={[t("network"), t("startup"), t("buffering")]}>
             {PROFILES.map((profile) => {
               const cell = progressive?.byProfile[profile];
               return (
                 <DataRow key={profile}>
-                  <DataCell mono={false}>{NETWORK_PROFILE_SHORT[profile]}</DataCell>
-                  <DataCell numeric>{cell ? `${fixed(cell.startupMs, 0)} ms` : "—"}</DataCell>
+                  <DataCell mono={false}>{labels.profile(profile)}</DataCell>
+                  <DataCell numeric>{cell ? `${fmt.fixed(cell.startupMs, 0)} ms` : "—"}</DataCell>
                   <DataCell numeric last>
-                    {cell ? percent(cell.bufferingRatio) : "—"}
+                    {cell ? fmt.percent(cell.bufferingRatio) : "—"}
                   </DataCell>
                 </DataRow>
               );
@@ -63,17 +60,14 @@ export function VideoPlayback({ report, routeId }: { report: ResultsReport; rout
           </DataTable>
         </Figure>
 
-        <Figure
-          title="HLS against DASH"
-          note="HLS − DASH in points of time-weighted harmonic VMAF, throughput / hybrid rule."
-        >
+        <Figure title={t("protocolsTitle")} note={t("protocolsNote")}>
           <DataTable
             head={
               <tr className="border-b border-foreground/20">
-                <DataHead>Ladder</DataHead>
+                <DataHead>{t("ladder")}</DataHead>
                 {PROFILES.map((profile) => (
                   <DataHead key={profile} numeric>
-                    {NETWORK_PROFILE_SHORT[profile]}
+                    {labels.profile(profile)}
                   </DataHead>
                 ))}
               </tr>
@@ -82,13 +76,13 @@ export function VideoPlayback({ report, routeId }: { report: ResultsReport; rout
             {protocols.map((row) => (
               <DataRow key={row.ladder}>
                 <DataCell mono={false} className="whitespace-nowrap">
-                  {ladderLabel(row.ladder)}
+                  {labels.ladder(row.ladder)}
                 </DataCell>
                 {PROFILES.map((profile) => (
                   <DataCell key={profile} numeric>
                     {pair(
-                      signed(row.byProfile[profile].throughput),
-                      signed(row.byProfile[profile].hybrid),
+                      fmt.signed(row.byProfile[profile].throughput),
+                      fmt.signed(row.byProfile[profile].hybrid),
                     )}
                   </DataCell>
                 ))}
@@ -98,31 +92,28 @@ export function VideoPlayback({ report, routeId }: { report: ResultsReport; rout
         </Figure>
       </div>
 
-      <Figure
-        title="Animation-optimised against static"
-        note="ΔVMAF is animation-optimised − static, time-weighted harmonic VMAF; steady state leaves out the first 6 s segment. Saving is the relative reduction of time-weighted bitrate. Both protocols averaged."
-      >
+      <Figure title={t("animationTitle")} note={t("animationNote")}>
         <DataTable
           head={
             <>
               <tr>
-                <DataHead rowSpan={2}>Network</DataHead>
-                {(["throughput", "hybrid", "buffer"] as const).map((rule) => (
+                <DataHead rowSpan={2}>{t("network")}</DataHead>
+                {RULES.map((rule) => (
                   <DataHead key={rule} colSpan={3} className="border-b text-center capitalize">
                     {rule}
                   </DataHead>
                 ))}
               </tr>
               <tr className="border-b border-foreground/20">
-                {(["throughput", "hybrid", "buffer"] as const).flatMap((rule) => [
+                {RULES.flatMap((rule) => [
                   <DataHead key={`${rule}-s`} numeric>
-                    Session
+                    {t("session")}
                   </DataHead>,
                   <DataHead key={`${rule}-ss`} numeric>
-                    Steady
+                    {t("steady")}
                   </DataHead>,
                   <DataHead key={`${rule}-b`} numeric>
-                    Saving (%)
+                    {t("saving")}
                   </DataHead>,
                 ])}
               </tr>
@@ -133,16 +124,16 @@ export function VideoPlayback({ report, routeId }: { report: ResultsReport; rout
             const row = ladderPlayback.find((item) => item.profile === profile);
             return (
               <DataRow key={profile}>
-                <DataCell mono={false}>{NETWORK_PROFILE_SHORT[profile]}</DataCell>
-                {(["throughput", "hybrid", "buffer"] as const).flatMap((rule) => [
+                <DataCell mono={false}>{labels.profile(profile)}</DataCell>
+                {RULES.flatMap((rule) => [
                   <DataCell key={`${rule}-s`} numeric>
-                    {signed(row?.byRule[rule].wholeDelta)}
+                    {fmt.signed(row?.byRule[rule].wholeDelta)}
                   </DataCell>,
                   <DataCell key={`${rule}-ss`} numeric>
-                    {signed(row?.byRule[rule].steadyDelta)}
+                    {fmt.signed(row?.byRule[rule].steadyDelta)}
                   </DataCell>,
                   <DataCell key={`${rule}-b`} numeric>
-                    {fixed(row?.byRule[rule].saving, 1)}
+                    {fmt.fixed(row?.byRule[rule].saving, 1)}
                   </DataCell>,
                 ])}
               </DataRow>
@@ -151,23 +142,20 @@ export function VideoPlayback({ report, routeId }: { report: ResultsReport; rout
         </DataTable>
       </Figure>
 
-      <Figure
-        title="Variable network: 4G, 3G, back to 4G"
-        note="HLS / DASH. Buffering, stalled time and VMAF under the throughput rule, VMAF under the buffer rule."
-      >
+      <Figure title={t("variableTitle")} note={t("variableNote")}>
         <DataTable
           head={
             <>
               <tr>
-                <DataHead rowSpan={2}>Ladder</DataHead>
+                <DataHead rowSpan={2}>{t("ladder")}</DataHead>
                 <DataHead colSpan={3} className="border-b text-center">
-                  Throughput rule
+                  {t("throughputRule")}
                 </DataHead>
-                <DataHead className="border-b text-center">Buffer rule</DataHead>
+                <DataHead className="border-b text-center">{t("bufferRule")}</DataHead>
               </tr>
               <tr className="border-b border-foreground/20">
-                <DataHead numeric>Buffering (%)</DataHead>
-                <DataHead numeric>Stalled (s)</DataHead>
+                <DataHead numeric>{t("bufferingPercent")}</DataHead>
+                <DataHead numeric>{t("stalledSec")}</DataHead>
                 <DataHead numeric>VMAF</DataHead>
                 <DataHead numeric>VMAF</DataHead>
               </tr>
@@ -177,25 +165,25 @@ export function VideoPlayback({ report, routeId }: { report: ResultsReport; rout
           {variable.map((row) => (
             <DataRow key={row.ladder}>
               <DataCell mono={false} className="whitespace-nowrap">
-                {ladderLabel(row.ladder)}
+                {labels.ladder(row.ladder)}
               </DataCell>
               <DataCell numeric>
                 {pair(
-                  fixed(row.throughput.bufferingPercent.hls, 1),
-                  fixed(row.throughput.bufferingPercent.dash, 1),
+                  fmt.fixed(row.throughput.bufferingPercent.hls, 1),
+                  fmt.fixed(row.throughput.bufferingPercent.dash, 1),
                 )}
               </DataCell>
               <DataCell numeric>
                 {pair(
-                  fixed(row.throughput.stallSec.hls, 1),
-                  fixed(row.throughput.stallSec.dash, 1),
+                  fmt.fixed(row.throughput.stallSec.hls, 1),
+                  fmt.fixed(row.throughput.stallSec.dash, 1),
                 )}
               </DataCell>
               <DataCell numeric>
-                {pair(fixed(row.throughput.vmaf.hls), fixed(row.throughput.vmaf.dash))}
+                {pair(fmt.fixed(row.throughput.vmaf.hls), fmt.fixed(row.throughput.vmaf.dash))}
               </DataCell>
               <DataCell numeric last>
-                {pair(fixed(row.buffer.vmaf.hls), fixed(row.buffer.vmaf.dash))}
+                {pair(fmt.fixed(row.buffer.vmaf.hls), fmt.fixed(row.buffer.vmaf.dash))}
               </DataCell>
             </DataRow>
           ))}

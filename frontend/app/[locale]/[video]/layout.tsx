@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { getTranslations } from "next-intl/server";
 import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
 
@@ -40,8 +41,9 @@ export async function generateMetadata({
 }: Pick<VideoLayoutProps, "params">): Promise<Metadata> {
   const { video: routeId } = await params;
   const video = await findVideo(routeId);
-  const title = video ? videoTitle(video) : routeId;
-  return { title, description: video?.description ?? `Playback and results for ${title}` };
+  const t = await getTranslations("VideoPage");
+  const title = video ? videoTitle(video, t("untitled")) : routeId;
+  return { title, description: video?.description ?? t("metaDescription", { title }) };
 }
 
 export default async function VideoLayout({ params, children }: VideoLayoutProps) {
@@ -50,12 +52,13 @@ export default async function VideoLayout({ params, children }: VideoLayoutProps
   if (video === null) {
     notFound();
   }
+  const t = await getTranslations("VideoPage");
 
   return (
     <PageShell
       title={
         <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
-          {video ? videoTitle(video) : routeId}
+          {video ? videoTitle(video, t("untitled")) : routeId}
           {video && video.status !== "ready" && <StatusBadge status={video.status} />}
         </span>
       }

@@ -1,7 +1,9 @@
 import type { ReactNode } from "react";
+import { useTranslations } from "next-intl";
 
-import { formatMbps, PlaybackTimeline, rungIndex } from "@/components/playback-timeline";
-import { getAbrLabel } from "@/lib/streamingLabels";
+import { PlaybackTimeline, rungIndex } from "@/components/playback-timeline";
+import { useFormat, useLabels } from "@/hooks/useFormat";
+import type { Format } from "@/lib/localeFormat";
 import type {
   AbrAlgorithm,
   StatsSnapshot,
@@ -9,12 +11,6 @@ import type {
   VideoQuality,
   VideoStats,
 } from "@/types/streaming";
-
-const METHOD_LABEL: Record<StreamingMethod, string> = {
-  hls: "HLS",
-  dash: "DASH",
-  source: "Progressive",
-};
 
 function formatCodec(codec?: string): string | null {
   if (!codec) return null;
@@ -31,11 +27,11 @@ function formatCodec(codec?: string): string | null {
  * is the one the stream declares (HLS/DASH: the rung's peak including audio; source: the file's
  * average).
  */
-function describeRendition(quality: VideoQuality): string {
+function describeRendition(quality: VideoQuality, fmt: Format): string {
   return [
     `${quality.width}×${quality.height}`,
     formatCodec(quality.codec),
-    quality.bitrate > 0 ? `${formatMbps(quality.bitrate)} Mb/s` : null,
+    quality.bitrate > 0 ? fmt.bitrate(quality.bitrate) : null,
   ]
     .filter(Boolean)
     .join(" · ");
@@ -86,93 +82,96 @@ export function PlaybackStats({
   abr: AbrAlgorithm;
   targetBufferSec: number;
 }) {
+  const t = useTranslations("PlaybackStats");
+  const fmt = useFormat();
+  const labels = useLabels();
   const { current, average } = stats;
   const ladder = method === "source" ? undefined : current.ladder;
   const playing = ladder ? rungIndex(ladder, current.quality) : -1;
 
   const now: Array<[string, ReactNode]> = [
     [
-      "Rendition",
+      t("rendition"),
       current.quality ? (
         <>
           {current.quality.label}
-          <Unit>{describeRendition(current.quality)}</Unit>
+          <Unit>{describeRendition(current.quality, fmt)}</Unit>
         </>
       ) : (
         "—"
       ),
     ],
     [
-      "Rung",
+      t("rung"),
       ladder && playing >= 0
-        ? `${playing + 1} of ${ladder.length}`
+        ? t("rungOf", { rung: playing + 1, count: ladder.length })
         : method === "source"
-          ? "source file"
+          ? t("sourceFile")
           : "—",
     ],
     [
-      "Buffer ahead",
+      t("bufferAhead"),
       <>
-        {current.bufferLevel.toFixed(1)}
+        {fmt.toFixed(current.bufferLevel, 1)}
         <Unit>s</Unit>
       </>,
     ],
     [
-      "Throughput",
+      t("throughput"),
       <>
-        {current.bandwidth.toFixed(2)}
+        {fmt.toFixed(current.bandwidth, 2)}
         <Unit>Mb/s</Unit>
       </>,
     ],
     [
-      "Dropped frames",
+      t("droppedFrames"),
       <>
         {current.droppedFrames}
-        <Unit>of {current.totalFrames}</Unit>
+        <Unit>{t("ofFrames", { total: current.totalFrames })}</Unit>
       </>,
     ],
   ];
 
   const session: Array<[string, ReactNode]> = [
-    ["Most played", average.avgQuality?.label ?? "—"],
+    [t("mostPlayed"), average.avgQuality?.label ?? "—"],
     [
-      "Mean buffer",
+      t("meanBuffer"),
       <>
-        {average.avgBufferLevel.toFixed(1)}
+        {fmt.toFixed(average.avgBufferLevel, 1)}
         <Unit>s</Unit>
       </>,
     ],
     [
-      "Mean throughput",
+      t("meanThroughput"),
       <>
-        {average.avgBandwidth.toFixed(2)}
+        {fmt.toFixed(average.avgBandwidth, 2)}
         <Unit>Mb/s</Unit>
       </>,
     ],
     [
-      "Dropped frames",
+      t("droppedFrames"),
       <>
-        {average.avgDroppedFramesRate.toFixed(2)}
+        {fmt.toFixed(average.avgDroppedFramesRate, 2)}
         <Unit>%</Unit>
       </>,
     ],
     [
-      "Stalls",
+      t("stalls"),
       <>
         {average.totalRebufferingEvents}
-        <Unit>{average.totalRebufferingDuration.toFixed(1)} s</Unit>
+        <Unit>{fmt.toFixed(average.totalRebufferingDuration, 1)} s</Unit>
       </>,
     ],
-    ["Played", formatTime(average.totalPlaybackTime)],
+    [t("played"), formatTime(average.totalPlaybackTime)],
   ];
 
   return (
-    <section className="space-y-6" aria-label="Playback">
+    <section className="space-y-6" aria-label={t("title")}>
       <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
-        <h2 className="text-sm font-medium">Playback</h2>
+        <h2 className="text-sm font-medium">{t("title")}</h2>
         <p className="text-sm text-muted-foreground">
-          {METHOD_LABEL[method]}
-          {method !== "source" && ` · ${getAbrLabel(abr)}`}
+          {method === "source" ? t("progressive") : method.toUpperCase()}
+          {method !== "source" && ` · ${labels.abr(abr)}`}
         </p>
       </div>
 
@@ -186,8 +185,8 @@ export function PlaybackStats({
       />
 
       <div className="grid gap-x-10 gap-y-6 sm:grid-cols-2">
-        <Values title="Now" rows={now} />
-        <Values title="This session" rows={session} />
+        <Values title={t("now")} rows={now} />
+        <Values title={t("thisSession")} rows={session} />
       </div>
     </section>
   );

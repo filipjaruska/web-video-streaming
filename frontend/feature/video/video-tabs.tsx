@@ -1,22 +1,23 @@
 "use client";
 
-import { Link } from "@/i18n/navigation";
-import { usePathname } from "@/i18n/navigation";
+import { useTranslations } from "next-intl";
 
+import { Link, usePathname } from "@/i18n/navigation";
 import { cn } from "@/lib/utils";
 
 const TABS = [
-  { segment: "", label: "Watch" },
-  { segment: "results", label: "Results" },
-  { segment: "benchmark", label: "Benchmark" },
-  { segment: "raw", label: "Raw data" },
+  { segment: "", label: "watch" },
+  { segment: "results", label: "results" },
+  { segment: "benchmark", label: "benchmark" },
+  { segment: "raw", label: "raw" },
 ] as const;
 
 export function VideoTabs({ routeId }: { routeId: string }) {
+  const t = useTranslations("VideoTabs");
   const pathname = usePathname();
   const current = pathname.split("/")[2] ?? "";
   return (
-    <nav aria-label="Video" className="-mb-px flex gap-1 overflow-x-auto border-b">
+    <nav aria-label={t("label")} className="-mb-px flex gap-1 overflow-x-auto border-b">
       {TABS.map((tab) => {
         const active = current === tab.segment;
         return (
@@ -31,7 +32,7 @@ export function VideoTabs({ routeId }: { routeId: string }) {
                 : "border-transparent text-muted-foreground hover:text-foreground",
             )}
           >
-            {tab.label}
+            {t(tab.label)}
           </Link>
         );
       })}

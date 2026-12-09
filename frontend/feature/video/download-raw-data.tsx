@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { Download } from "lucide-react";
+import { useTranslations } from "next-intl";
 
 import { useActionAuth } from "@/components/action-auth-provider";
 import { Button } from "@/components/ui/button";
@@ -30,6 +31,7 @@ function fileName(video: VideoListItem): string {
  * saved benchmark run with its trace, and the aggregates.
  */
 export function DownloadRawData({ video }: { video: VideoListItem }) {
+  const t = useTranslations("VideoPage");
   const { requireAuth } = useActionAuth();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -65,7 +67,7 @@ export function DownloadRawData({ video }: { video: VideoListItem }) {
       link.click();
       URL.revokeObjectURL(url);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Download failed.");
+      setError(err instanceof Error ? err.message : t("downloadFailed"));
     } finally {
       setBusy(false);
     }
@@ -76,7 +78,7 @@ export function DownloadRawData({ video }: { video: VideoListItem }) {
       {error && <span className="text-sm text-destructive">{error}</span>}
       <Button variant="outline" size="sm" disabled={busy} onClick={() => void download()}>
         <Download />
-        {busy ? "Preparing…" : "Download data"}
+        {busy ? t("preparing") : t("downloadData")}
       </Button>
     </>
   );

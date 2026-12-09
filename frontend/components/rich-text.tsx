@@ -1,5 +1,7 @@
 import type { ReactNode } from "react";
 
+import { Link } from "@/i18n/navigation";
+
 /**
  * How the tags inside rich messages render, shared so every component passes the same ones:
  * `t.rich("key", { ...values, ...RICH })`. Defined once here, outside any component, so React sees
@@ -13,3 +15,14 @@ export const RICH = {
   strong: (chunks: ReactNode) => <strong className="font-medium">{chunks}</strong>,
   em: (chunks: ReactNode) => <em>{chunks}</em>,
 };
+
+/** A `<link>` tag that points at a page of the app, in the page's language. */
+export function richLink(href: string) {
+  return function RichLink(chunks: ReactNode) {
+    return (
+      <Link href={href} className="underline underline-offset-4">
+        {chunks}
+      </Link>
+    );
+  };
+}
