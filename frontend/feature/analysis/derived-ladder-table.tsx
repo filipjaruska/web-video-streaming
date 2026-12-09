@@ -73,6 +73,13 @@ function placementFlag(variant: DerivedLadderVariant): RungFlag | null {
         title: `This resolution never wins on the envelope, but every ladder keeps the highest resolution: it replaces the top rung (at ${formatBitrate(variant.intervalLowBps)}) at the lowest rate where its own curve matches that rung's decision quality, never under 88, raised further if the CAMBI limit needs it. The resolution it displaced can return lower down to fill a gap.`,
         variant: "secondary",
       };
+    case "target":
+      return {
+        label: "target",
+        title:
+          "The top rung, raised along its own curve toward a VMAF of 94 once every other rule had placed it, by at most ×2.5 of that rate and never past its samples. The list under the table gives the rate before and after.",
+        variant: "secondary",
+      };
     case "cambi":
       return {
         label: "cambi",

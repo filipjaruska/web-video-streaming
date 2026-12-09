@@ -429,7 +429,9 @@ public sealed class DerivedLadderVariant {
     /// The rule that put the rung at its bitrate: "lambda" (its λ point lies inside its admissible
     /// interval), or the bound it was clamped to — "window" (bottom of the window where its
     /// resolution is best), "cap" (the crossover above), "spacing" (×1.5 below the rung above) or
-    /// "floor" (the bitrate floor).
+    /// "floor" (the bitrate floor). Otherwise "cambi" (raised for the CAMBI limit), "gap" (inserted
+    /// into a wide gap), "top" (the highest resolution kept in the top slot) or "target" (the top
+    /// rung raised toward its VMAF target). <see cref="LadderDerivation.Placements"/> lists them all.
     /// </summary>
     [JsonPropertyName("placement")]
     public string? Placement { get; set; }
