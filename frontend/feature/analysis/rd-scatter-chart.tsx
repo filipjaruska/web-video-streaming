@@ -97,12 +97,13 @@ function StarMarker(props: {
 }
 
 /** Scatter shape for derived rungs. Recharts hands each symbol its Scatter's own `fill`. */
-function DerivedStar({ cx, cy, fill }: { cx?: number; cy?: number; fill?: string }) {
+// Recharts types a shape's fill as a colour or a fill object; this chart only ever passes a colour.
+function DerivedStar({ cx, cy, fill }: { cx?: number; cy?: number; fill?: unknown }) {
   return (
     <StarMarker
       cx={cx}
       cy={cy}
-      fill={fill}
+      fill={typeof fill === "string" ? fill : undefined}
       size={14}
       stroke="var(--chart-star-stroke)"
       strokeWidth={1.6}
