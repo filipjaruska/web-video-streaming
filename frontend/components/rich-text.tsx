@@ -14,6 +14,8 @@ export const RICH = {
   code: (chunks: ReactNode) => <code className="font-mono text-xs">{chunks}</code>,
   strong: (chunks: ReactNode) => <strong className="font-medium">{chunks}</strong>,
   em: (chunks: ReactNode) => <em>{chunks}</em>,
+  /** A key word picked out from muted text in the page's own colour. */
+  highlight: (chunks: ReactNode) => <strong className="text-foreground">{chunks}</strong>,
 };
 
 /** A `<link>` tag that points at a page of the app, in the page's language. */

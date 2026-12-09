@@ -1,10 +1,11 @@
 /**
  * The convex-hull ladder, drawn.
  *
-
  * Curves are generated rather than hand-drawn path data so the shape is actually a saturating
  * rate–quality curve, and so the selected points really do sit where the slope equals λ.
  */
+
+import { useTranslations } from "next-intl";
 
 const WIDTH = 460;
 const HEIGHT = 300;
@@ -106,6 +107,7 @@ function Star({ x, y }: { x: number; y: number }) {
 }
 
 export function HullDiagram() {
+  const t = useTranslations("HullDiagram");
   const operating = RUNGS.map((rung) => ({ rung, point: operatingPoint(rung) }));
 
   return (
@@ -114,7 +116,7 @@ export function HullDiagram() {
         viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
         className="w-full max-w-lg"
         role="img"
-        aria-label="Rate–quality curves for five resolutions, their upper envelope, and the operating point selected on each at a shared slope."
+        aria-label={t("label")}
       >
         <line
           x1={PAD.left}
@@ -194,7 +196,7 @@ export function HullDiagram() {
           textAnchor="middle"
           fill="var(--muted-foreground)"
         >
-          bitrate (log scale) →
+          {t("xAxis")}
         </text>
         <text
           x={-(PAD.top + PLOT_H / 2)}
@@ -204,14 +206,10 @@ export function HullDiagram() {
           fill="var(--muted-foreground)"
           transform="rotate(-90)"
         >
-          quality (VMAF)
+          {t("yAxis")}
         </text>
       </svg>
-      <figcaption className="text-xs text-muted-foreground">
-        Illustration. Each coloured line is one resolution&apos;s rate–quality curve, the thick grey
-        line the upper envelope. The dashed tangents share one slope λ; each star is where it
-        touches its curve, past which doubling the bitrate buys less than λ points of VMAF.
-      </figcaption>
+      <figcaption className="text-xs text-muted-foreground">{t("caption")}</figcaption>
     </figure>
   );
 }

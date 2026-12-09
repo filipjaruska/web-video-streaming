@@ -1,13 +1,14 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { useTranslations } from "next-intl";
 
 import { EmptyState } from "@/components/empty-state";
 import { DataCell, DataHead, DataRow, DataTable } from "@/components/ui/data-table";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { VmafChart } from "@/feature/analysis/vmaf-chart";
-import { formatBitrate, formatNumber, ladderLabel } from "@/lib/analysisFormat";
+import { useFormat, useLabels } from "@/hooks/useFormat";
 import {
   collectVmafEntries,
   pickPackagedWithVmaf,
@@ -58,6 +59,9 @@ export function PackagedVmaf({
   targets: AnalysisTarget[];
   durationSec?: number | null;
 }) {
+  const t = useTranslations("PackagedVmaf");
+  const fmt = useFormat();
+  const labels = useLabels();
   const packaged = pickPackagedWithVmaf(targets);
   const [ladderId, setLadderId] = useState<string | null>(null);
   const [format, setFormat] = useState<FormatKey | null>(null);
@@ -72,12 +76,7 @@ export function PackagedVmaf({
   const frames = useFrameSeries(routeId, ladder?.id, activeRung);
 
   if (!ladder || entries.length === 0) {
-    return (
-      <EmptyState title="No packaged VMAF yet">
-        Each ladder is scored as soon as it is packaged: the static one first, the derived ones
-        after their encode grids.
-      </EmptyState>
-    );
+    return <EmptyState title={t("emptyTitle")}>{t("emptyBody")}</EmptyState>;
   }
 
   return (
@@ -91,7 +90,7 @@ export function PackagedVmaf({
           >
             {packaged.map((target) => (
               <ToggleGroupItem key={target.id} value={target.id}>
-                {ladderLabel(target.ladderKind)}
+                {labels.ladder(target.ladderKind)}
               </ToggleGroupItem>
             ))}
           </ToggleGroup>
@@ -114,14 +113,19 @@ export function PackagedVmaf({
       <DataTable
         head={
           <tr className="border-b border-foreground/20">
-            <DataHead>Rung</DataHead>
-            {["Bitrate", "Mean VMAF", "Harmonic VMAF", "Min VMAF", "NEG harmonic", "CAMBI"].map(
-              (header) => (
-                <DataHead key={header} numeric>
-                  {header}
-                </DataHead>
-              ),
-            )}
+            <DataHead>{t("rung")}</DataHead>
+            {[
+              t("bitrate"),
+              t("meanVmaf"),
+              t("harmonicVmaf"),
+              t("minVmaf"),
+              t("negHarmonic"),
+              "CAMBI",
+            ].map((header) => (
+              <DataHead key={header} numeric>
+                {header}
+              </DataHead>
+            ))}
           </tr>
         }
       >
@@ -130,15 +134,15 @@ export function PackagedVmaf({
           return (
             <DataRow key={entry.label}>
               <DataCell>{entry.label}</DataCell>
-              <DataCell numeric>{formatBitrate(summary.bitrateBps)}</DataCell>
-              <DataCell numeric>{formatNumber(summary.mean)}</DataCell>
-              <DataCell numeric>{formatNumber(summary.harmonicMean)}</DataCell>
-              <DataCell numeric>{formatNumber(summary.min)}</DataCell>
+              <DataCell numeric>{fmt.bitrate(summary.bitrateBps)}</DataCell>
+              <DataCell numeric>{fmt.number(summary.mean)}</DataCell>
+              <DataCell numeric>{fmt.number(summary.harmonicMean)}</DataCell>
+              <DataCell numeric>{fmt.number(summary.min)}</DataCell>
               <DataCell numeric>
-                {formatNumber(entry.data.summaryByModel?.neg?.harmonicMean)}
+                {fmt.number(entry.data.summaryByModel?.neg?.harmonicMean)}
               </DataCell>
               <DataCell numeric last>
-                {formatNumber(summary.cambi)}
+                {fmt.number(summary.cambi)}
               </DataCell>
             </DataRow>
           );
@@ -151,7 +155,7 @@ export function PackagedVmaf({
             type="single"
             value={activeRung.label}
             onValueChange={(value) => value && setRung(value)}
-            aria-label="Rung"
+            aria-label={t("rung")}
           >
             {rungs.map((entry) => (
               <ToggleGroupItem key={entry.label} value={entry.label}>

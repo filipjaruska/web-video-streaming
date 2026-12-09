@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import type Hls from "hls.js";
+import { useTranslations } from "next-intl";
 import { Area, AreaChart, CartesianGrid, ReferenceLine, XAxis, YAxis } from "recharts";
 import type { AnalysisTreeNode, SitiSeriesData } from "@/lib/videoAnalysisApi";
 import {
@@ -9,7 +10,7 @@ import {
   downsampleSeries,
   scaleSeriesToDuration,
 } from "@/lib/analysisDownsample";
-import { formatSeconds } from "@/lib/analysisLabels";
+import { useFormat } from "@/hooks/useFormat";
 import { slugFilename } from "@/lib/csvExport";
 import { ExportCsvButton } from "@/components/export-csv-button";
 import { Figure } from "@/components/figure";
@@ -46,14 +47,18 @@ function stdDev(values: number[], average: number) {
   return Math.sqrt(variance);
 }
 
-function format(value: number) {
-  return value.toLocaleString("en-US", {
+type T = ReturnType<typeof useTranslations<"Siti">>;
+
+/** Up to four decimals, in the page's language. */
+function format(value: number, locale: string) {
+  return value.toLocaleString(locale === "cs" ? "cs-CZ" : "en-US", {
     maximumFractionDigits: 4,
     useGrouping: false,
   });
 }
 
-function buildStatsFromSeries(data: SitiSeriesData): AnalysisTreeNode {
+function buildStatsFromSeries(data: SitiSeriesData, t: T, locale: string): AnalysisTreeNode {
+  const f = (value: number) => format(value, locale);
   const siAvg = data.si.reduce((sum, value) => sum + value, 0) / Math.max(data.si.length, 1);
   const tiAvg = data.ti.reduce((sum, value) => sum + value, 0) / Math.max(data.ti.length, 1);
   const siMin = data.si.length ? Math.min(...data.si) : 0;
@@ -63,25 +68,17 @@ function buildStatsFromSeries(data: SitiSeriesData): AnalysisTreeNode {
 
   return {
     id: "siti",
-    label: "SI/TI Analysis",
+    label: t("stats.title"),
     meta: { source: "ffmpeg-siti", status: "completed", kind: "section" },
     children: [
-      { id: "siti.avg_si", label: "Average SI", value: format(siAvg) },
-      { id: "siti.max_si", label: "Max SI", value: format(siMax) },
-      { id: "siti.min_si", label: "Min SI", value: format(siMin) },
-      {
-        id: "siti.std_si",
-        label: "Std dev SI",
-        value: format(stdDev(data.si, siAvg)),
-      },
-      { id: "siti.avg_ti", label: "Average TI", value: format(tiAvg) },
-      { id: "siti.max_ti", label: "Max TI", value: format(tiMax) },
-      { id: "siti.min_ti", label: "Min TI", value: format(tiMin) },
-      {
-        id: "siti.std_ti",
-        label: "Std dev TI",
-        value: format(stdDev(data.ti, tiAvg)),
-      },
+      { id: "siti.avg_si", label: t("stats.avgSi"), value: f(siAvg) },
+      { id: "siti.max_si", label: t("stats.maxSi"), value: f(siMax) },
+      { id: "siti.min_si", label: t("stats.minSi"), value: f(siMin) },
+      { id: "siti.std_si", label: t("stats.sdSi"), value: f(stdDev(data.si, siAvg)) },
+      { id: "siti.avg_ti", label: t("stats.avgTi"), value: f(tiAvg) },
+      { id: "siti.max_ti", label: t("stats.maxTi"), value: f(tiMax) },
+      { id: "siti.min_ti", label: t("stats.minTi"), value: f(tiMin) },
+      { id: "siti.std_ti", label: t("stats.sdTi"), value: f(stdDev(data.ti, tiAvg)) },
     ],
   };
 }
@@ -132,12 +129,17 @@ function SitiStatsList({ node }: { node: AnalysisTreeNode }) {
 export function SitiChart({
   data,
   stats,
-  title = "SI and TI over time",
-  note = "ITU-T P.910, per frame of the source.",
+  title: titleProp,
+  note: noteProp,
   showStats = true,
   videoSrc,
-  videoLabel = "Preview",
+  videoLabel: videoLabelProp,
 }: SitiChartProps) {
+  const t = useTranslations("Siti");
+  const fmt = useFormat();
+  const title = titleProp ?? t("title");
+  const note = noteProp ?? t("note");
+  const videoLabel = videoLabelProp ?? t("preview");
   const hasSeries = !!data && data.si.length > 0;
   const [mediaDuration, setMediaDuration] = React.useState<number | null>(null);
 
@@ -154,10 +156,10 @@ export function SitiChart({
       return stats;
     }
     if (hasSeries && data) {
-      return buildStatsFromSeries(data);
+      return buildStatsFromSeries(data, t, fmt.locale);
     }
     return null;
-  }, [stats, data, hasSeries]);
+  }, [stats, data, hasSeries, t, fmt.locale]);
 
   const videoRef = React.useRef<HTMLVideoElement>(null);
   const hlsRef = React.useRef<Hls | null>(null);
@@ -165,7 +167,10 @@ export function SitiChart({
   const hoverTimeRef = React.useRef<number | null>(null);
   const isPointerDownRef = React.useRef(false);
   const [scrubTime, setScrubTime] = React.useState<number | null>(null);
-  const [previewError, setPreviewError] = React.useState<string | null>(null);
+  // The message key, translated at render, so the player effect does not depend on the language.
+  const [previewError, setPreviewError] = React.useState<
+    "hlsUnsupported" | "previewUnavailable" | null
+  >(null);
   const canScrub = Boolean(videoSrc) && hasSeries;
   const isHlsSrc = Boolean(videoSrc?.includes(".m3u8"));
 
@@ -278,7 +283,7 @@ export function SitiChart({
           if (video.canPlayType("application/vnd.apple.mpegurl")) {
             video.src = videoSrc;
           } else {
-            setPreviewError("HLS playback is not supported in this browser.");
+            setPreviewError("hlsUnsupported");
           }
           return;
         }
@@ -316,7 +321,7 @@ export function SitiChart({
           if (!error.fatal || cancelled) {
             return;
           }
-          setPreviewError("Preview unavailable: this rung could not be loaded.");
+          setPreviewError("previewUnavailable");
         });
       });
     } else {
@@ -461,7 +466,7 @@ export function SitiChart({
           tickMargin={8}
           minTickGap={32}
           fontSize={12}
-          tickFormatter={(value) => formatSeconds(Number(value))}
+          tickFormatter={(value) => fmt.seconds(Number(value))}
         />
         <YAxis tickLine={false} axisLine={false} width={36} fontSize={12} />
         <ChartTooltip
@@ -476,7 +481,10 @@ export function SitiChart({
                 if (!point) {
                   return null;
                 }
-                return `Frame ${point.frame ?? "—"} · ${formatSeconds(point.timeSec ?? 0)}`;
+                return t("frameAt", {
+                  frame: point.frame ?? "—",
+                  time: fmt.seconds(point.timeSec ?? 0),
+                });
               }}
               indicator="dot"
             />
@@ -510,7 +518,7 @@ export function SitiChart({
       </AreaChart>
     </ChartContainer>
   ) : (
-    <p className="text-sm text-muted-foreground">No SI/TI series yet.</p>
+    <p className="text-sm text-muted-foreground">{t("empty")}</p>
   );
 
   return (
@@ -568,11 +576,11 @@ export function SitiChart({
               />
             </div>
             <p className={`text-xs ${previewError ? "text-destructive" : "text-muted-foreground"}`}>
-              {previewError ??
+              {(previewError && t(previewError)) ??
                 (scrubTime != null
-                  ? `${videoLabel} at ${formatSeconds(scrubTime)}`
+                  ? t("previewAt", { label: videoLabel, time: fmt.seconds(scrubTime) })
                   : canScrub
-                    ? "Click or drag on the graph to find a frame."
+                    ? t("scrubHint")
                     : videoLabel)}
             </p>
           </div>

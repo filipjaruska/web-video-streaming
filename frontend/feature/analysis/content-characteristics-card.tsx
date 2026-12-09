@@ -1,9 +1,10 @@
 "use client";
 
 import * as React from "react";
+import { useTranslations } from "next-intl";
 
 import { MetricTile, MetricTileGrid } from "@/components/metric-tiles";
-import { formatNumber, formatPercent } from "@/lib/analysisFormat";
+import { useFormat } from "@/hooks/useFormat";
 import { populationStdDev } from "@/lib/results/report";
 import type { AnalysisSeriesDocument } from "@/lib/videoAnalysisApi";
 
@@ -26,6 +27,8 @@ export function ContentCharacteristicsCard({
   series?: AnalysisSeriesDocument;
   durationSec?: number | null;
 }) {
+  const t = useTranslations("Content");
+  const fmt = useFormat();
   const siti = series?.siti;
   const figures = React.useMemo(
     () => ({
@@ -45,36 +48,36 @@ export function ContentCharacteristicsCard({
     <div className="space-y-3">
       <MetricTileGrid columns={3} className="lg:grid-cols-6">
         <MetricTile
-          value={formatNumber(figures.siMean)}
-          label="Mean SI"
-          title="Spatial information (ITU-T P.910): edge energy per frame."
+          value={fmt.number(figures.siMean)}
+          label={t("meanSi")}
+          title={t("meanSiHint")}
         />
-        <MetricTile value={formatNumber(figures.siSd)} label="SI SD" />
+        <MetricTile value={fmt.number(figures.siSd)} label={t("siSd")} />
         <MetricTile
-          value={formatNumber(figures.tiMean)}
-          label="Mean TI"
-          title="Temporal information (ITU-T P.910): difference from the previous frame."
+          value={fmt.number(figures.tiMean)}
+          label={t("meanTi")}
+          title={t("meanTiHint")}
         />
-        <MetricTile value={formatNumber(figures.tiSd)} label="TI SD" />
+        <MetricTile value={fmt.number(figures.tiSd)} label={t("tiSd")} />
         <MetricTile
-          value={duplicateShare != null ? formatPercent(duplicateShare) : "—"}
-          label="Duplicate frames"
-          title={`Share of frames with TI below ${DUPLICATE_TI_THRESHOLD}.`}
+          value={duplicateShare != null ? fmt.percent(duplicateShare) : "—"}
+          label={t("duplicates")}
+          title={t("duplicatesHint", { threshold: DUPLICATE_TI_THRESHOLD })}
         />
         <MetricTile
-          value={formatNumber(sourceCambi)}
-          label="Source CAMBI"
+          value={fmt.number(sourceCambi)}
+          label={t("sourceCambi")}
           title={
             series?.sourceCambiMax != null
-              ? `Banding already in the source, 0 is none. Worst frame ${formatNumber(series.sourceCambiMax)}.`
-              : "Banding already in the source, 0 is none."
+              ? t("sourceCambiWorst", { worst: fmt.number(series.sourceCambiMax) })
+              : t("sourceCambiHint")
           }
         />
       </MetricTileGrid>
       <p className="text-xs text-muted-foreground">
-        Measured on the source before encoding
-        {frames > 0 ? `, ${frames.toLocaleString("en")} frames` : ""}
-        {durationSec != null ? ` over ${durationSec.toFixed(1)} s` : ""}. SD is over every frame.
+        {durationSec != null
+          ? t("measuredOver", { frames, duration: fmt.toFixed(durationSec, 1) })
+          : t("measured", { frames })}
       </p>
     </div>
   );

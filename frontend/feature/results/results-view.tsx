@@ -1,4 +1,5 @@
 import { Fragment } from "react";
+import { useTranslations } from "next-intl";
 
 import { EmptyState } from "@/components/empty-state";
 import { ErrorBanner } from "@/components/error-banner";
@@ -6,8 +7,9 @@ import { ExportCsvButton } from "@/components/export-csv-button";
 import { Figure } from "@/components/figure";
 import { Section } from "@/components/section";
 import { DataCell, DataHead, DataRow, DataTable } from "@/components/ui/data-table";
-import { ladderLabel } from "@/lib/analysisFormat";
-import { NETWORK_PROFILE_CSV_IDS, NETWORK_PROFILE_SHORT } from "@/lib/benchmark/types";
+import { useFormat, useLabels } from "@/hooks/useFormat";
+import { NETWORK_PROFILE_CSV_IDS } from "@/lib/benchmark/types";
+import type { Format } from "@/lib/localeFormat";
 import {
   HEIGHTS,
   LADDERS,
@@ -17,23 +19,23 @@ import {
   type LadderFigures,
   type PerProtocol,
   type Rule,
-  type ScoreGroup,
   type ScoreMetric,
 } from "@/lib/results/report";
-import { fixed, mbps, multiple, pair, percent, signed, small } from "@/lib/results/format";
+import { pair } from "@/lib/results/format";
 
 import { LadderDeliveryFigure } from "./ladder-delivery-figure";
 import { Delta, VideoLink } from "./results-cells";
 import { SavingsChart, SiTiPlaneChart, SteadyStateChart, TuningByCrfChart } from "./results-charts";
 
-export const RESULT_SECTIONS = [
-  { id: "summary", title: "Summary" },
-  { id: "content", title: "Content characteristics" },
-  { id: "ladders", title: "Ladder design and comparison" },
-  { id: "tuning", title: "Codec tuning for animation" },
-  { id: "overhead", title: "Computational overhead" },
-  { id: "playback", title: "Protocols and ABR" },
-  { id: "variable", title: "Variable network" },
+/** The page's sections in order; their titles are the `Results.section` messages. */
+export const RESULT_SECTION_IDS = [
+  "summary",
+  "content",
+  "ladders",
+  "tuning",
+  "overhead",
+  "playback",
+  "variable",
 ] as const;
 
 function csv(label: string, headers: string[], rows: Array<Array<string | number | null>>) {
@@ -52,8 +54,9 @@ function perProtocol(values: PerProtocol, format: (value: number | null) => stri
 }
 
 export function ResultsView({ report }: { report: ResultsReport }) {
+  const t = useTranslations("Results");
   if (report.videos.length === 0) {
-    return <EmptyState title="No videos yet">Upload a video to see results here.</EmptyState>;
+    return <EmptyState title={t("emptyTitle")}>{t("emptyBody")}</EmptyState>;
   }
 
   const failedToLoad = report.videos.filter((video) => video.errors.length > 0);
@@ -62,7 +65,7 @@ export function ResultsView({ report }: { report: ResultsReport }) {
     <div className="space-y-2">
       {failedToLoad.length > 0 && (
         <ErrorBanner
-          title="Some data could not be loaded"
+          title={t("loadErrors")}
           message={failedToLoad
             .map((video) => `${video.title}: ${video.errors.join("; ")}`)
             .join(" · ")}
@@ -79,33 +82,31 @@ export function ResultsView({ report }: { report: ResultsReport }) {
   );
 }
 
-const SCORE_GROUP_LABELS: Record<ScoreGroup, string> = {
-  equalQuality: "Bitrate at equal quality",
-  topRung: "Top rung, as packaged",
-  fourG: "4G, throughput rule, steady state",
-  threeG: "3G, throughput rule, whole session",
-  variable: "Variable network, hybrid rule",
-  cost: "Processing cost",
-};
-
-const SCORE_METRICS: Record<
-  ScoreMetric,
-  { label: string; format: (value: number | null) => string }
-> = {
-  bdRate: { label: "BD-rate against static (%)", format: (value) => signed(value) },
-  bitrate: { label: "Bitrate (Mb/s)", format: mbps },
-  vmaf: { label: "VMAF", format: (value) => fixed(value) },
-  cambi: { label: "CAMBI", format: (value) => fixed(value) },
-  stall: { label: "Stalled (s)", format: (value) => fixed(value, 1) },
-  cost: { label: "Multiple of the static encode and package", format: multiple },
-};
+/** How each scorecard metric is written; its name is the `Results.metric` message. */
+function formatScore(metric: ScoreMetric, value: number | null, fmt: Format["table"]): string {
+  switch (metric) {
+    case "bdRate":
+      return fmt.signed(value);
+    case "bitrate":
+      return fmt.mbps(value);
+    case "stall":
+      return fmt.fixed(value, 1);
+    case "cost":
+      return fmt.multiple(value);
+    default:
+      return fmt.fixed(value);
+  }
+}
 
 function SummarySection({ report }: { report: ResultsReport }) {
+  const t = useTranslations("Results");
+  const fmt = useFormat().table;
+  const labels = useLabels();
   return (
     <Section
       id="summary"
-      title="Summary"
-      description="Each video's three ladders side by side: what they cost at equal quality, what their top rung measures, what viewers receive on constrained and variable networks, and what they take to produce. Every value is absolute, and each row says which direction is better."
+      title={t("section.summary")}
+      description={t("summary.description")}
       actions={csv(
         "summary",
         ["video", "group", "metric", "better", "static", "content_adaptive", "animation_optimised"],
@@ -135,7 +136,7 @@ function SummarySection({ report }: { report: ResultsReport }) {
                   <DataHead />
                   {LADDERS.map((ladder) => (
                     <DataHead key={ladder} numeric className="whitespace-normal">
-                      {ladderLabel(ladder)}
+                      {labels.ladder(ladder)}
                     </DataHead>
                   ))}
                 </tr>
@@ -150,20 +151,20 @@ function SummarySection({ report }: { report: ResultsReport }) {
                         scope="colgroup"
                         className="pt-3 pb-1 text-left text-xs font-medium"
                       >
-                        {SCORE_GROUP_LABELS[row.group]}
+                        {t(`group.${row.group}`)}
                       </th>
                     </tr>
                   )}
                   <DataRow>
                     <DataCell mono={false} className="text-xs">
-                      {SCORE_METRICS[row.metric].label}
+                      {t(`metric.${row.metric}`)}
                       <span className="block text-[11px] leading-3 text-muted-foreground">
-                        {row.better === "higher" ? "higher is better" : "lower is better"}
+                        {row.better === "higher" ? t("higherBetter") : t("lowerBetter")}
                       </span>
                     </DataCell>
                     {LADDERS.map((ladder) => (
                       <DataCell key={ladder} numeric>
-                        {SCORE_METRICS[row.metric].format(row.values[ladder])}
+                        {formatScore(row.metric, row.values[ladder], fmt)}
                       </DataCell>
                     ))}
                   </DataRow>
@@ -173,23 +174,21 @@ function SummarySection({ report }: { report: ResultsReport }) {
           </Figure>
         ))}
       </div>
-      <p className="text-xs leading-relaxed text-muted-foreground">
-        Top rungs are measured on the packaged rung; the 4G and 3G bitrates are time-weighted over
-        the whole session, the steady-state VMAF leaves out the first 6 s segment. Content-adaptive
-        cost is its own grid, derivation, encode and package; animation-optimised is the production
-        path. Both protocols and all repetitions averaged. A dash means not measured.
-      </p>
+      <p className="text-xs leading-relaxed text-muted-foreground">{t("summary.note")}</p>
     </Section>
   );
 }
 
 function ContentSection({ report }: { report: ResultsReport }) {
+  const t = useTranslations("Results");
+  const fmt = useFormat().table;
+  const labels = useLabels();
   return (
-    <Section id="content" title="Content characteristics">
+    <Section id="content" title={t("section.content")}>
       <Figure
-        title="Content of the test videos"
-        description="How demanding each source is to encode: SI is the detail within a frame, TI how much changes from one frame to the next, each with its spread over the video. Duplicate frames is the share of frames that repeat the previous one, and source CAMBI the banding already in the source. Lower SI and TI make a video cheaper to encode."
-        note="Measured on each source before encoding. SD is over every frame of the video."
+        title={t("content.title")}
+        description={t("content.description")}
+        note={t("content.note")}
         actions={csv(
           "content",
           [
@@ -215,13 +214,13 @@ function ContentSection({ report }: { report: ResultsReport }) {
         <DataTable
           head={
             <tr className="border-b border-foreground/20">
-              <DataHead>Video</DataHead>
-              <DataHead numeric>Mean SI</DataHead>
-              <DataHead numeric>SI SD</DataHead>
-              <DataHead numeric>Mean TI</DataHead>
-              <DataHead numeric>TI SD</DataHead>
-              <DataHead numeric>Duplicate frames</DataHead>
-              <DataHead numeric>Source CAMBI</DataHead>
+              <DataHead>{t("video")}</DataHead>
+              <DataHead numeric>{t("content.meanSi")}</DataHead>
+              <DataHead numeric>{t("content.siSd")}</DataHead>
+              <DataHead numeric>{t("content.meanTi")}</DataHead>
+              <DataHead numeric>{t("content.tiSd")}</DataHead>
+              <DataHead numeric>{t("content.duplicates")}</DataHead>
+              <DataHead numeric>{t("content.sourceCambi")}</DataHead>
             </tr>
           }
         >
@@ -230,29 +229,25 @@ function ContentSection({ report }: { report: ResultsReport }) {
               <DataCell mono={false}>
                 <VideoLink routeId={row.routeId} title={row.title} />
               </DataCell>
-              <DataCell numeric>{fixed(row.siMean)}</DataCell>
-              <DataCell numeric>{fixed(row.siStdDev)}</DataCell>
-              <DataCell numeric>{fixed(row.tiMean)}</DataCell>
-              <DataCell numeric>{fixed(row.tiStdDev)}</DataCell>
-              <DataCell numeric>{percent(row.duplicateFrameShare)}</DataCell>
-              <DataCell numeric>{small(row.sourceCambi)}</DataCell>
+              <DataCell numeric>{fmt.fixed(row.siMean)}</DataCell>
+              <DataCell numeric>{fmt.fixed(row.siStdDev)}</DataCell>
+              <DataCell numeric>{fmt.fixed(row.tiMean)}</DataCell>
+              <DataCell numeric>{fmt.fixed(row.tiStdDev)}</DataCell>
+              <DataCell numeric>{fmt.percent(row.duplicateFrameShare)}</DataCell>
+              <DataCell numeric>{fmt.small(row.sourceCambi)}</DataCell>
             </DataRow>
           ))}
         </DataTable>
       </Figure>
 
-      <Figure
-        title="Videos in the SI–TI plane"
-        description="Each video placed by its mean SI and TI. The shaded corner is where ITU-T P.910 places live action, the content generic ladders are designed for."
-        note="Shaded: the region ITU-T P.910 gives for live action (SI above 80, TI above 20)."
-      >
+      <Figure title={t("plane.title")} description={t("plane.description")} note={t("plane.note")}>
         <SiTiPlaneChart rows={report.content} />
       </Figure>
 
       <Figure
-        title="Source file over progressive download"
-        description="The untouched source file downloaded progressively, at one quality with no ladder: time to the first frame and the share of the session spent buffering, on each network. The reference the adaptive ladders are compared with."
-        note="Startup (ms) / buffering ratio, mean over the repetitions."
+        title={t("progressive.title")}
+        description={t("progressive.description")}
+        note={t("progressive.note")}
         actions={csv(
           "progressive",
           ["video", "network", "startup_ms", "buffering_ratio"],
@@ -269,10 +264,10 @@ function ContentSection({ report }: { report: ResultsReport }) {
         <DataTable
           head={
             <tr className="border-b border-foreground/20">
-              <DataHead>Video</DataHead>
+              <DataHead>{t("video")}</DataHead>
               {PROFILES.map((profile) => (
                 <DataHead key={profile} numeric>
-                  {NETWORK_PROFILE_SHORT[profile]}
+                  {labels.profile(profile)}
                 </DataHead>
               ))}
             </tr>
@@ -288,7 +283,7 @@ function ContentSection({ report }: { report: ResultsReport }) {
                 return (
                   <DataCell key={profile} numeric>
                     {cell
-                      ? pair(`${fixed(cell.startupMs, 0)} ms`, percent(cell.bufferingRatio))
+                      ? pair(`${fmt.fixed(cell.startupMs, 0)} ms`, fmt.percent(cell.bufferingRatio))
                       : "—"}
                   </DataCell>
                 );
@@ -325,12 +320,14 @@ function ladderCells(figures: LadderFigures | null) {
 }
 
 function LadderSection({ report }: { report: ResultsReport }) {
+  const t = useTranslations("Results");
+  const labels = useLabels();
   return (
-    <Section id="ladders" title="Ladder design and comparison">
+    <Section id="ladders" title={t("section.ladders")}>
       <Figure
-        title="Derived ladders against the static ladder"
-        description="How much each derived ladder saves against the static one. BD-rate is the average bitrate difference at equal quality over the range both ladders cover; the VMAF ≥ 60 column limits that to the qualities viewers are normally served. BD-VMAF is the average quality difference at equal bitrate."
-        note="Rungs: static / content-adaptive / animation-optimised. Each figure is the derived ladder against static. BD-rate: negative is better, a saving at equal quality. BD-VMAF: positive is better, more quality at equal bitrate. Green favours the derived ladder, red the static one. Akima interpolation, PCHIP where Akima is not monotone."
+        title={t("ladders.title")}
+        description={t("ladders.description")}
+        note={t("ladders.note")}
         actions={csv(
           "ladders",
           [
@@ -363,27 +360,27 @@ function LadderSection({ report }: { report: ResultsReport }) {
           head={
             <>
               <tr>
-                <DataHead rowSpan={2}>Video</DataHead>
+                <DataHead rowSpan={2}>{t("video")}</DataHead>
                 <DataHead rowSpan={2} numeric>
-                  Rungs
+                  {t("ladders.rungs")}
                 </DataHead>
                 <DataHead colSpan={3} className="border-b text-center">
-                  {ladderLabel("dynamic")} − static
+                  {t("ladders.minusStatic", { ladder: labels.ladder("dynamic") })}
                 </DataHead>
                 <DataHead colSpan={3} className="border-b text-center">
-                  {ladderLabel("animation")} − static
+                  {t("ladders.minusStatic", { ladder: labels.ladder("animation") })}
                 </DataHead>
               </tr>
               <tr className="border-b border-foreground/20">
                 {["dynamic", "animation"].flatMap((ladder) => [
                   <DataHead key={`${ladder}-full`} numeric className="whitespace-normal">
-                    BD-rate (%), negative is better
+                    {t("ladders.bdRate")}
                   </DataHead>,
                   <DataHead key={`${ladder}-60`} numeric className="whitespace-normal">
-                    BD-rate, VMAF ≥ 60, negative is better
+                    {t("ladders.bdRate60")}
                   </DataHead>,
                   <DataHead key={`${ladder}-vmaf`} numeric className="whitespace-normal">
-                    BD-VMAF, positive is better
+                    {t("ladders.bdVmaf")}
                   </DataHead>,
                 ])}
               </tr>
@@ -408,9 +405,9 @@ function LadderSection({ report }: { report: ResultsReport }) {
       </Figure>
 
       <Figure
-        title="Bitrate saving of the derived ladders against temporal complexity"
-        description="Each derived ladder's bitrate saving plotted against the video's mean TI, to show how the saving relates to the amount of motion."
-        note="Saving is the full-range BD-rate against static with the sign flipped: positive is better."
+        title={t("savings.title")}
+        description={t("savings.description")}
+        note={t("savings.note")}
       >
         <SavingsChart points={report.savings} />
       </Figure>
@@ -419,12 +416,13 @@ function LadderSection({ report }: { report: ResultsReport }) {
 }
 
 function TuningSection({ report }: { report: ResultsReport }) {
+  const t = useTranslations("Results");
   return (
-    <Section id="tuning" title="Codec tuning for animation">
+    <Section id="tuning" title={t("section.tuning")}>
       <Figure
-        title="Effect of -tune animation over paired encode-grid samples"
-        description="What x264's -tune animation changes when nothing else does: pairs of encodes at the same resolution and CRF, default against tuned. ΔVMAF and ΔCAMBI are the average differences in quality and banding; BD-rate compares the two settings' rate–quality curves."
-        note="n is the number of pairs at the same resolution and CRF; ΔVMAF (mean over frames) and ΔCAMBI are means over them. Green favours tuning, red the default setting. BD-rate is tuned against default, fitted per resolution over both grids' curves (Akima); the mean is over resolutions."
+        title={t("tuning.title")}
+        description={t("tuning.description")}
+        note={t("tuning.note")}
         actions={csv(
           "tuning",
           [
@@ -449,18 +447,18 @@ function TuningSection({ report }: { report: ResultsReport }) {
           head={
             <>
               <tr>
-                <DataHead rowSpan={2}>Video</DataHead>
+                <DataHead rowSpan={2}>{t("video")}</DataHead>
                 <DataHead rowSpan={2} numeric>
                   n
                 </DataHead>
                 <DataHead rowSpan={2} numeric className="whitespace-normal">
-                  ΔVMAF, tuned − default, higher is better
+                  {t("tuning.deltaVmaf")}
                 </DataHead>
                 <DataHead rowSpan={2} numeric className="whitespace-normal">
-                  ΔCAMBI, tuned − default, lower is better
+                  {t("tuning.deltaCambi")}
                 </DataHead>
                 <DataHead colSpan={HEIGHTS.length + 1} className="border-b text-center">
-                  BD-rate (%), tuned against default, negative is better
+                  {t("tuning.bdRate")}
                 </DataHead>
               </tr>
               <tr className="border-b border-foreground/20">
@@ -469,7 +467,7 @@ function TuningSection({ report }: { report: ResultsReport }) {
                     {height}p
                   </DataHead>
                 ))}
-                <DataHead numeric>Mean</DataHead>
+                <DataHead numeric>{t("tuning.mean")}</DataHead>
               </tr>
             </>
           }
@@ -501,16 +499,16 @@ function TuningSection({ report }: { report: ResultsReport }) {
 
       <div className="grid gap-8 lg:grid-cols-2">
         <Figure
-          title="Change in VMAF from tuning against CRF"
-          description="The quality change from tuning at each CRF, averaged over the resolutions. Above zero, the tuned encode scores higher."
-          note="Tuned − default, higher is better. Mean over the resolutions, at the CRFs where both grids encoded every resolution."
+          title={t("tuning.vmafTitle")}
+          description={t("tuning.vmafDescription")}
+          note={t("tuning.vmafNote")}
         >
           <TuningByCrfChart series={report.tuningByCrf} metric="vmafDelta" />
         </Figure>
         <Figure
-          title="Change in CAMBI from tuning against CRF"
-          description="The banding change from tuning at each CRF, averaged over the resolutions. Above zero, the tuned encode bands more."
-          note="Tuned − default, lower is better: positive means more banding with tuning."
+          title={t("tuning.cambiTitle")}
+          description={t("tuning.cambiDescription")}
+          note={t("tuning.cambiNote")}
         >
           <TuningByCrfChart series={report.tuningByCrf} metric="cambiDelta" />
         </Figure>
@@ -520,12 +518,14 @@ function TuningSection({ report }: { report: ResultsReport }) {
 }
 
 function OverheadSection({ report }: { report: ResultsReport }) {
+  const t = useTranslations("Results");
+  const fmt = useFormat().table;
   return (
-    <Section id="overhead" title="Computational overhead">
+    <Section id="overhead" title={t("section.overhead")}>
       <Figure
-        title="Relative cost of the processing phases"
-        description="Processing time of each phase as a multiple of encoding and packaging the static ladder. The production path is what a service would run to ship the animation-optimised ladder; analysis done only for these measurements is left out."
-        note="Multiples of encoding and packaging the static ladder of the same video. The production path is both grids, the derivation, and encoding plus packaging the animation-optimised ladder."
+        title={t("overhead.title")}
+        description={t("overhead.description")}
+        note={t("overhead.note")}
         actions={csv(
           "overhead",
           [
@@ -551,12 +551,12 @@ function OverheadSection({ report }: { report: ResultsReport }) {
         <DataTable
           head={
             <tr className="border-b border-foreground/20">
-              <DataHead>Video</DataHead>
-              <DataHead numeric>Grid samples (default / tuned)</DataHead>
-              <DataHead numeric>Default grid</DataHead>
-              <DataHead numeric>Tuned grid</DataHead>
-              <DataHead numeric>Ladder encode and package</DataHead>
-              <DataHead numeric>Production path</DataHead>
+              <DataHead>{t("video")}</DataHead>
+              <DataHead numeric>{t("overhead.samples")}</DataHead>
+              <DataHead numeric>{t("overhead.defaultGrid")}</DataHead>
+              <DataHead numeric>{t("overhead.tunedGrid")}</DataHead>
+              <DataHead numeric>{t("overhead.ladderEncode")}</DataHead>
+              <DataHead numeric>{t("overhead.productionPath")}</DataHead>
             </tr>
           }
         >
@@ -568,11 +568,11 @@ function OverheadSection({ report }: { report: ResultsReport }) {
               <DataCell numeric>
                 {pair(String(row.samplesDefault ?? "—"), String(row.samplesTuned ?? "—"))}
               </DataCell>
-              <DataCell numeric>{multiple(row.defaultGrid)}</DataCell>
-              <DataCell numeric>{multiple(row.tunedGrid)}</DataCell>
-              <DataCell numeric>{multiple(row.ladderEncode)}</DataCell>
+              <DataCell numeric>{fmt.multiple(row.defaultGrid)}</DataCell>
+              <DataCell numeric>{fmt.multiple(row.tunedGrid)}</DataCell>
+              <DataCell numeric>{fmt.multiple(row.ladderEncode)}</DataCell>
               <DataCell numeric className="font-semibold">
-                {multiple(row.productionPath)}
+                {fmt.multiple(row.productionPath)}
               </DataCell>
             </DataRow>
           ))}
@@ -584,23 +584,26 @@ function OverheadSection({ report }: { report: ResultsReport }) {
 
 const RULES: Rule[] = ["throughput", "hybrid", "buffer"];
 
-function firstSegmentText(segment: FirstSegment | null): string {
+function firstSegmentText(segment: FirstSegment | null, fmt: Format["table"]): string {
   return segment
-    ? pair(segment.heights.map((height) => `${height}p`).join(", "), fixed(segment.vmaf))
+    ? pair(segment.heights.map((height) => `${height}p`).join(", "), fmt.fixed(segment.vmaf))
     : "—";
 }
 
 function PlaybackSection({ report }: { report: ResultsReport }) {
+  const t = useTranslations("Results");
+  const fmt = useFormat().table;
+  const labels = useLabels();
   return (
     <Section
       id="playback"
-      title="Protocols and ABR"
-      description={`${report.runs.total} playback runs over all videos${report.runs.failed > 0 ? `; ${report.runs.failed} did not start and are left out of the means` : ""}.`}
+      title={t("section.playback")}
+      description={t("playback.runs", { total: report.runs.total, failed: report.runs.failed })}
     >
       <Figure
-        title="Delivered quality, HLS against DASH"
-        description="Whether the protocol changes the quality delivered when ladder, rule and network are the same: HLS minus DASH for the throughput and hybrid rules on each network. Values near zero mean both protocols play the ladder alike."
-        note="HLS − DASH in points of time-weighted harmonic VMAF over the session, as throughput / hybrid rule. Positive means higher quality over HLS."
+        title={t("playback.protocolsTitle")}
+        description={t("playback.protocolsDescription")}
+        note={t("playback.protocolsNote")}
         actions={csv(
           "protocols",
           ["video", "ladder", "network", "throughput_hls_minus_dash", "hybrid_hls_minus_dash"],
@@ -619,16 +622,16 @@ function PlaybackSection({ report }: { report: ResultsReport }) {
           head={
             <>
               <tr>
-                <DataHead rowSpan={2}>Video</DataHead>
-                <DataHead rowSpan={2}>Ladder</DataHead>
+                <DataHead rowSpan={2}>{t("video")}</DataHead>
+                <DataHead rowSpan={2}>{t("ladder")}</DataHead>
                 <DataHead colSpan={PROFILES.length} className="border-b text-center">
-                  HLS − DASH (throughput / hybrid), positive favours HLS
+                  {t("playback.protocolsHead")}
                 </DataHead>
               </tr>
               <tr className="border-b border-foreground/20">
                 {PROFILES.map((profile) => (
                   <DataHead key={profile} numeric>
-                    {NETWORK_PROFILE_SHORT[profile]}
+                    {labels.profile(profile)}
                   </DataHead>
                 ))}
               </tr>
@@ -641,13 +644,13 @@ function PlaybackSection({ report }: { report: ResultsReport }) {
                 {row.ladder === "static" && <VideoLink routeId={row.routeId} title={row.title} />}
               </DataCell>
               <DataCell mono={false} className="text-muted-foreground">
-                {ladderLabel(row.ladder)}
+                {labels.ladder(row.ladder)}
               </DataCell>
               {PROFILES.map((profile) => (
                 <DataCell key={profile} numeric>
                   {pair(
-                    signed(row.byProfile[profile].throughput),
-                    signed(row.byProfile[profile].hybrid),
+                    fmt.signed(row.byProfile[profile].throughput),
+                    fmt.signed(row.byProfile[profile].hybrid),
                   )}
                 </DataCell>
               ))}
@@ -694,9 +697,9 @@ function PlaybackSection({ report }: { report: ResultsReport }) {
       />
 
       <Figure
-        title="First segment by ladder"
-        description="The rung each ladder starts on, with its measured quality, on 4G with the throughput rule. This first segment is what separates the whole-session figures from the steady-state ones."
-        note="Height / measured harmonic VMAF of the rung, both protocols averaged; two heights mean the protocols or repetitions opened on different rungs. Players start from the default 2 Mb/s estimate and a rung must declare at most 90 % of it, so a ladder whose low rungs have high peaks starts its first segment lower. That is why whole-session and steady-state differences can disagree, as on Gurren Lagann."
+        title={t("playback.firstTitle")}
+        description={t("playback.firstDescription")}
+        note={t("playback.firstNote")}
         actions={csv(
           "first-segment",
           ["video", ...LADDERS.flatMap((ladder) => [`${ladder}_height`, `${ladder}_vmaf`])],
@@ -712,10 +715,10 @@ function PlaybackSection({ report }: { report: ResultsReport }) {
         <DataTable
           head={
             <tr className="border-b border-foreground/20">
-              <DataHead>Video</DataHead>
+              <DataHead>{t("video")}</DataHead>
               {LADDERS.map((ladder) => (
                 <DataHead key={ladder} numeric>
-                  {ladderLabel(ladder)}
+                  {labels.ladder(ladder)}
                 </DataHead>
               ))}
             </tr>
@@ -728,7 +731,7 @@ function PlaybackSection({ report }: { report: ResultsReport }) {
               </DataCell>
               {LADDERS.map((ladder) => (
                 <DataCell key={ladder} numeric>
-                  {firstSegmentText(row.ladders[ladder])}
+                  {firstSegmentText(row.ladders[ladder], fmt)}
                 </DataCell>
               ))}
             </DataRow>
@@ -737,9 +740,9 @@ function PlaybackSection({ report }: { report: ResultsReport }) {
       </Figure>
 
       <Figure
-        title="Derived ladders against static, whole session and steady state"
-        description="Each derived ladder minus static on 4G with the throughput rule, per video. A difference between a ladder's two bars comes from the first segment, which the player often fetches at a lower rung."
-        note="Derived ladder − static in points of time-weighted harmonic VMAF, higher is better. Throughput rule, 4G profile. Steady state leaves out the first 6 s segment."
+        title={t("playback.steadyTitle")}
+        description={t("playback.steadyDescription")}
+        note={t("playback.steadyNote")}
       >
         <SteadyStateChart points={report.steadyState} />
       </Figure>
@@ -747,19 +750,18 @@ function PlaybackSection({ report }: { report: ResultsReport }) {
   );
 }
 
-const VARIABLE_RULES: Array<{ rule: Rule; label: string }> = [
-  { rule: "hybrid", label: "Hybrid rule" },
-  { rule: "throughput", label: "Throughput rule" },
-  { rule: "buffer", label: "Buffer rule" },
-];
+const VARIABLE_RULES: Rule[] = ["hybrid", "throughput", "buffer"];
 
 function VariableSection({ report }: { report: ResultsReport }) {
+  const t = useTranslations("Results");
+  const fmt = useFormat().table;
+  const labels = useLabels();
   return (
-    <Section id="variable" title="Variable network">
+    <Section id="variable" title={t("section.variable")}>
       <Figure
-        title="Hybrid against throughput and buffer over 4G, 3G and back to 4G"
-        description="Each ladder on a connection that drops from 4G to 3G and recovers, under the optimised hybrid rule and the two rules it is built from. Hybrid follows the throughput estimate while the buffer is short and hands over to the buffer rule once it is healthy, so each rule decides where it is strong. It also reads the real size and quality of every segment."
-        note="Values as HLS / DASH, mean over the repetitions. Target buffer 8 s; hybrid hands over to the buffer rule once the buffer is half full and takes control back below a quarter. Buffering and stalled time: lower is better. VMAF is time-weighted harmonic over the session: higher is better."
+        title={t("variable.title")}
+        description={t("variable.description")}
+        note={t("variable.note")}
         actions={csv(
           "variable",
           [
@@ -813,21 +815,21 @@ function VariableSection({ report }: { report: ResultsReport }) {
           head={
             <>
               <tr>
-                <DataHead rowSpan={2}>Video</DataHead>
-                <DataHead rowSpan={2}>Ladder</DataHead>
-                {VARIABLE_RULES.map(({ rule, label }) => (
+                <DataHead rowSpan={2}>{t("video")}</DataHead>
+                <DataHead rowSpan={2}>{t("ladder")}</DataHead>
+                {VARIABLE_RULES.map((rule) => (
                   <DataHead key={rule} colSpan={3} className="border-b text-center">
-                    {label}
+                    {t(`variable.rule.${rule}`)}
                   </DataHead>
                 ))}
               </tr>
               <tr className="border-b border-foreground/20">
-                {VARIABLE_RULES.flatMap(({ rule }) => [
+                {VARIABLE_RULES.flatMap((rule) => [
                   <DataHead key={`${rule}-buffering`} numeric>
-                    Buffering (%)
+                    {t("variable.buffering")}
                   </DataHead>,
                   <DataHead key={`${rule}-stall`} numeric>
-                    Stalled (s)
+                    {t("variable.stalled")}
                   </DataHead>,
                   <DataHead key={`${rule}-vmaf`} numeric>
                     VMAF
@@ -843,17 +845,17 @@ function VariableSection({ report }: { report: ResultsReport }) {
                 {row.ladder === "static" && <VideoLink routeId={row.routeId} title={row.title} />}
               </DataCell>
               <DataCell mono={false} className="text-muted-foreground">
-                {ladderLabel(row.ladder)}
+                {labels.ladder(row.ladder)}
               </DataCell>
-              {VARIABLE_RULES.flatMap(({ rule }) => [
+              {VARIABLE_RULES.flatMap((rule) => [
                 <DataCell key={`${rule}-buffering`} numeric>
-                  {perProtocol(row[rule].bufferingPercent, (value) => fixed(value, 1))}
+                  {perProtocol(row[rule].bufferingPercent, (value) => fmt.fixed(value, 1))}
                 </DataCell>,
                 <DataCell key={`${rule}-stall`} numeric>
-                  {perProtocol(row[rule].stallSec, (value) => fixed(value, 1))}
+                  {perProtocol(row[rule].stallSec, (value) => fmt.fixed(value, 1))}
                 </DataCell>,
                 <DataCell key={`${rule}-vmaf`} numeric>
-                  {perProtocol(row[rule].vmaf, (value) => fixed(value))}
+                  {perProtocol(row[rule].vmaf, (value) => fmt.fixed(value))}
                 </DataCell>,
               ])}
             </DataRow>

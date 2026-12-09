@@ -50,7 +50,62 @@
   },
   "MethodPage": {
     "title": "Method",
-    "description": "How a video is measured, from upload to playback."
+    "description": "How a video is measured, from upload to playback.",
+    "availableFrom": "Available from:",
+    "section": {
+      "overview": "Overview",
+      "content": "Content analysis",
+      "static": "The static ladder",
+      "grid": "The encode grid",
+      "derivation": "Deriving a ladder",
+      "animation": "The animation-optimised ladder",
+      "packaging": "Encoding and packaging",
+      "quality": "Measuring quality",
+      "comparisons": "Comparing ladders",
+      "playback": "Playback and ABR",
+      "networks": "Network emulation",
+      "runs": "Measurement runs",
+      "browser": "This browser",
+      "references": "References"
+    },
+    "onVideo": "See it on a video",
+    "schedulePhase": "{profile} from {seconds} s",
+    "staticLadder": {
+      "title": "Static ladder",
+      "note": "Video bitrate. The 128 kb/s audio track comes on top.",
+      "rung": "Rung",
+      "resolution": "Resolution",
+      "bitrate": "Bitrate (Mb/s)"
+    },
+    "hull": {
+      "title": "Rungs at equal slope",
+      "description": "The curve of each resolution on a log scale of bitrate. Every rung sits where its curve has the same slope λ, and the upper envelope switches resolution at the crossovers."
+    },
+    "rules": {
+      "title": "ABR rules",
+      "rule": "Rule",
+      "decision": "Decision",
+      "how": {
+        "throughput": "Switches up to the highest rung that fits in 90 % of the throughput estimate. Leaves a rung once it no longer fits in 100 %.",
+        "buffer": "BOLA-BASIC. Chooses by the buffer level alone and weighs the utility of each rung against the size of its segment.",
+        "hybrid": "The optimised rule. Throughput until the buffer reaches half of its target, then BOLA, and back to throughput below a quarter of the target, as in dash.js DYNAMIC. Both parts judge a rung by the real size of its next segment rather than the peak it declares.",
+        "baseline": "Holds the top rung and does not adapt. It shows what the network can carry."
+      }
+    },
+    "networks": {
+      "title": "Network profiles",
+      "profile": "Profile",
+      "rate": "Rate (Mb/s)",
+      "rtt": "Round trip",
+      "loss": "Loss",
+      "purpose": "Purpose",
+      "unshaped": "unshaped",
+      "purposeOf": {
+        "standard": "no limit",
+        "fourG": "carries the top rung",
+        "threeG": "below all but the three lowest rungs"
+      }
+    }
   },
   "Labels": {
     "ladder": {
@@ -453,6 +508,415 @@
   "RawData": {
     "source": "Source",
     "packaging": "Packaging runs",
-    "benchmarks": "Playback benchmark"
+    "benchmarks": "Playback benchmark",
+    "unavailable": "Analysis unavailable",
+    "sourceDescription": "ffprobe on the uploaded file.",
+    "notProbed": "Not probed yet",
+    "nothingPackaged": "Nothing packaged yet"
+  },
+  "VideoResults": {
+    "section": {
+      "content": "Content",
+      "ladder": "Ladders",
+      "tuning": "Codec tuning",
+      "vmaf": "Packaged quality",
+      "playback": "Playback",
+      "cost": "Pipeline cost"
+    },
+    "unavailable": "Results unavailable",
+    "stillProcessing": "Still processing. New results appear here as each step finishes.",
+    "notAnalysed": "Not analysed yet",
+    "laddersDescription": "Each derived ladder from its encode grid, rung by rung, then both against the static ladder.",
+    "defaultGridTitle": "Default grid with the content-adaptive rungs",
+    "dynamicLadder": "Content-adaptive ladder",
+    "animationGridTitle": "Animation grid with the animation-optimised rungs",
+    "animationGridNote": "Each dot is one resolution × CRF encode with -tune animation. Rungs may come from either grid; stars sit at their predicted quality.",
+    "animationLadder": "Animation-optimised ladder",
+    "noGrid": "No encode grid yet",
+    "noGridBody": "The grid runs after the static ladder is packaged.",
+    "playbackUnavailable": "Playback results unavailable"
+  },
+  "Content": {
+    "meanSi": "Mean SI",
+    "meanSiHint": "Spatial information (ITU-T P.910): edge energy per frame.",
+    "siSd": "SI SD",
+    "meanTi": "Mean TI",
+    "meanTiHint": "Temporal information (ITU-T P.910): difference from the previous frame.",
+    "tiSd": "TI SD",
+    "duplicates": "Duplicate frames",
+    "duplicatesHint": "Share of frames with TI below {threshold}.",
+    "sourceCambi": "Source CAMBI",
+    "sourceCambiHint": "Banding already in the source, 0 is none.",
+    "sourceCambiWorst": "Banding already in the source, 0 is none. Worst frame {worst}.",
+    "measured": "Measured on the source before encoding{frames, plural, =0 {} other {, # frames}}. SD is over every frame.",
+    "measuredOver": "Measured on the source before encoding{frames, plural, =0 {} other {, # frames}} over {duration} s. SD is over every frame."
+  },
+  "DerivedLadder": {
+    "tag": {
+      "window": "window",
+      "cap": "cap",
+      "spacing": "spacing",
+      "floor": "floor",
+      "gap": "gap",
+      "top": "top",
+      "target": "target",
+      "cambi": "cambi",
+      "tuned": "tuned",
+      "default": "default",
+      "gridEdge": "grid edge",
+      "cambiUnmet": "cambi-unmet",
+      "interpolated": "interpolated",
+      "fallback": "fallback",
+      "offEnvelope": "off envelope"
+    },
+    "tagHint": {
+      "window": "λ point at {lambdaPoint} lies below {low}, where this resolution starts to be the best one. Raised to that bound.",
+      "cap": "λ point at {lambdaPoint} lies above the crossover at {high}, past which the next resolution up is better. Lowered to it.",
+      "spacing": "λ point at {lambdaPoint} lies within ×1.5 of the rung above. Lowered to {high}.",
+      "floor": "λ point at {lambdaPoint} lies below the bitrate floor. Raised to {low}.",
+      "gap": "Inserted at the geometric mean of a gap wider than ×2 between {high} and {low}: a resolution the ladder did not have, the one that predicts best there.",
+      "top": "This resolution never wins on the envelope, but every ladder keeps the highest resolution: it replaces the top rung (at {low}) at the lowest rate where its own curve matches that rung's decision quality, never under 88, raised further if the CAMBI limit needs it. The resolution it displaced can return lower down to fill a gap.",
+      "target": "The top rung, raised along its own curve toward a VMAF of 94 once every other rule had placed it, by at most ×2.5 of that rate and never past its samples. The list under the table gives the rate before and after.",
+      "cambi": "λ point at {lambdaPoint} predicts too much banding. Raised to {low}, the lowest rate whose predicted CAMBI stays within the limit.",
+      "tuned": "Encoded with the animation tune: its own curve gives the higher decision quality at this rate.",
+      "default": "Encoded with the default settings: their own curve gives the higher decision quality at this rate.",
+      "gridEdge": "On the grid's lowest CRF with the hull still steeper than λ: the tangent point lies past the sampled range, so the grid set this rung, not the content.",
+      "cambiUnmet": "No rate inside this rung's interval keeps its predicted CAMBI within the limit, so the other rules alone placed it.",
+      "interpolated": "No grid sample at this rate: the predicted scores are read off the hull between CRF {lower} and CRF {upper}.",
+      "fallback": "No usable grid sample at this resolution; the static ladder's rung was kept.",
+      "offEnvelope": "Another resolution gives {deficit} more VMAF at this bitrate."
+    },
+    "lambdaRule": {
+      "ceiling": "λ starts at {base}; there the top rung exceeded harmonic VMAF {floor}–{ceiling}, so λ was raised onto the cheapest sample that still reaches the ceiling.",
+      "floor": "λ starts at {base}; there the top rung fell short of harmonic VMAF {floor}–{ceiling}, so λ was lowered until it clears the floor.",
+      "reachable": "λ starts at {base}; the top resolution never reaches harmonic VMAF {floor}–{ceiling}, so λ was lowered to its best sample.",
+      "base": "λ is the base slope {base}: the top rung already lies inside harmonic VMAF {floor}–{ceiling}."
+    },
+    "note": {
+      "lambda": "Every rung is taken at the same hull slope, λ = {lambda} VMAF per doubling of bitrate.",
+      "qualityFloor": "Grid points below harmonic VMAF {floor} are left out of the hulls.",
+      "cambiWeight": "Rungs are chosen on harmonic VMAF − {weight} × CAMBI.",
+      "cambiLimitTop": "The top rung is held to predicted CAMBI ≤ {limit}, which takes precedence over the 95 ceiling.",
+      "cambiLimit720": "Every rung at 720p and above is held to predicted CAMBI ≤ {limit}, which takes precedence over the 95 ceiling."
+    },
+    "rung": "Rung",
+    "resolution": "Resolution",
+    "predicted": "Predicted",
+    "achieved": "Achieved",
+    "hullSlope": "Hull slope",
+    "hullSlopeHint": "Slope of this resolution's hull at the rung, VMAF per doubling of bitrate.",
+    "placement": "Placement",
+    "bitrate": "Bitrate",
+    "harmonicVmaf": "Harmonic VMAF",
+    "lambdaPoint": "λ point",
+    "crossovers": "Crossovers:",
+    "crossoverAt": "{from} → {to} at {rate}",
+    "extrapolated": "(extrapolated)",
+    "crossoversNote": "Each rung stays between the crossovers either side of it.",
+    "dropped": "{label} dropped:",
+    "sensitivityTitle": "CAMBI weight sensitivity",
+    "cambiWeight": "CAMBI weight",
+    "rungs": "Rungs",
+    "used": "(used)",
+    "sensitivityNote": "The same grids re-derived under other banding penalties, nothing re-encoded. Rungs that move with the weight are the ones the penalty decides."
+  },
+  "LadderComparison": {
+    "emptyTitle": "Not compared yet",
+    "emptyBody": "The comparison runs once both derived ladders are packaged and scored.",
+    "title": "Derived ladders against the static ladder",
+    "note": "Measured on the packaged rungs at the bitrates they achieved. Negative BD-rate is a saving at equal quality, positive BD-VMAF more quality at equal bitrate.",
+    "ladder": "Ladder",
+    "vmafRange": "VMAF range",
+    "bdRateHigh": "BD-rate, VMAF ≥ 60",
+    "bitrateAtEqual": "Bitrate at equal quality (%)",
+    "vmafAtEqual": "VMAF at equal bitrate",
+    "curvesTitle": "Rate–quality curves of the packaged ladders",
+    "curvesNote": "One point per packaged rung, harmonic VMAF. Shaded: the quality range where the curves overlap and BD-rate is defined.",
+    "bitrate": "Bitrate",
+    "harmonicVmaf": "Harmonic VMAF",
+    "logScale": "Mb/s, log scale"
+  },
+  "RdChart": {
+    "hull": "Convex hull",
+    "rung": "Ladder rung",
+    "rungLower": "ladder rung",
+    "point": "point",
+    "hullPoint": "{label} hull",
+    "emptyTitle": "No encode grid yet",
+    "emptyBody": "The CRF × resolution sweep runs after the static ladder is packaged.",
+    "defaultTitle": "Rate–distortion, default grid",
+    "note": "Each dot is one resolution × CRF encode. The line is the convex hull over all resolutions, stars are the ladder's rungs at their predicted quality, dashed lines the crossovers between resolutions.",
+    "pooling": "VMAF pooling",
+    "harmonic": "Harmonic",
+    "mean": "Mean",
+    "bitrate": "Bitrate",
+    "logScale": "Mb/s, log scale"
+  },
+  "Siti": {
+    "title": "SI and TI over time",
+    "note": "ITU-T P.910, per frame of the source.",
+    "preview": "Preview",
+    "empty": "No SI/TI series yet.",
+    "frameAt": "Frame {frame} · {time}",
+    "previewAt": "{label} at {time}",
+    "scrubHint": "Click or drag on the graph to find a frame.",
+    "hlsUnsupported": "HLS playback is not supported in this browser.",
+    "previewUnavailable": "Preview unavailable: this rung could not be loaded.",
+    "stats": {
+      "title": "SI/TI Analysis",
+      "avgSi": "Average SI",
+      "maxSi": "Max SI",
+      "minSi": "Min SI",
+      "sdSi": "Std dev SI",
+      "avgTi": "Average TI",
+      "maxTi": "Max TI",
+      "minTi": "Min TI",
+      "sdTi": "Std dev TI"
+    }
+  },
+  "Tuning": {
+    "emptyTitle": "Not compared yet",
+    "emptyBody": "The comparison needs both encode grids.",
+    "pairs": "Matched pairs",
+    "meanVmaf": "Mean ΔVMAF",
+    "meanCambi": "Mean ΔCAMBI",
+    "meanCambiHint": "Positive is more banding with tuning.",
+    "bdRate": "BD-rate, mean over resolutions",
+    "perResolution": "BD-rate per resolution: <num>{values}</num>. Tuned minus default, <code>-tune {tune}</code>. Each resolution is fitted on its own (Akima).",
+    "perResolutionDecimate": "BD-rate per resolution: <num>{values}</num>. Tuned minus default, <code>-tune {tune}</code> with mpdecimate. Each resolution is fitted on its own (Akima).",
+    "vmafByCrf": "ΔVMAF against CRF",
+    "vmafByCrfNote": "Mean over the resolutions at each CRF.",
+    "cambiByCrf": "ΔCAMBI against CRF",
+    "cambiByCrfNote": "Positive means more banding with tuning.",
+    "samples": "Matched samples ({count})",
+    "samplesTitle": "Every sample present in both grids",
+    "rung": "Rung",
+    "defaultVmaf": "Default VMAF",
+    "tunedVmaf": "Tuned VMAF",
+    "defaultBitrate": "Default bitrate",
+    "tunedBitrate": "Tuned bitrate"
+  },
+  "TranscodeCard": {
+    "sitiByRung": "{format} SI/TI by ladder rung",
+    "rendition": "Rendition",
+    "sitiTitle": "{format} {rung}: SI and TI over time",
+    "sitiNote": "ITU-T P.910, per frame of the {rung} rendition.",
+    "sceneReference": "Scene reference (HLS {rung})",
+    "notProbed": "Not probed yet.",
+    "run": "Run {number}",
+    "active": "(active)",
+    "noProbe": "No HLS or DASH probe for this run."
+  },
+  "VmafChart": {
+    "measured": "measured {rate}",
+    "target": "target {rate}",
+    "max": "max {value}",
+    "worstCambi": "worst-frame CAMBI {value}",
+    "title": "{format} {rung}: VMAF per frame",
+    "note": "Against the source. {facts}.",
+    "frameAt": "Frame {frame} · {time}",
+    "frame": "Frame {frame}",
+    "empty": "No per-frame scores were stored."
+  },
+  "PackagedVmaf": {
+    "emptyTitle": "No packaged VMAF yet",
+    "emptyBody": "Each ladder is scored as soon as it is packaged: the static one first, the derived ones after their encode grids.",
+    "rung": "Rung",
+    "bitrate": "Bitrate",
+    "meanVmaf": "Mean VMAF",
+    "harmonicVmaf": "Harmonic VMAF",
+    "minVmaf": "Min VMAF",
+    "negHarmonic": "NEG harmonic"
+  },
+  "AnalysisTree": {
+    "rung": "Rung",
+    "running": "Analysis in progress…",
+    "pending": "Not run yet.",
+    "empty": "Nothing recorded yet."
+  },
+  "ResultsToolbar": {
+    "passwordRejected": "The password was not accepted.",
+    "exportFailedStatus": "Export failed: {status}",
+    "exportFailed": "Export failed.",
+    "refresh": "Refresh",
+    "exporting": "Exporting…",
+    "database": "Database"
+  },
+  "LadderDelivery": {
+    "title": "Delivered quality and bitrate per ladder",
+    "description": "What each ladder delivered during playback on each steady network: the quality after the first segment, and the bitrate streamed to get it.",
+    "note": "VMAF is time-weighted harmonic VMAF in steady state, leaving out the first 6 s segment; higher is better. Mb/s is the time-weighted bitrate over the whole session; lower is better. Both protocols and all repetitions averaged.",
+    "rule": "ABR rule",
+    "rules": {
+      "throughput": "Throughput",
+      "hybrid": "Hybrid",
+      "buffer": "Buffer"
+    },
+    "network": "Network",
+    "video": "Video"
+  },
+  "ResultsCharts": {
+    "liveAction": "Live action (P.910)",
+    "meanSi": "Mean SI",
+    "meanTi": "Mean TI",
+    "saving": "Bitrate saving (%)",
+    "deltaAxis": "ΔVMAF against static, higher is better",
+    "bar": {
+      "dynamicWhole": "Content-adaptive, whole session",
+      "dynamicSteady": "Content-adaptive, steady state",
+      "whole": "Animation-optimised, whole session",
+      "steady": "Animation-optimised, steady state"
+    }
+  },
+  "Results": {
+    "section": {
+      "summary": "Summary",
+      "content": "Content characteristics",
+      "ladders": "Ladder design and comparison",
+      "tuning": "Codec tuning for animation",
+      "overhead": "Computational overhead",
+      "playback": "Protocols and ABR",
+      "variable": "Variable network"
+    },
+    "emptyTitle": "No videos yet",
+    "emptyBody": "Upload a video to see results here.",
+    "loadErrors": "Some data could not be loaded",
+    "video": "Video",
+    "ladder": "Ladder",
+    "higherBetter": "higher is better",
+    "lowerBetter": "lower is better",
+    "group": {
+      "equalQuality": "Bitrate at equal quality",
+      "topRung": "Top rung, as packaged",
+      "fourG": "4G, throughput rule, steady state",
+      "threeG": "3G, throughput rule, whole session",
+      "variable": "Variable network, hybrid rule",
+      "cost": "Processing cost"
+    },
+    "metric": {
+      "bdRate": "BD-rate against static (%)",
+      "bitrate": "Bitrate (Mb/s)",
+      "vmaf": "VMAF",
+      "cambi": "CAMBI",
+      "stall": "Stalled (s)",
+      "cost": "Multiple of the static encode and package"
+    },
+    "summary": {
+      "description": "Each video's three ladders side by side: what they cost at equal quality, what their top rung measures, what viewers receive on constrained and variable networks, and what they take to produce. Every value is absolute, and each row says which direction is better.",
+      "note": "Top rungs are measured on the packaged rung; the 4G and 3G bitrates are time-weighted over the whole session, the steady-state VMAF leaves out the first 6 s segment. Content-adaptive cost is its own grid, derivation, encode and package; animation-optimised is the production path. Both protocols and all repetitions averaged. A dash means not measured."
+    },
+    "content": {
+      "title": "Content of the test videos",
+      "description": "How demanding each source is to encode: SI is the detail within a frame, TI how much changes from one frame to the next, each with its spread over the video. Duplicate frames is the share of frames that repeat the previous one, and source CAMBI the banding already in the source. Lower SI and TI make a video cheaper to encode.",
+      "note": "Measured on each source before encoding. SD is over every frame of the video.",
+      "meanSi": "Mean SI",
+      "siSd": "SI SD",
+      "meanTi": "Mean TI",
+      "tiSd": "TI SD",
+      "duplicates": "Duplicate frames",
+      "sourceCambi": "Source CAMBI"
+    },
+    "plane": {
+      "title": "Videos in the SI–TI plane",
+      "description": "Each video placed by its mean SI and TI. The shaded corner is where ITU-T P.910 places live action, the content generic ladders are designed for.",
+      "note": "Shaded: the region ITU-T P.910 gives for live action (SI above 80, TI above 20)."
+    },
+    "progressive": {
+      "title": "Source file over progressive download",
+      "description": "The untouched source file downloaded progressively, at one quality with no ladder: time to the first frame and the share of the session spent buffering, on each network. The reference the adaptive ladders are compared with.",
+      "note": "Startup (ms) / buffering ratio, mean over the repetitions."
+    },
+    "ladders": {
+      "title": "Derived ladders against the static ladder",
+      "description": "How much each derived ladder saves against the static one. BD-rate is the average bitrate difference at equal quality over the range both ladders cover; the VMAF ≥ 60 column limits that to the qualities viewers are normally served. BD-VMAF is the average quality difference at equal bitrate.",
+      "note": "Rungs: static / content-adaptive / animation-optimised. Each figure is the derived ladder against static. BD-rate: negative is better, a saving at equal quality. BD-VMAF: positive is better, more quality at equal bitrate. Green favours the derived ladder, red the static one. Akima interpolation, PCHIP where Akima is not monotone.",
+      "rungs": "Rungs",
+      "minusStatic": "{ladder} − static",
+      "bdRate": "BD-rate (%), negative is better",
+      "bdRate60": "BD-rate, VMAF ≥ 60, negative is better",
+      "bdVmaf": "BD-VMAF, positive is better"
+    },
+    "savings": {
+      "title": "Bitrate saving of the derived ladders against temporal complexity",
+      "description": "Each derived ladder's bitrate saving plotted against the video's mean TI, to show how the saving relates to the amount of motion.",
+      "note": "Saving is the full-range BD-rate against static with the sign flipped: positive is better."
+    },
+    "tuning": {
+      "title": "Effect of -tune animation over paired encode-grid samples",
+      "description": "What x264's -tune animation changes when nothing else does: pairs of encodes at the same resolution and CRF, default against tuned. ΔVMAF and ΔCAMBI are the average differences in quality and banding; BD-rate compares the two settings' rate–quality curves.",
+      "note": "n is the number of pairs at the same resolution and CRF; ΔVMAF (mean over frames) and ΔCAMBI are means over them. Green favours tuning, red the default setting. BD-rate is tuned against default, fitted per resolution over both grids' curves (Akima); the mean is over resolutions.",
+      "deltaVmaf": "ΔVMAF, tuned − default, higher is better",
+      "deltaCambi": "ΔCAMBI, tuned − default, lower is better",
+      "bdRate": "BD-rate (%), tuned against default, negative is better",
+      "mean": "Mean",
+      "vmafTitle": "Change in VMAF from tuning against CRF",
+      "vmafDescription": "The quality change from tuning at each CRF, averaged over the resolutions. Above zero, the tuned encode scores higher.",
+      "vmafNote": "Tuned − default, higher is better. Mean over the resolutions, at the CRFs where both grids encoded every resolution.",
+      "cambiTitle": "Change in CAMBI from tuning against CRF",
+      "cambiDescription": "The banding change from tuning at each CRF, averaged over the resolutions. Above zero, the tuned encode bands more.",
+      "cambiNote": "Tuned − default, lower is better: positive means more banding with tuning."
+    },
+    "overhead": {
+      "title": "Relative cost of the processing phases",
+      "description": "Processing time of each phase as a multiple of encoding and packaging the static ladder. The production path is what a service would run to ship the animation-optimised ladder; analysis done only for these measurements is left out.",
+      "note": "Multiples of encoding and packaging the static ladder of the same video. The production path is both grids, the derivation, and encoding plus packaging the animation-optimised ladder.",
+      "samples": "Grid samples (default / tuned)",
+      "defaultGrid": "Default grid",
+      "tunedGrid": "Tuned grid",
+      "ladderEncode": "Ladder encode and package",
+      "productionPath": "Production path"
+    },
+    "playback": {
+      "runs": "{total, plural, one {# playback run} other {# playback runs}} over all videos{failed, plural, =0 {} other {; # did not start and are left out of the means}}.",
+      "protocolsTitle": "Delivered quality, HLS against DASH",
+      "protocolsDescription": "Whether the protocol changes the quality delivered when ladder, rule and network are the same: HLS minus DASH for the throughput and hybrid rules on each network. Values near zero mean both protocols play the ladder alike.",
+      "protocolsNote": "HLS − DASH in points of time-weighted harmonic VMAF over the session, as throughput / hybrid rule. Positive means higher quality over HLS.",
+      "protocolsHead": "HLS − DASH (throughput / hybrid), positive favours HLS",
+      "firstTitle": "First segment by ladder",
+      "firstDescription": "The rung each ladder starts on, with its measured quality, on 4G with the throughput rule. This first segment is what separates the whole-session figures from the steady-state ones.",
+      "firstNote": "Height / measured harmonic VMAF of the rung, both protocols averaged; two heights mean the protocols or repetitions opened on different rungs. Players start from the default 2 Mb/s estimate and a rung must declare at most 90 % of it, so a ladder whose low rungs have high peaks starts its first segment lower. That is why whole-session and steady-state differences can disagree, as on Gurren Lagann.",
+      "steadyTitle": "Derived ladders against static, whole session and steady state",
+      "steadyDescription": "Each derived ladder minus static on 4G with the throughput rule, per video. A difference between a ladder's two bars comes from the first segment, which the player often fetches at a lower rung.",
+      "steadyNote": "Derived ladder − static in points of time-weighted harmonic VMAF, higher is better. Throughput rule, 4G profile. Steady state leaves out the first 6 s segment."
+    },
+    "variable": {
+      "title": "Hybrid against throughput and buffer over 4G, 3G and back to 4G",
+      "description": "Each ladder on a connection that drops from 4G to 3G and recovers, under the optimised hybrid rule and the two rules it is built from. Hybrid follows the throughput estimate while the buffer is short and hands over to the buffer rule once it is healthy, so each rule decides where it is strong. It also reads the real size and quality of every segment.",
+      "note": "Values as HLS / DASH, mean over the repetitions. Target buffer 8 s; hybrid hands over to the buffer rule once the buffer is half full and takes control back below a quarter. Buffering and stalled time: lower is better. VMAF is time-weighted harmonic over the session: higher is better.",
+      "rule": {
+        "hybrid": "Hybrid rule",
+        "throughput": "Throughput rule",
+        "buffer": "Buffer rule"
+      },
+      "buffering": "Buffering (%)",
+      "stalled": "Stalled (s)"
+    }
+  },
+  "Browser": {
+    "yes": "Yes",
+    "no": "No",
+    "probing": "Probing this browser…",
+    "mseNote": "Required by dash.js, and by hls.js outside Safari.",
+    "mmsNote": "Apple's constrained MSE, the iOS 17+ path.",
+    "nativeHls": "Native HLS",
+    "nativeHlsNote": "Plays .m3u8 without a library. Used only where MSE is missing, since the browser then picks the quality itself.",
+    "h264": "H.264 in MSE",
+    "h264Note": "Everything this project packages is AVC.",
+    "chosen": {
+      "hlsJs": "HLS through hls.js",
+      "native": "HLS, played natively",
+      "dash": "DASH through dash.js",
+      "progressive": "progressive download over HTTP Range"
+    },
+    "capability": "Capability",
+    "supported": "Supported",
+    "why": "Why it matters",
+    "plays": "In this browser, Best mode plays <highlight>{chosen}</highlight>."
+  },
+  "HullDiagram": {
+    "label": "Rate–quality curves for five resolutions, their upper envelope, and the operating point selected on each at a shared slope.",
+    "xAxis": "bitrate (log scale) →",
+    "yAxis": "quality (VMAF)",
+    "caption": "Illustration. Each coloured line is one resolution's rate–quality curve, the thick grey line the upper envelope. The dashed tangents share one slope λ; each star is where it touches its curve, past which doubling the bitrate buys less than λ points of VMAF."
   }
 }

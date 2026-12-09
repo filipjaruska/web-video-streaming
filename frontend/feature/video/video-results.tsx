@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, type ReactNode } from "react";
+import { useTranslations } from "next-intl";
 
 import { EmptyState } from "@/components/empty-state";
 import { ErrorBanner } from "@/components/error-banner";
@@ -25,22 +26,16 @@ import type { VideoAnalysisResponse } from "@/lib/videoAnalysisApi";
 
 import { PackagedVmaf } from "./packaged-vmaf";
 
-export const VIDEO_RESULT_SECTIONS = [
-  { id: "content", title: "Content" },
-  { id: "ladder", title: "Ladders" },
-  { id: "tuning", title: "Codec tuning" },
-  { id: "vmaf", title: "Packaged quality" },
-  { id: "playback", title: "Playback" },
-  { id: "cost", title: "Pipeline cost" },
-] as const;
+/** The tab's sections in order; their titles are the `VideoResults.section` messages. */
+const SECTION_IDS = ["content", "ladder", "tuning", "vmaf", "playback", "cost"] as const;
 
 /** The tab's layout while its data loads: the section index, then the first section's shape. */
 export function VideoResultsSkeleton() {
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-10 xl:grid-cols-[15rem_minmax(0,1fr)]">
       <div className="hidden space-y-3 xl:block">
-        {VIDEO_RESULT_SECTIONS.map((section) => (
-          <Skeleton key={section.id} className="h-5 w-32" />
+        {SECTION_IDS.map((id) => (
+          <Skeleton key={id} className="h-5 w-32" />
         ))}
       </div>
       <div className="space-y-6">
@@ -74,6 +69,8 @@ export function VideoResults({
   /** The playback tables, rendered on the server from the same report. */
   playback: ReactNode;
 }) {
+  const t = useTranslations("VideoResults");
+  const sections = useMemo(() => SECTION_IDS.map((id) => ({ id, title: t(`section.${id}`) })), [t]);
   const { data, error, loading, isPolling } = useVideoAnalysis(routeId, { poll, initial });
   // The sections render only once the analysis is in, after the browser has looked for the hash.
   useScrollToHash(data !== null);
@@ -103,7 +100,7 @@ export function VideoResults({
     return <VideoResultsSkeleton />;
   }
   if (error) {
-    return <ErrorBanner title="Results unavailable" message={error} />;
+    return <ErrorBanner title={t("unavailable")} message={error} />;
   }
 
   const series = staticRun?.series;
@@ -117,15 +114,11 @@ export function VideoResults({
 
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-10 xl:grid-cols-[15rem_minmax(0,1fr)]">
-      <SectionIndex sections={VIDEO_RESULT_SECTIONS} />
+      <SectionIndex sections={sections} />
       <div>
-        {isPolling && (
-          <p className="mb-4 text-sm text-muted-foreground">
-            Still processing. New results appear here as each step finishes.
-          </p>
-        )}
+        {isPolling && <p className="mb-4 text-sm text-muted-foreground">{t("stillProcessing")}</p>}
 
-        <Section id="content" title="Content">
+        <Section id="content" title={t("section.content")}>
           {source ? (
             <>
               <ContentCharacteristicsCard series={source.series} durationSec={durationSec} />
@@ -140,26 +133,22 @@ export function VideoResults({
               )}
             </>
           ) : (
-            <EmptyState title="Not analysed yet" />
+            <EmptyState title={t("notAnalysed")} />
           )}
         </Section>
 
-        <Section
-          id="ladder"
-          title="Ladders"
-          description="Each derived ladder from its encode grid, rung by rung, then both against the static ladder."
-        >
+        <Section id="ladder" title={t("section.ladder")} description={t("laddersDescription")}>
           {encodeGrid.length > 0 || series?.derivedLadder ? (
             <>
               <RdScatterChart
                 encodeGrid={encodeGrid}
                 derivedLadder={series?.derivedLadder}
                 crossoverBps={series?.derivedLadder?.crossoverBps}
-                title="Default grid with the content-adaptive rungs"
+                title={t("defaultGridTitle")}
               />
               <DerivedLadderTable
                 ladder={series?.derivedLadder}
-                title="Content-adaptive ladder"
+                title={t("dynamicLadder")}
                 achieved={achievedPoints("dynamic")}
               />
               {tunedSamples.length > 0 && (
@@ -167,38 +156,36 @@ export function VideoResults({
                   encodeGrid={tunedSamples}
                   derivedLadder={series?.animationLadder}
                   crossoverBps={series?.animationLadder?.crossoverBps}
-                  title="Animation grid with the animation-optimised rungs"
-                  note="Each dot is one resolution × CRF encode with -tune animation. Rungs may come from either grid; stars sit at their predicted quality."
+                  title={t("animationGridTitle")}
+                  note={t("animationGridNote")}
                 />
               )}
               <DerivedLadderTable
                 ladder={series?.animationLadder}
-                title="Animation-optimised ladder"
+                title={t("animationLadder")}
                 achieved={achievedPoints("animation")}
                 sensitivity={series?.animationLadderSensitivity}
               />
             </>
           ) : (
-            <EmptyState title="No encode grid yet">
-              The grid runs after the static ladder is packaged.
-            </EmptyState>
+            <EmptyState title={t("noGrid")}>{t("noGridBody")}</EmptyState>
           )}
           <LadderComparisonCard comparison={series?.ladderComparison} />
         </Section>
 
-        <Section id="tuning" title="Codec tuning">
+        <Section id="tuning" title={t("section.tuning")}>
           <TuningComparisonCard tuning={series?.tuningComparison} byCrf={report?.tuningByCrf[0]} />
         </Section>
 
-        <Section id="vmaf" title="Packaged quality">
+        <Section id="vmaf" title={t("section.vmaf")}>
           <PackagedVmaf routeId={routeId} targets={targets} durationSec={durationSec} />
         </Section>
 
-        <Section id="playback" title="Playback">
-          {playback ?? <EmptyState title="Playback results unavailable" />}
+        <Section id="playback" title={t("section.playback")}>
+          {playback ?? <EmptyState title={t("playbackUnavailable")} />}
         </Section>
 
-        <Section id="cost" title="Pipeline cost">
+        <Section id="cost" title={t("section.cost")}>
           <PipelineCostCard
             timings={source?.series.stageTimings}
             overhead={report?.overhead[0]}

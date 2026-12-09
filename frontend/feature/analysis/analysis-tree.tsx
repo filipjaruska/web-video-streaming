@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { ChevronRight } from "lucide-react";
+import { useTranslations } from "next-intl";
 
 import { StatusBadge } from "@/components/status-badge";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
@@ -79,6 +80,7 @@ function LeafRow({ node }: { node: AnalysisTreeNode }) {
 }
 
 function GroupBody({ node, depth }: { node: AnalysisTreeNode; depth: number }) {
+  const t = useTranslations("AnalysisTree");
   const children = node.children ?? [];
   const leaves = children.filter((child) => !child.children?.length);
   const groups = children.filter((child) => child.children?.length);
@@ -91,7 +93,7 @@ function GroupBody({ node, depth }: { node: AnalysisTreeNode; depth: number }) {
         <DataTable
           head={
             <tr className="border-b border-foreground/20">
-              <DataHead>Rung</DataHead>
+              <DataHead>{t("rung")}</DataHead>
               {table.measures.map((measure) => (
                 <DataHead key={measure} numeric>
                   {measure}
@@ -123,10 +125,10 @@ function GroupBody({ node, depth }: { node: AnalysisTreeNode; depth: number }) {
         <TreeGroup key={child.id} node={child} depth={depth + 1} />
       ))}
       {children.length === 0 && node.meta?.status === "running" && (
-        <p className="text-sm text-muted-foreground">Analysis in progress…</p>
+        <p className="text-sm text-muted-foreground">{t("running")}</p>
       )}
       {children.length === 0 && node.meta?.status === "pending" && !node.meta?.error && (
-        <p className="text-sm text-muted-foreground">Not run yet.</p>
+        <p className="text-sm text-muted-foreground">{t("pending")}</p>
       )}
     </div>
   );
@@ -165,10 +167,11 @@ function TreeGroup({ node, depth }: { node: AnalysisTreeNode; depth: number }) {
  * collapsed; per-rung lists are shown as one table per group.
  */
 export function AnalysisTree({ nodes }: AnalysisTreeProps) {
+  const t = useTranslations("AnalysisTree");
   const normalizedNodes = useMemo(() => normalizeAnalysisTreeNodes(nodes), [nodes]);
 
   if (normalizedNodes.length === 0) {
-    return <p className="text-sm text-muted-foreground">Nothing recorded yet.</p>;
+    return <p className="text-sm text-muted-foreground">{t("empty")}</p>;
   }
 
   const leaves = normalizedNodes.filter((node) => !node.children?.length);

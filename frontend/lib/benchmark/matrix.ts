@@ -54,7 +54,7 @@ export function buildMatrix(selection: BenchmarkSelection): BenchmarkCell[] {
  * reads as the source file — it is the ladder's top rung, pinned, while the source file is the
  * separate HTTP Range cell.
  */
-export function algorithmLabel(algorithm: string, baseline = "baseline (top rung)"): string {
+function algorithmLabel(algorithm: string, baseline = "baseline (top rung)"): string {
   return algorithm === "baseline" ? baseline : algorithm;
 }
 

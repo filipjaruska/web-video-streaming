@@ -1,23 +1,18 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
+import { useTranslations } from "next-intl";
 
 import { Figure } from "@/components/figure";
 import { DataCell, DataHead, DataRow, DataTable } from "@/components/ui/data-table";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import { ladderLabel } from "@/lib/analysisFormat";
-import { NETWORK_PROFILE_SHORT } from "@/lib/benchmark/types";
+import { useFormat, useLabels } from "@/hooks/useFormat";
 import type { Ladder, LadderDeliveryRow, Rule } from "@/lib/results/report";
-import { fixed, mbps } from "@/lib/results/format";
 
 import { VideoLink } from "./results-cells";
 
 const LADDERS: Ladder[] = ["static", "dynamic", "animation"];
-const RULES: Array<{ rule: Rule; label: string }> = [
-  { rule: "throughput", label: "Throughput" },
-  { rule: "hybrid", label: "Hybrid" },
-  { rule: "buffer", label: "Buffer" },
-];
+const RULES: Rule[] = ["throughput", "hybrid", "buffer"];
 
 /** Every ladder in absolute terms, per network, under the ABR rule the reader picks. */
 export function LadderDeliveryFigure({
@@ -27,25 +22,23 @@ export function LadderDeliveryFigure({
   rows: LadderDeliveryRow[];
   actions: ReactNode;
 }) {
+  const t = useTranslations("LadderDelivery");
+  const fmt = useFormat().table;
+  const labels = useLabels();
   const [rule, setRule] = useState<Rule>("throughput");
   const profiles = [...new Set(rows.map((row) => row.profile))];
 
   return (
-    <Figure
-      title="Delivered quality and bitrate per ladder"
-      description="What each ladder delivered during playback on each steady network: the quality after the first segment, and the bitrate streamed to get it."
-      note="VMAF is time-weighted harmonic VMAF in steady state, leaving out the first 6 s segment; higher is better. Mb/s is the time-weighted bitrate over the whole session; lower is better. Both protocols and all repetitions averaged."
-      actions={actions}
-    >
+    <Figure title={t("title")} description={t("description")} note={t("note")} actions={actions}>
       <ToggleGroup
         type="single"
         value={rule}
         onValueChange={(value) => value && setRule(value as Rule)}
-        aria-label="ABR rule"
+        aria-label={t("rule")}
       >
         {RULES.map((item) => (
-          <ToggleGroupItem key={item.rule} value={item.rule}>
-            {item.label}
+          <ToggleGroupItem key={item} value={item}>
+            {t(`rules.${item}`)}
           </ToggleGroupItem>
         ))}
       </ToggleGroup>
@@ -53,11 +46,11 @@ export function LadderDeliveryFigure({
         head={
           <>
             <tr>
-              <DataHead rowSpan={2}>Network</DataHead>
-              <DataHead rowSpan={2}>Video</DataHead>
+              <DataHead rowSpan={2}>{t("network")}</DataHead>
+              <DataHead rowSpan={2}>{t("video")}</DataHead>
               {LADDERS.map((ladder) => (
                 <DataHead key={ladder} colSpan={2} className="border-b text-center">
-                  {ladderLabel(ladder)}
+                  {labels.ladder(ladder)}
                 </DataHead>
               ))}
             </tr>
@@ -82,17 +75,17 @@ export function LadderDeliveryFigure({
               className={index === group.length - 1 ? "border-b-foreground/20" : undefined}
             >
               <DataCell mono={false} className="font-medium">
-                {index === 0 ? NETWORK_PROFILE_SHORT[profile] : ""}
+                {index === 0 ? labels.profile(profile) : ""}
               </DataCell>
               <DataCell mono={false}>
                 <VideoLink routeId={row.routeId} title={row.title} />
               </DataCell>
               {LADDERS.flatMap((ladder) => [
                 <DataCell key={`-vmaf`} numeric>
-                  {fixed(row.byRule[rule].steadyVmaf[ladder])}
+                  {fmt.fixed(row.byRule[rule].steadyVmaf[ladder])}
                 </DataCell>,
                 <DataCell key={`-rate`} numeric>
-                  {mbps(row.byRule[rule].streamedBps[ladder])}
+                  {fmt.mbps(row.byRule[rule].streamedBps[ladder])}
                 </DataCell>,
               ])}
             </DataRow>

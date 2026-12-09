@@ -1,17 +1,18 @@
 "use client";
 
 import * as React from "react";
+import { useTranslations } from "next-intl";
 
 import { EmptyState } from "@/components/empty-state";
 import { ExportCsvButton } from "@/components/export-csv-button";
 import { Figure } from "@/components/figure";
 import { MetricTile, MetricTileGrid, toneForGain, toneForSaving } from "@/components/metric-tiles";
 import { DataCell, DataRow, DataTable } from "@/components/ui/data-table";
+import { RICH } from "@/components/rich-text";
 import { TuningByCrfChart } from "@/feature/results/results-charts";
-import { formatBitrate, formatNumber } from "@/lib/analysisFormat";
+import { useFormat } from "@/hooks/useFormat";
 import { slugFilename } from "@/lib/csvExport";
 import type { TuningCrfSeries } from "@/lib/results/report";
-import { signed } from "@/lib/results/format";
 import type { TuningComparisonDocument } from "@/lib/videoAnalysisApi";
 
 /**
@@ -26,6 +27,9 @@ export function TuningComparisonCard({
   /** Per-CRF means over resolutions, as on the results page. */
   byCrf?: TuningCrfSeries;
 }) {
+  const t = useTranslations("Tuning");
+  const fmt = useFormat();
+  const signed = fmt.table.signed;
   const pairs = React.useMemo(() => tuning?.pairs ?? [], [tuning]);
 
   const exportRows = React.useMemo(
@@ -47,11 +51,7 @@ export function TuningComparisonCard({
   );
 
   if (!tuning || tuning.error || pairs.length === 0) {
-    return (
-      <EmptyState title="Not compared yet">
-        {tuning?.error ?? "The comparison needs both encode grids."}
-      </EmptyState>
-    );
+    return <EmptyState title={t("emptyTitle")}>{tuning?.error ?? t("emptyBody")}</EmptyState>;
   }
 
   const perResolution = Object.entries(tuning.bdRateByResolution ?? {}).toSorted(
@@ -63,44 +63,44 @@ export function TuningComparisonCard({
     <>
       <div className="space-y-3">
         <MetricTileGrid columns={4}>
-          <MetricTile value={pairs.length} label="Matched pairs" />
+          <MetricTile value={pairs.length} label={t("pairs")} />
           <MetricTile
             value={signed(tuning.meanVmafDelta, 3)}
-            label="Mean ΔVMAF"
+            label={t("meanVmaf")}
             tone={toneForGain(tuning.meanVmafDelta)}
           />
           <MetricTile
             value={signed(tuning.meanCambiDelta, 3)}
-            label="Mean ΔCAMBI"
+            label={t("meanCambi")}
             tone={toneForSaving(tuning.meanCambiDelta)}
-            title="Positive is more banding with tuning."
+            title={t("meanCambiHint")}
           />
           <MetricTile
             value={signed(tuning.bdRatePercent)}
             unit="%"
-            label="BD-rate, mean over resolutions"
+            label={t("bdRate")}
             tone={toneForSaving(tuning.bdRatePercent)}
           />
         </MetricTileGrid>
         {perResolution.length > 0 && (
           <p className="text-xs text-muted-foreground">
-            BD-rate per resolution:{" "}
-            <span className="font-mono tabular text-foreground">
-              {perResolution.map(([label, value]) => `${label} ${signed(value)}`).join(" · ")}
-            </span>
-            . Tuned minus default, <code className="font-mono">-tune {tuning.tune}</code>
-            {tuning.decimate ? " with mpdecimate" : ""}. Each resolution is fitted on its own
-            (Akima).
+            {t.rich(tuning.decimate ? "perResolutionDecimate" : "perResolution", {
+              values: perResolution
+                .map(([label, value]) => `${label} ${signed(value)}`)
+                .join(" · "),
+              tune: tuning.tune ?? "",
+              ...RICH,
+            })}
           </p>
         )}
       </div>
 
       {series.length > 0 && (
         <div className="grid gap-8 lg:grid-cols-2">
-          <Figure title="ΔVMAF against CRF" note="Mean over the resolutions at each CRF.">
+          <Figure title={t("vmafByCrf")} note={t("vmafByCrfNote")}>
             <TuningByCrfChart series={series} metric="vmafDelta" />
           </Figure>
-          <Figure title="ΔCAMBI against CRF" note="Positive means more banding with tuning.">
+          <Figure title={t("cambiByCrf")} note={t("cambiByCrfNote")}>
             <TuningByCrfChart series={series} metric="cambiDelta" />
           </Figure>
         </div>
@@ -108,11 +108,11 @@ export function TuningComparisonCard({
 
       <details className="group">
         <summary className="cursor-pointer text-sm font-medium select-none">
-          Matched samples ({pairs.length})
+          {t("samples", { count: pairs.length })}
         </summary>
         <div className="mt-4">
           <Figure
-            title="Every sample present in both grids"
+            title={t("samplesTitle")}
             actions={
               <ExportCsvButton
                 filename={slugFilename(["tuning", tuning.tune ?? "animation"])}
@@ -135,31 +135,31 @@ export function TuningComparisonCard({
           >
             <DataTable
               headers={[
-                "Rung",
+                t("rung"),
                 "CRF",
-                "Default VMAF",
-                "Tuned VMAF",
+                t("defaultVmaf"),
+                t("tunedVmaf"),
                 "ΔVMAF",
                 "ΔCAMBI",
-                "Default bitrate",
-                "Tuned bitrate",
+                t("defaultBitrate"),
+                t("tunedBitrate"),
               ]}
             >
               {pairs.map((pair) => (
                 <DataRow key={`${pair.label}-${pair.crf}`}>
                   <DataCell>{pair.label}</DataCell>
                   <DataCell>{pair.crf}</DataCell>
-                  <DataCell numeric>{formatNumber(pair.baseVmaf)}</DataCell>
-                  <DataCell numeric>{formatNumber(pair.tunedVmaf)}</DataCell>
+                  <DataCell numeric>{fmt.number(pair.baseVmaf)}</DataCell>
+                  <DataCell numeric>{fmt.number(pair.tunedVmaf)}</DataCell>
                   <DataCell numeric>{signed(pair.vmafDelta)}</DataCell>
                   <DataCell numeric>
                     {pair.baseCambi != null && pair.tunedCambi != null
                       ? signed(pair.tunedCambi - pair.baseCambi)
                       : "—"}
                   </DataCell>
-                  <DataCell numeric>{formatBitrate(pair.baseBitrateBps)}</DataCell>
+                  <DataCell numeric>{fmt.bitrate(pair.baseBitrateBps)}</DataCell>
                   <DataCell numeric last>
-                    {formatBitrate(pair.tunedBitrateBps)}
+                    {fmt.bitrate(pair.tunedBitrateBps)}
                   </DataCell>
                 </DataRow>
               ))}

@@ -10,12 +10,13 @@ import type {
 } from "@/lib/videoAnalysisApi";
 import { AnalysisTree } from "@/feature/analysis/analysis-tree";
 import { ChevronRight } from "lucide-react";
+import { useTranslations } from "next-intl";
 
 import { StatusBadge } from "@/components/status-badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import { useLabels } from "@/hooks/useFormat";
 import { cn } from "@/lib/utils";
-import { ladderLongLabel } from "@/lib/analysisFormat";
 import {
   Select,
   SelectContent,
@@ -64,6 +65,7 @@ function FormatSitiCharts({
   /** The rung `videoSrc` plays, for its label. */
   previewRung?: string;
 }) {
+  const t = useTranslations("TranscodeCard");
   const labels = useMemo(
     () => sortRenditionLabels(Object.keys(sitiByRendition)),
     [sitiByRendition],
@@ -82,10 +84,10 @@ function FormatSitiCharts({
   return (
     <div className="mt-3 space-y-3 border-t pt-3">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h4 className="text-sm font-medium">{formatLabel} SI/TI by ladder rung</h4>
+        <h4 className="text-sm font-medium">{t("sitiByRung", { format: formatLabel })}</h4>
         <Select value={active} onValueChange={setSelected}>
           <SelectTrigger className="w-35">
-            <SelectValue placeholder="Rendition" />
+            <SelectValue placeholder={t("rendition")} />
           </SelectTrigger>
           <SelectContent>
             {labels.map((label) => (
@@ -99,10 +101,10 @@ function FormatSitiCharts({
       {activeSeries && (
         <SitiChart
           data={activeSeries}
-          title={`${formatLabel} ${active}: SI and TI over time`}
-          note={`ITU-T P.910, per frame of the ${active} rendition.`}
+          title={t("sitiTitle", { format: formatLabel, rung: active })}
+          note={t("sitiNote", { rung: active })}
           videoSrc={videoSrc}
-          videoLabel={`Scene reference (HLS ${previewRung})`}
+          videoLabel={t("sceneReference", { rung: previewRung })}
         />
       )}
     </div>
@@ -121,6 +123,7 @@ function FormatBox({
   /** The rung `videoSrc` plays, for its label. */
   previewRung?: string;
 }) {
+  const t = useTranslations("TranscodeCard");
   const hasTree = (section.children?.length ?? 0) > 0;
   const hasSiti = !!sitiByRendition && Object.keys(sitiByRendition).length > 0;
 
@@ -137,7 +140,7 @@ function FormatBox({
         {hasTree ? (
           <AnalysisTree nodes={section.children!} />
         ) : (
-          !section.meta?.error && <p className="text-sm text-muted-foreground">Not probed yet.</p>
+          !section.meta?.error && <p className="text-sm text-muted-foreground">{t("notProbed")}</p>
         )}
         {hasSiti && (
           <FormatSitiCharts
@@ -158,6 +161,8 @@ export function TranscodeAnalysisCard({
   videoSrc,
   previewRung = "360p",
 }: TranscodeAnalysisCardProps) {
+  const t = useTranslations("TranscodeCard");
+  const ladderNames = useLabels();
   const [open, setOpen] = useState(false);
   const isActive = target.label.includes("(active)");
   const hls = target.tree.children.find((child) => child.id === "hls");
@@ -186,8 +191,10 @@ export function TranscodeAnalysisCard({
               open && "rotate-90",
             )}
           />
-          {target.ladderKind ? ladderLongLabel(target.ladderKind) : `Run ${transcodeNumber}`}
-          {isActive ? " (active)" : ""}
+          {target.ladderKind
+            ? ladderNames.ladderLong(target.ladderKind)
+            : t("run", { number: transcodeNumber })}
+          {isActive ? ` ${t("active")}` : ""}
           <span className="text-sm font-normal text-muted-foreground">{createdLabel}</span>
         </span>
         <StatusBadge status={target.status} />
@@ -204,7 +211,7 @@ export function TranscodeAnalysisCard({
             />
           ))
         ) : (
-          <p className="text-sm text-muted-foreground">No HLS or DASH probe for this run.</p>
+          <p className="text-sm text-muted-foreground">{t("noProbe")}</p>
         )}
       </CollapsibleContent>
     </Collapsible>

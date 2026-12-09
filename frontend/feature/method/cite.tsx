@@ -1,3 +1,5 @@
+import { useLocale, useTranslations } from "next-intl";
+
 import { REFERENCES, referenceNumber, type ReferenceId } from "@/lib/references";
 
 /** "[4, 7]": numbered citations, ascending, each linking to its entry in the reference list. */
@@ -21,6 +23,8 @@ export function Cite({ ids }: { ids: ReferenceId[] }) {
 
 /** The numbered list the citations point at, in the order of first citation. */
 export function ReferenceList() {
+  const t = useTranslations("MethodPage");
+  const locale = useLocale();
   return (
     <ol className="space-y-3 text-sm leading-relaxed">
       {REFERENCES.map((reference, index) => (
@@ -31,11 +35,11 @@ export function ReferenceList() {
         >
           <span className="text-muted-foreground tabular">[{index + 1}]</span>
           <span className="text-muted-foreground">
-            {reference.text}
+            {locale === "cs" ? reference.textCs : reference.text}
             {reference.href && (
               <>
                 {" "}
-                Available from:{" "}
+                {t("availableFrom")}{" "}
                 <a
                   href={reference.href}
                   target="_blank"

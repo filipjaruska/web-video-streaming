@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { useTranslations } from "next-intl";
 import {
   CartesianGrid,
   Legend,
@@ -19,10 +20,10 @@ import { ExportCsvButton } from "@/components/export-csv-button";
 import { Figure } from "@/components/figure";
 import { ChartContainer, ChartTooltip, type ChartConfig } from "@/components/ui/chart";
 import { DataCell, DataHead, DataRow, DataTable } from "@/components/ui/data-table";
-import { formatNumber, ladderColor, ladderLabel } from "@/lib/analysisFormat";
-import { formatMbpsTick, logDomain, logTicks } from "@/lib/chartScale";
+import { useFormat, useLabels } from "@/hooks/useFormat";
+import { ladderColor } from "@/lib/analysisFormat";
+import { logDomain, logTicks } from "@/lib/chartScale";
 import { slugFilename } from "@/lib/csvExport";
-import { signed } from "@/lib/results/format";
 import type { LadderComparisonDocument, LadderComparisonPoint } from "@/lib/videoAnalysisApi";
 
 /**
@@ -40,7 +41,9 @@ function toCurve(points: LadderComparisonPoint[]) {
     }));
 }
 
-function RungTooltip({ active, payload }: TooltipContentProps) {
+/** Rendered by Recharts as an element, so it is a component of its own and may use hooks. */
+function RungTooltip({ active, payload }: Partial<TooltipContentProps>) {
+  const fmt = useFormat();
   const point = payload?.[0]?.payload as ReturnType<typeof toCurve>[number] | undefined;
   if (!active || !point) {
     return null;
@@ -48,15 +51,18 @@ function RungTooltip({ active, payload }: TooltipContentProps) {
   return (
     <ChartTooltipBox title={`${payload?.[0]?.name ?? ""} · ${point.label}`}>
       <div>
-        {point.mbps.toFixed(2)} Mb/s · VMAF {formatNumber(point.vmaf)}
+        {fmt.toFixed(point.mbps, 2)} Mb/s · VMAF {fmt.number(point.vmaf)}
       </div>
-      {point.cambi != null && <div>CAMBI {formatNumber(point.cambi)}</div>}
+      {point.cambi != null && <div>CAMBI {fmt.number(point.cambi)}</div>}
     </ChartTooltipBox>
   );
 }
 
 /** The derived ladders against the static one: BD-rate and BD-VMAF first, then the curves. */
 export function LadderComparisonCard({ comparison }: { comparison?: LadderComparisonDocument }) {
+  const t = useTranslations("LadderComparison");
+  const fmt = useFormat();
+  const labels = useLabels();
   const curves = React.useMemo(
     () => [
       { kind: "static", data: toCurve(comparison?.staticPoints ?? []) },
@@ -89,11 +95,7 @@ export function LadderComparisonCard({ comparison }: { comparison?: LadderCompar
   );
 
   if (!comparison || comparison.ladders.length === 0) {
-    return (
-      <EmptyState title="Not compared yet">
-        The comparison runs once both derived ladders are packaged and scored.
-      </EmptyState>
-    );
+    return <EmptyState title={t("emptyTitle")}>{t("emptyBody")}</EmptyState>;
   }
 
   // The band BD-rate was integrated over. All entries share the static baseline, so the first one
@@ -105,33 +107,30 @@ export function LadderComparisonCard({ comparison }: { comparison?: LadderCompar
   const config: ChartConfig = Object.fromEntries(
     curves.map((curve) => [
       curve.kind,
-      { label: ladderLabel(curve.kind), color: ladderColor(curve.kind) },
+      { label: labels.ladder(curve.kind), color: ladderColor(curve.kind) },
     ]),
   );
 
   return (
     <>
-      <Figure
-        title="Derived ladders against the static ladder"
-        note="Measured on the packaged rungs at the bitrates they achieved. Negative BD-rate is a saving at equal quality, positive BD-VMAF more quality at equal bitrate."
-      >
+      <Figure title={t("title")} note={t("note")}>
         <DataTable
           head={
             <tr className="border-b border-foreground/20">
-              <DataHead>Ladder</DataHead>
+              <DataHead>{t("ladder")}</DataHead>
               <DataHead numeric>BD-rate (%)</DataHead>
-              <DataHead numeric>VMAF range</DataHead>
-              <DataHead numeric>BD-rate, VMAF ≥ 60</DataHead>
+              <DataHead numeric>{t("vmafRange")}</DataHead>
+              <DataHead numeric>{t("bdRateHigh")}</DataHead>
               <DataHead numeric>BD-VMAF</DataHead>
-              <DataHead numeric>Bitrate at equal quality (%)</DataHead>
-              <DataHead numeric>VMAF at equal bitrate</DataHead>
+              <DataHead numeric>{t("bitrateAtEqual")}</DataHead>
+              <DataHead numeric>{t("vmafAtEqual")}</DataHead>
             </tr>
           }
         >
           {comparison.ladders.map((entry) => (
             <DataRow key={entry.ladderKind}>
               <DataCell mono={false} className="font-medium whitespace-nowrap">
-                {ladderLabel(entry.ladderKind)}
+                {labels.ladder(entry.ladderKind)}
               </DataCell>
               {entry.error ? (
                 <DataCell colSpan={6} mono={false} className="text-muted-foreground">
@@ -139,14 +138,14 @@ export function LadderComparisonCard({ comparison }: { comparison?: LadderCompar
                 </DataCell>
               ) : (
                 <>
-                  <DataCell numeric>{signed(entry.bdRatePercent)}</DataCell>
+                  <DataCell numeric>{fmt.table.signed(entry.bdRatePercent)}</DataCell>
                   <DataCell numeric>
-                    {entry.overlapLowVmaf.toFixed(1)}–{entry.overlapHighVmaf.toFixed(1)}
+                    {fmt.toFixed(entry.overlapLowVmaf, 1)}–{fmt.toFixed(entry.overlapHighVmaf, 1)}
                   </DataCell>
-                  <DataCell numeric>{signed(entry.bdRateHighBandPercent)}</DataCell>
-                  <DataCell numeric>{signed(entry.bdVmaf)}</DataCell>
-                  <DataCell numeric>{signed(entry.bitrateSavingPercent)}</DataCell>
-                  <DataCell numeric>{signed(entry.vmafGainAtEqualBitrate)}</DataCell>
+                  <DataCell numeric>{fmt.table.signed(entry.bdRateHighBandPercent)}</DataCell>
+                  <DataCell numeric>{fmt.table.signed(entry.bdVmaf)}</DataCell>
+                  <DataCell numeric>{fmt.table.signed(entry.bitrateSavingPercent)}</DataCell>
+                  <DataCell numeric>{fmt.table.signed(entry.vmafGainAtEqualBitrate)}</DataCell>
                 </>
               )}
             </DataRow>
@@ -156,8 +155,8 @@ export function LadderComparisonCard({ comparison }: { comparison?: LadderCompar
 
       {curves.length > 1 && curves[0].data.length > 0 && (
         <Figure
-          title="Rate–quality curves of the packaged ladders"
-          note="One point per packaged rung, harmonic VMAF. Shaded: the quality range where the curves overlap and BD-rate is defined."
+          title={t("curvesTitle")}
+          note={t("curvesNote")}
           actions={
             <ExportCsvButton
               filename={slugFilename(["ladder-comparison"])}
@@ -179,7 +178,7 @@ export function LadderComparisonCard({ comparison }: { comparison?: LadderCompar
               <XAxis
                 type="number"
                 dataKey="mbps"
-                name="Bitrate"
+                name={t("bitrate")}
                 scale="log"
                 domain={xDomain}
                 ticks={logTicks(xDomain)}
@@ -188,9 +187,9 @@ export function LadderComparisonCard({ comparison }: { comparison?: LadderCompar
                 axisLine={false}
                 tickMargin={8}
                 fontSize={12}
-                tickFormatter={(value: number) => formatMbpsTick(value)}
+                tickFormatter={(value: number) => fmt.mbpsTick(value)}
                 label={{
-                  value: "Mb/s, log scale",
+                  value: t("logScale"),
                   position: "insideBottom",
                   offset: -12,
                   fontSize: 12,
@@ -199,7 +198,7 @@ export function LadderComparisonCard({ comparison }: { comparison?: LadderCompar
               <YAxis
                 type="number"
                 dataKey="vmaf"
-                name="Harmonic VMAF"
+                name={t("harmonicVmaf")}
                 domain={[yMin, 100]}
                 allowDecimals={false}
                 tickLine={false}
@@ -218,7 +217,7 @@ export function LadderComparisonCard({ comparison }: { comparison?: LadderCompar
                   stroke="none"
                 />
               )}
-              <ChartTooltip cursor={false} content={RungTooltip} />
+              <ChartTooltip cursor={false} content={<RungTooltip />} />
               <Legend
                 verticalAlign="top"
                 height={28}
@@ -228,7 +227,7 @@ export function LadderComparisonCard({ comparison }: { comparison?: LadderCompar
               {curves.map((curve) => (
                 <Scatter
                   key={curve.kind}
-                  name={ladderLabel(curve.kind)}
+                  name={labels.ladder(curve.kind)}
                   data={curve.data}
                   fill={ladderColor(curve.kind)}
                   line={{ stroke: ladderColor(curve.kind), strokeWidth: 1.5 }}

@@ -1,20 +1,5 @@
-import type { AbrAlgorithm, StreamingMethod } from "@/types/streaming";
+import type { StreamingMethod } from "@/types/streaming";
 
-/** The ABR rules by their display names. */
-export function getAbrLabel(algorithm: AbrAlgorithm): string {
-  switch (algorithm) {
-    case "hybrid":
-      return "Hybrid";
-    case "throughput":
-      return "Throughput";
-    case "buffer":
-      return "Buffer (BOLA)";
-    case "baseline":
-      return "Baseline (top rung)";
-    default:
-      return "Unknown";
-  }
-}
 /**
  * Build manifest or video URL for a published video route id.
  * When `transcodeId` is set, HLS/DASH hit the packaging-run-scoped routes.

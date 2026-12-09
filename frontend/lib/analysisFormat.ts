@@ -21,38 +21,6 @@ export function isLadderKind(value: string | null | undefined): value is LadderK
   return typeof value === "string" && (LADDER_KINDS as readonly string[]).includes(value);
 }
 
-/** Short form for badges and table cells. */
-export function ladderLabel(kind: string | null | undefined): string {
-  switch (kind) {
-    case "static":
-      return "Static";
-    case "dynamic":
-      return "Content-adaptive";
-    case "animation":
-      return "Animation-optimised";
-    case "source":
-      return "Source";
-    default:
-      return kind ?? "Unknown";
-  }
-}
-
-/** Long form for headings. */
-export function ladderLongLabel(kind: string | null | undefined): string {
-  switch (kind) {
-    case "static":
-      return "Static ladder";
-    case "dynamic":
-      return "Content-adaptive ladder";
-    case "animation":
-      return "Animation-optimised ladder";
-    case "source":
-      return "Source file";
-    default:
-      return kind ?? "Unknown ladder";
-  }
-}
-
 /** The CSS colour of a ladder, the same in every chart, table and badge. */
 export function ladderColor(kind: string | null | undefined): string {
   switch (kind) {

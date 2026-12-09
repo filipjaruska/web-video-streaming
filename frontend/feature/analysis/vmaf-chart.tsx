@@ -1,14 +1,14 @@
 "use client";
 
 import * as React from "react";
+import { useTranslations } from "next-intl";
 import { Area, AreaChart, CartesianGrid, XAxis, YAxis } from "recharts";
 import type { VmafSeriesData } from "@/lib/videoAnalysisApi";
 import { buildVmafPoints, downsampleVmafSeries } from "@/lib/analysisDownsample";
-import { formatSeconds } from "@/lib/analysisLabels";
 import { slugFilename } from "@/lib/csvExport";
 import { ExportCsvButton } from "@/components/export-csv-button";
 import { Figure } from "@/components/figure";
-import { formatBitrate } from "@/lib/analysisFormat";
+import { useFormat } from "@/hooks/useFormat";
 import {
   ChartContainer,
   ChartTooltip,
@@ -23,8 +23,9 @@ const chartConfig = {
   },
 } satisfies ChartConfig;
 
-function formatScore(value: number) {
-  return value.toLocaleString("en-US", {
+/** Up to four decimals, in the page's language. */
+function formatScore(value: number, locale: string) {
+  return value.toLocaleString(locale === "cs" ? "cs-CZ" : "en-US", {
     maximumFractionDigits: 4,
     useGrouping: false,
   });
@@ -39,6 +40,8 @@ interface VmafChartProps {
 }
 
 export function VmafChart({ data, label, format, durationSec }: VmafChartProps) {
+  const t = useTranslations("VmafChart");
+  const fmt = useFormat();
   const hasSeries = data.scores.length > 0;
   const points = React.useMemo(
     () => (hasSeries ? buildVmafPoints(data, durationSec) : []),
@@ -61,17 +64,19 @@ export function VmafChart({ data, label, format, durationSec }: VmafChartProps) 
   const summary = data.summary;
   const facts = [
     summary.width && summary.height ? `${summary.width}×${summary.height}` : null,
-    summary.bitrateBps ? `measured ${formatBitrate(summary.bitrateBps)}` : null,
-    summary.targetBitrateBps ? `target ${formatBitrate(summary.targetBitrateBps)}` : null,
-    `max ${formatScore(summary.max)}`,
-    summary.cambiMax != null ? `worst-frame CAMBI ${formatScore(summary.cambiMax)}` : null,
+    summary.bitrateBps ? t("measured", { rate: fmt.bitrate(summary.bitrateBps) }) : null,
+    summary.targetBitrateBps ? t("target", { rate: fmt.bitrate(summary.targetBitrateBps) }) : null,
+    t("max", { value: formatScore(summary.max, fmt.locale) }),
+    summary.cambiMax != null
+      ? t("worstCambi", { value: formatScore(summary.cambiMax, fmt.locale) })
+      : null,
     summary.model ?? null,
   ].filter(Boolean);
 
   return (
     <Figure
-      title={`${format.toUpperCase()} ${label}: VMAF per frame`}
-      note={`Against the source. ${facts.join(" · ")}.`}
+      title={t("title", { format: format.toUpperCase(), rung: label })}
+      note={t("note", { facts: facts.join(" · ") })}
       actions={
         hasSeries && (
           <ExportCsvButton
@@ -101,7 +106,7 @@ export function VmafChart({ data, label, format, durationSec }: VmafChartProps) 
               tickMargin={8}
               minTickGap={32}
               fontSize={12}
-              tickFormatter={(value) => (timed ? formatSeconds(Number(value)) : String(value))}
+              tickFormatter={(value) => (timed ? fmt.seconds(Number(value)) : String(value))}
             />
             <YAxis domain={[0, 100]} tickLine={false} axisLine={false} width={36} fontSize={12} />
             <ChartTooltip
@@ -116,8 +121,11 @@ export function VmafChart({ data, label, format, durationSec }: VmafChartProps) 
                       return null;
                     }
                     return point.timeSec != null
-                      ? `Frame ${point.frame ?? "—"} · ${formatSeconds(point.timeSec)}`
-                      : `Frame ${point.frame ?? "—"}`;
+                      ? t("frameAt", {
+                          frame: point.frame ?? "—",
+                          time: fmt.seconds(point.timeSec),
+                        })
+                      : t("frame", { frame: point.frame ?? "—" });
                   }}
                   indicator="dot"
                 />
@@ -134,7 +142,7 @@ export function VmafChart({ data, label, format, durationSec }: VmafChartProps) 
           </AreaChart>
         </ChartContainer>
       ) : (
-        <p className="text-sm text-muted-foreground">No per-frame scores were stored.</p>
+        <p className="text-sm text-muted-foreground">{t("empty")}</p>
       )}
     </Figure>
   );

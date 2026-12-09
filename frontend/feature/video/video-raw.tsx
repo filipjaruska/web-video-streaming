@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo } from "react";
+import { useTranslations } from "next-intl";
 
 import { EmptyState } from "@/components/empty-state";
 import { ErrorBanner } from "@/components/error-banner";
@@ -17,6 +18,7 @@ import { getHlsVariantUrl } from "@/lib/streamingLabels";
 
 /** Probe metadata of the source and every packaging run, as the backend recorded it. */
 export function VideoRaw({ routeId, poll }: { routeId: string; poll: boolean }) {
+  const t = useTranslations("RawData");
   const { data, error, loading } = useVideoAnalysis(routeId, { poll });
   // The sections render only once the analysis is in, after the browser has looked for the hash.
   useScrollToHash(data !== null);
@@ -35,17 +37,17 @@ export function VideoRaw({ routeId, poll }: { routeId: string; poll: boolean }) 
     return <Skeleton className="h-72 w-full" />;
   }
   if (error) {
-    return <ErrorBanner title="Analysis unavailable" message={error} />;
+    return <ErrorBanner title={t("unavailable")} message={error} />;
   }
 
   return (
     <div>
-      <Section id="source" title="Source" description="ffprobe on the uploaded file.">
-        {source ? <AnalysisTree nodes={mediaNodes} /> : <EmptyState title="Not probed yet" />}
+      <Section id="source" title={t("source")} description={t("sourceDescription")}>
+        {source ? <AnalysisTree nodes={mediaNodes} /> : <EmptyState title={t("notProbed")} />}
       </Section>
-      <Section id="packaging" title="Packaging runs">
+      <Section id="packaging" title={t("packaging")}>
         {transcodes.length === 0 ? (
-          <EmptyState title="Nothing packaged yet" />
+          <EmptyState title={t("nothingPackaged")} />
         ) : (
           transcodes.map((target, index) => (
             <TranscodeAnalysisCard

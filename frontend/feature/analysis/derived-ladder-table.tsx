@@ -1,18 +1,21 @@
 "use client";
 
 import * as React from "react";
+import { useTranslations } from "next-intl";
 import type {
   DerivedLadderDocument,
   DerivedLadderVariant,
   LadderComparisonPoint,
   LadderSensitivityEntry,
 } from "@/lib/videoAnalysisApi";
-import { formatBitrate, formatNumber, formatResolution } from "@/lib/analysisFormat";
+import { formatResolution } from "@/lib/analysisFormat";
 import { ExportCsvButton } from "@/components/export-csv-button";
 import { Figure } from "@/components/figure";
 import { DataCell, DataHead, DataRow, DataTable } from "@/components/ui/data-table";
 import { Hint } from "@/components/ui/tooltip";
+import { useFormat } from "@/hooks/useFormat";
 import { slugFilename } from "@/lib/csvExport";
+import type { Format } from "@/lib/localeFormat";
 import { cn } from "@/lib/utils";
 
 /**
@@ -30,60 +33,35 @@ type RungFlag = {
   variant: "outline" | "secondary" | "destructive";
 };
 
+type T = ReturnType<typeof useTranslations<"DerivedLadder">>;
+
 /**
  * The bound a rung was clamped to, when its λ point fell outside its admissible interval. A rung at
  * its λ point gets no tag.
  */
-function placementFlag(variant: DerivedLadderVariant): RungFlag | null {
-  const lambdaPoint = formatBitrate(variant.lambdaPointBps);
+function placementFlag(variant: DerivedLadderVariant, t: T, fmt: Format): RungFlag | null {
+  const values = {
+    lambdaPoint: fmt.bitrate(variant.lambdaPointBps),
+    low: fmt.bitrate(variant.intervalLowBps),
+    high: fmt.bitrate(variant.intervalHighBps),
+  };
   switch (variant.placement) {
     case "window":
-      return {
-        label: "window",
-        title: `λ point at ${lambdaPoint} lies below ${formatBitrate(variant.intervalLowBps)}, where this resolution starts to be the best one. Raised to that bound.`,
-        variant: "outline",
-      };
     case "cap":
-      return {
-        label: "cap",
-        title: `λ point at ${lambdaPoint} lies above the crossover at ${formatBitrate(variant.intervalHighBps)}, past which the next resolution up is better. Lowered to it.`,
-        variant: "outline",
-      };
     case "spacing":
+    case "gap":
       return {
-        label: "spacing",
-        title: `λ point at ${lambdaPoint} lies within ×1.5 of the rung above. Lowered to ${formatBitrate(variant.intervalHighBps)}.`,
+        label: t(`tag.${variant.placement}`),
+        title: t(`tagHint.${variant.placement}`, values),
         variant: "outline",
       };
     case "floor":
-      return {
-        label: "floor",
-        title: `λ point at ${lambdaPoint} lies below the bitrate floor. Raised to ${formatBitrate(variant.intervalLowBps)}.`,
-        variant: "secondary",
-      };
-    case "gap":
-      return {
-        label: "gap",
-        title: `Inserted at the geometric mean of a gap wider than ×2 between ${formatBitrate(variant.intervalHighBps)} and ${formatBitrate(variant.intervalLowBps)}: a resolution the ladder did not have, the one that predicts best there.`,
-        variant: "outline",
-      };
     case "top":
-      return {
-        label: "top",
-        title: `This resolution never wins on the envelope, but every ladder keeps the highest resolution: it replaces the top rung (at ${formatBitrate(variant.intervalLowBps)}) at the lowest rate where its own curve matches that rung's decision quality, never under 88, raised further if the CAMBI limit needs it. The resolution it displaced can return lower down to fill a gap.`,
-        variant: "secondary",
-      };
     case "target":
-      return {
-        label: "target",
-        title:
-          "The top rung, raised along its own curve toward a VMAF of 94 once every other rule had placed it, by at most ×2.5 of that rate and never past its samples. The list under the table gives the rate before and after.",
-        variant: "secondary",
-      };
     case "cambi":
       return {
-        label: "cambi",
-        title: `λ point at ${lambdaPoint} predicts too much banding. Raised to ${formatBitrate(variant.intervalLowBps)}, the lowest rate whose predicted CAMBI stays within the limit.`,
+        label: t(`tag.${variant.placement}`),
+        title: t(`tagHint.${variant.placement}`, values),
         variant: "secondary",
       };
     default:
@@ -92,39 +70,35 @@ function placementFlag(variant: DerivedLadderVariant): RungFlag | null {
 }
 
 /** Why a rung sits where it does, as short tags. */
-function rungFlags(variant: DerivedLadderVariant): RungFlag[] {
+function rungFlags(variant: DerivedLadderVariant, t: T, fmt: Format): RungFlag[] {
   const flags: RungFlag[] = [];
 
   if (variant.setting) {
+    const tuned = variant.setting === "tuned";
     flags.push({
-      label: variant.setting,
-      title:
-        variant.setting === "tuned"
-          ? "Encoded with the animation tune: its own curve gives the higher decision quality at this rate."
-          : "Encoded with the default settings: their own curve gives the higher decision quality at this rate.",
+      label: tuned ? t("tag.tuned") : t("tag.default"),
+      title: tuned ? t("tagHint.tuned") : t("tagHint.default"),
       variant: "secondary",
     });
   }
 
-  const placement = placementFlag(variant);
+  const placement = placementFlag(variant, t, fmt);
   if (placement) {
     flags.push(placement);
   }
 
   if (variant.atGridBoundary) {
     flags.push({
-      label: "grid edge",
-      title:
-        "On the grid's lowest CRF with the hull still steeper than λ: the tangent point lies past the sampled range, so the grid set this rung, not the content.",
+      label: t("tag.gridEdge"),
+      title: t("tagHint.gridEdge"),
       variant: "secondary",
     });
   }
 
   if (variant.cambiLimit === "cambi-unmet") {
     flags.push({
-      label: "cambi-unmet",
-      title:
-        "No rate inside this rung's interval keeps its predicted CAMBI within the limit, so the other rules alone placed it.",
+      label: t("tag.cambiUnmet"),
+      title: t("tagHint.cambiUnmet"),
       variant: "destructive",
     });
   }
@@ -132,24 +106,24 @@ function rungFlags(variant: DerivedLadderVariant): RungFlag[] {
   if (variant.interpolatedBetweenCrf) {
     const [lower, upper] = variant.interpolatedBetweenCrf;
     flags.push({
-      label: "interpolated",
-      title: `No grid sample at this rate: the predicted scores are read off the hull between CRF ${lower} and CRF ${upper}.`,
+      label: t("tag.interpolated"),
+      title: t("tagHint.interpolated", { lower, upper }),
       variant: "outline",
     });
   }
 
   if (variant.fallback) {
     flags.push({
-      label: "fallback",
-      title: "No usable grid sample at this resolution; the static ladder's rung was kept.",
+      label: t("tag.fallback"),
+      title: t("tagHint.fallback"),
       variant: "destructive",
     });
   }
 
   if (variant.onEnvelope === false) {
     flags.push({
-      label: "off envelope",
-      title: `Another resolution gives ${formatNumber(variant.hullDeficit)} more VMAF at this bitrate.`,
+      label: t("tag.offEnvelope"),
+      title: t("tagHint.offEnvelope", { deficit: fmt.number(variant.hullDeficit) }),
       variant: "destructive",
     });
   }
@@ -158,26 +132,26 @@ function rungFlags(variant: DerivedLadderVariant): RungFlag[] {
 }
 
 /** Which top-rung bound, if any, moved λ off its base slope. */
-function describeLambdaRule(ladder: DerivedLadderDocument): string | null {
+function describeLambdaRule(ladder: DerivedLadderDocument, t: T, fmt: Format): string | null {
   if (!ladder.lambdaRule || ladder.lambdaBase == null) {
     return null;
   }
 
-  const base = formatNumber(ladder.lambdaBase);
-  const range = `harmonic VMAF ${formatNumber(ladder.topRungFloor)}–${formatNumber(ladder.topRungCeiling)}`;
+  const values = {
+    base: fmt.number(ladder.lambdaBase),
+    floor: fmt.number(ladder.topRungFloor),
+    ceiling: fmt.number(ladder.topRungCeiling),
+  };
 
   switch (ladder.lambdaRule) {
     case "ceiling":
-      return `λ starts at ${base}; there the top rung exceeded ${range}, so λ was raised onto the cheapest sample that still reaches the ceiling.`;
     case "floor":
-      return `λ starts at ${base}; there the top rung fell short of ${range}, so λ was lowered until it clears the floor.`;
     case "reachable":
-      return `λ starts at ${base}; the top resolution never reaches ${range}, so λ was lowered to its best sample.`;
+      return t(`lambdaRule.${ladder.lambdaRule}`, values);
     default:
-      return `λ is the base slope ${base}: the top rung already lies inside ${range}.`;
+      return t("lambdaRule.base", values);
   }
 }
-
 /**
  * One derived ladder's operating points. Renders nothing when that ladder was not produced.
  *
@@ -199,6 +173,8 @@ export function DerivedLadderTable({
   /** The same ladder re-derived under other CAMBI weights; animation-optimised ladder only. */
   sensitivity?: LadderSensitivityEntry[] | null;
 }) {
+  const t = useTranslations("DerivedLadder");
+  const fmt = useFormat();
   const exportRows = React.useMemo(
     () =>
       (ladder?.variants ?? []).map((variant) => [
@@ -248,27 +224,23 @@ export function DerivedLadderTable({
 
   const notes: string[] = [];
   if (ladder.lambda != null) {
-    notes.push(
-      `Every rung is taken at the same hull slope, λ = ${ladder.lambda.toFixed(2)} VMAF per doubling of bitrate.`,
-    );
-    const rule = describeLambdaRule(ladder);
+    notes.push(t("note.lambda", { lambda: fmt.toFixed(ladder.lambda, 2) }));
+    const rule = describeLambdaRule(ladder, t, fmt);
     if (rule) {
       notes.push(rule);
     }
   }
   if (ladder.qualityFloor != null) {
-    notes.push(
-      `Grid points below harmonic VMAF ${formatNumber(ladder.qualityFloor)} are left out of the hulls.`,
-    );
+    notes.push(t("note.qualityFloor", { floor: fmt.number(ladder.qualityFloor) }));
   }
   if (ladder.cambiPenaltyWeight) {
-    notes.push(
-      `Rungs are chosen on harmonic VMAF − ${formatNumber(ladder.cambiPenaltyWeight)} × CAMBI.`,
-    );
+    notes.push(t("note.cambiWeight", { weight: fmt.number(ladder.cambiPenaltyWeight) }));
   }
   if (ladder.cambiLimit) {
     notes.push(
-      `${ladder.cambiLimit === "TopRung" ? "The top rung is" : "Every rung at 720p and above is"} held to predicted CAMBI ≤ ${formatNumber(ladder.maxPredictedCambi)}, which takes precedence over the 95 ceiling.`,
+      t(ladder.cambiLimit === "TopRung" ? "note.cambiLimitTop" : "note.cambiLimit720", {
+        limit: fmt.number(ladder.maxPredictedCambi),
+      }),
     );
   }
 
@@ -313,32 +285,32 @@ export function DerivedLadderTable({
         head={
           <>
             <tr>
-              <DataHead rowSpan={2}>Rung</DataHead>
-              <DataHead rowSpan={2}>Resolution</DataHead>
+              <DataHead rowSpan={2}>{t("rung")}</DataHead>
+              <DataHead rowSpan={2}>{t("resolution")}</DataHead>
               <DataHead rowSpan={2} numeric>
                 CRF
               </DataHead>
               <DataHead colSpan={3} className="border-b text-center">
-                Predicted
+                {t("predicted")}
               </DataHead>
               {hasAchieved && (
                 <DataHead colSpan={2} className="border-b text-center">
-                  Achieved
+                  {t("achieved")}
                 </DataHead>
               )}
               <DataHead rowSpan={2} numeric>
-                Hull slope
+                {t("hullSlope")}
               </DataHead>
-              <DataHead rowSpan={2}>Placement</DataHead>
+              <DataHead rowSpan={2}>{t("placement")}</DataHead>
             </tr>
             <tr className="border-b border-foreground/20">
-              <DataHead numeric>Bitrate</DataHead>
-              <DataHead numeric>Harmonic VMAF</DataHead>
+              <DataHead numeric>{t("bitrate")}</DataHead>
+              <DataHead numeric>{t("harmonicVmaf")}</DataHead>
               <DataHead numeric>CAMBI</DataHead>
               {hasAchieved && (
                 <>
-                  <DataHead numeric>Bitrate</DataHead>
-                  <DataHead numeric>Harmonic VMAF</DataHead>
+                  <DataHead numeric>{t("bitrate")}</DataHead>
+                  <DataHead numeric>{t("harmonicVmaf")}</DataHead>
                 </>
               )}
             </tr>
@@ -346,7 +318,7 @@ export function DerivedLadderTable({
         }
       >
         {ladder.variants.map((variant) => {
-          const flags = rungFlags(variant);
+          const flags = rungFlags(variant, t, fmt);
           const measured = achievedByLabel.get(variant.label);
           return (
             <DataRow key={variant.label}>
@@ -356,22 +328,19 @@ export function DerivedLadderTable({
                 {variant.crf ??
                   (variant.interpolatedBetweenCrf ? variant.interpolatedBetweenCrf.join("–") : "—")}
               </DataCell>
-              <DataCell numeric>{formatBitrate(variant.bitrateBps)}</DataCell>
+              <DataCell numeric>{fmt.bitrate(variant.bitrateBps)}</DataCell>
               <DataCell numeric>
-                {formatNumber(variant.predictedVmafHarmonic ?? variant.predictedVmaf)}
+                {fmt.number(variant.predictedVmafHarmonic ?? variant.predictedVmaf)}
               </DataCell>
-              <DataCell numeric>{formatNumber(variant.predictedCambi)}</DataCell>
+              <DataCell numeric>{fmt.number(variant.predictedCambi)}</DataCell>
               {hasAchieved && (
                 <>
-                  <DataCell numeric>{formatBitrate(measured?.bitrateBps)}</DataCell>
-                  <DataCell numeric>{formatNumber(measured?.vmafHarmonicMean)}</DataCell>
+                  <DataCell numeric>{fmt.bitrate(measured?.bitrateBps)}</DataCell>
+                  <DataCell numeric>{fmt.number(measured?.vmafHarmonicMean)}</DataCell>
                 </>
               )}
-              <DataCell
-                numeric
-                title="Slope of this resolution's hull at the rung, VMAF per doubling of bitrate."
-              >
-                {formatNumber(variant.hullSlope)}
+              <DataCell numeric title={t("hullSlopeHint")}>
+                {fmt.number(variant.hullSlope)}
               </DataCell>
               <DataCell mono={false} last>
                 {flags.length > 0 ? (
@@ -395,7 +364,7 @@ export function DerivedLadderTable({
                     ))}
                   </span>
                 ) : (
-                  <span className="text-muted-foreground">λ point</span>
+                  <span className="text-muted-foreground">{t("lambdaPoint")}</span>
                 )}
               </DataCell>
             </DataRow>
@@ -405,18 +374,18 @@ export function DerivedLadderTable({
 
       {crossovers.length > 0 && (
         <p className="text-xs text-muted-foreground">
-          <span className="font-medium text-foreground">Crossovers: </span>
+          <span className="font-medium text-foreground">{t("crossovers")} </span>
           {crossovers.map(({ key, bps, extrapolated }, index) => {
             const [from, to] = splitCrossoverKey(key);
             return (
               <span key={key} className="whitespace-nowrap">
                 {index > 0 && " · "}
-                {from} → {to} at {formatBitrate(bps)}
-                {extrapolated ? " (extrapolated)" : ""}
+                {t("crossoverAt", { from, to, rate: fmt.bitrate(bps) })}
+                {extrapolated ? ` ${t("extrapolated")}` : ""}
               </span>
             );
           })}
-          . Each rung stays between the crossovers either side of it.
+          . {t("crossoversNote")}
         </p>
       )}
 
@@ -424,7 +393,8 @@ export function DerivedLadderTable({
         <ul className="list-disc space-y-1 pl-5 text-xs text-muted-foreground">
           {dropped.map(([label, reason]) => (
             <li key={`dropped-${label}`}>
-              <span className="font-medium text-foreground">{label} dropped:</span> {reason}
+              <span className="font-medium text-foreground">{t("dropped", { label })}</span>{" "}
+              {reason}
             </li>
           ))}
           {warnings.map((warning) => (
@@ -435,28 +405,25 @@ export function DerivedLadderTable({
 
       {sensitivity && sensitivity.length > 0 && (
         <div className="space-y-2 pt-2">
-          <h4 className="text-sm font-medium">CAMBI weight sensitivity</h4>
-          <DataTable headers={["CAMBI weight", "λ", "Rungs"]}>
+          <h4 className="text-sm font-medium">{t("sensitivityTitle")}</h4>
+          <DataTable headers={[t("cambiWeight"), "λ", t("rungs")]}>
             {sensitivity.map((entry) => (
               <DataRow key={entry.weight}>
                 <DataCell>
-                  {formatNumber(entry.weight)}
-                  {entry.weight === ladder.cambiPenaltyWeight ? " (used)" : ""}
+                  {fmt.number(entry.weight)}
+                  {entry.weight === ladder.cambiPenaltyWeight ? ` ${t("used")}` : ""}
                 </DataCell>
-                <DataCell>{formatNumber(entry.lambda)}</DataCell>
+                <DataCell>{fmt.number(entry.lambda)}</DataCell>
                 <DataCell last>
                   {entry.error ??
                     entry.variants
-                      .map((variant) => `${variant.label} ${formatBitrate(variant.bitrateBps)}`)
+                      .map((variant) => `${variant.label} ${fmt.bitrate(variant.bitrateBps)}`)
                       .join(" · ")}
                 </DataCell>
               </DataRow>
             ))}
           </DataTable>
-          <p className="text-xs text-muted-foreground">
-            The same grids re-derived under other banding penalties, nothing re-encoded. Rungs that
-            move with the weight are the ones the penalty decides.
-          </p>
+          <p className="text-xs text-muted-foreground">{t("sensitivityNote")}</p>
         </div>
       )}
     </Figure>

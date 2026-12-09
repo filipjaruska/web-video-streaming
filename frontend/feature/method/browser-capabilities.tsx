@@ -1,11 +1,17 @@
 "use client";
 
+import { useTranslations } from "next-intl";
+
+import { RICH } from "@/components/rich-text";
 import { usePlaybackCapabilities } from "@/hooks/usePlaybackCapabilities";
 import { DataCell, DataRow, DataTable } from "@/components/ui/data-table";
 
 function YesNo({ value }: { value: boolean }) {
+  const t = useTranslations("Browser");
   return (
-    <span className={value ? "text-success" : "text-muted-foreground"}>{value ? "Yes" : "No"}</span>
+    <span className={value ? "text-success" : "text-muted-foreground"}>
+      {value ? t("yes") : t("no")}
+    </span>
   );
 }
 
@@ -17,48 +23,33 @@ function YesNo({ value }: { value: boolean }) {
  * which is exactly why the player picks its protocol rather than hardcoding one.
  */
 export function BrowserCapabilities() {
+  const t = useTranslations("Browser");
   const capabilities = usePlaybackCapabilities();
 
   if (!capabilities) {
-    return <p className="text-sm text-muted-foreground">Probing this browser…</p>;
+    return <p className="text-sm text-muted-foreground">{t("probing")}</p>;
   }
 
   const rows: Array<{ label: string; value: boolean; note: string }> = [
-    {
-      label: "Media Source Extensions",
-      value: capabilities.mediaSource,
-      note: "Required by dash.js, and by hls.js outside Safari.",
-    },
-    {
-      label: "ManagedMediaSource",
-      value: capabilities.managedMediaSource,
-      note: "Apple's constrained MSE, the iOS 17+ path.",
-    },
-    {
-      label: "Native HLS",
-      value: capabilities.nativeHls,
-      note: "Plays .m3u8 without a library. Used only where MSE is missing, since the browser then picks the quality itself.",
-    },
-    {
-      label: "H.264 in MSE",
-      value: capabilities.avcInMse,
-      note: "Everything this project packages is AVC.",
-    },
+    { label: "Media Source Extensions", value: capabilities.mediaSource, note: t("mseNote") },
+    { label: "ManagedMediaSource", value: capabilities.managedMediaSource, note: t("mmsNote") },
+    { label: t("nativeHls"), value: capabilities.nativeHls, note: t("nativeHlsNote") },
+    { label: t("h264"), value: capabilities.avcInMse, note: t("h264Note") },
   ];
 
   // Same order as `pickDeliveryForLadder`: hls.js wherever MSE exists, because only then do the
   // project's own ABR rules choose the quality; native HLS only where there is no MSE at all.
   const chosen = capabilities.mseHls
-    ? "HLS through hls.js"
+    ? t("chosen.hlsJs")
     : capabilities.nativeHls
-      ? "HLS, played natively"
+      ? t("chosen.native")
       : capabilities.dash
-        ? "DASH through dash.js"
-        : "progressive download over HTTP Range";
+        ? t("chosen.dash")
+        : t("chosen.progressive");
 
   return (
     <div className="space-y-3">
-      <DataTable headers={["Capability", "Supported", "Why it matters"]}>
+      <DataTable headers={[t("capability"), t("supported"), t("why")]}>
         {rows.map((row) => (
           <DataRow key={row.label}>
             <DataCell mono={false}>{row.label}</DataCell>
@@ -71,9 +62,7 @@ export function BrowserCapabilities() {
           </DataRow>
         ))}
       </DataTable>
-      <p className="text-sm text-muted-foreground">
-        In this browser, Best mode plays <strong className="text-foreground">{chosen}</strong>.
-      </p>
+      <p className="text-sm text-muted-foreground">{t.rich("plays", { chosen, ...RICH })}</p>
     </div>
   );
 }

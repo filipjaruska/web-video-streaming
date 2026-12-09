@@ -2,10 +2,11 @@
 
 import { useState, useTransition } from "react";
 import { Database, RefreshCw } from "lucide-react";
-import { useRouter } from "@/i18n/navigation";
+import { useTranslations } from "next-intl";
 
 import { useActionAuth } from "@/components/action-auth-provider";
 import { Button } from "@/components/ui/button";
+import { useRouter } from "@/i18n/navigation";
 import { actionFetch } from "@/lib/actionPassword";
 import { refreshData } from "@/lib/cacheActions";
 import { getPublicApiUrl } from "@/lib/env";
@@ -18,6 +19,7 @@ function exportName(res: Response): string {
 }
 
 export function ResultsToolbar() {
+  const t = useTranslations("ResultsToolbar");
   const router = useRouter();
   const { requireAuth } = useActionAuth();
   const [refreshing, startRefresh] = useTransition();
@@ -36,7 +38,9 @@ export function ResultsToolbar() {
       const res = await actionFetch(`${getPublicApiUrl()}/api/database/export`);
       if (!res.ok) {
         throw new Error(
-          res.status === 401 ? "The password was not accepted." : `Export failed: ${res.status}`,
+          res.status === 401
+            ? t("passwordRejected")
+            : t("exportFailedStatus", { status: res.status }),
         );
       }
       const url = URL.createObjectURL(await res.blob());
@@ -46,7 +50,7 @@ export function ResultsToolbar() {
       link.click();
       URL.revokeObjectURL(url);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Export failed.");
+      setError(err instanceof Error ? err.message : t("exportFailed"));
     } finally {
       setDownloading(false);
     }
@@ -70,7 +74,7 @@ export function ResultsToolbar() {
         }}
       >
         <RefreshCw className={refreshing ? "animate-spin" : undefined} />
-        Refresh
+        {t("refresh")}
       </Button>
       <Button
         variant="outline"
@@ -79,7 +83,7 @@ export function ResultsToolbar() {
         onClick={() => void downloadDatabase()}
       >
         <Database />
-        {downloading ? "Exporting…" : "Database"}
+        {downloading ? t("exporting") : t("database")}
       </Button>
     </>
   );

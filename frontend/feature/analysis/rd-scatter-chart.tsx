@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { useTranslations } from "next-intl";
 import {
   CartesianGrid,
   ReferenceLine,
@@ -18,7 +19,8 @@ import { ExportCsvButton } from "@/components/export-csv-button";
 import { Figure } from "@/components/figure";
 import { ChartContainer, ChartTooltip, type ChartConfig } from "@/components/ui/chart";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import { formatMbpsTick, logDomain, logTicks } from "@/lib/chartScale";
+import { useFormat } from "@/hooks/useFormat";
+import { logDomain, logTicks } from "@/lib/chartScale";
 import { slugFilename } from "@/lib/csvExport";
 
 /**
@@ -125,6 +127,7 @@ function RdLegend({
   showDerived: boolean;
   showHull: boolean;
 }) {
+  const t = useTranslations("RdChart");
   const ordered = HEIGHT_KEYS.filter((h) => heights.includes(h));
 
   return (
@@ -141,7 +144,7 @@ function RdLegend({
               strokeLinejoin="round"
             />
           </svg>
-          <span>Convex hull</span>
+          <span>{t("hull")}</span>
         </div>
       )}
       {showDerived && (
@@ -156,7 +159,7 @@ function RdLegend({
               strokeWidth={1.6}
             />
           </svg>
-          <span>Ladder rung</span>
+          <span>{t("rung")}</span>
         </div>
       )}
       {ordered.map((height) => {
@@ -177,6 +180,8 @@ function RdLegend({
 
 // Module-level so Recharts, which mounts `content` as a component, keeps one stable type.
 function PointTooltip({ active, payload }: TooltipContentProps) {
+  const t = useTranslations("RdChart");
+  const fmt = useFormat();
   if (!active || !payload?.length) {
     return null;
   }
@@ -189,10 +194,11 @@ function PointTooltip({ active, payload }: TooltipContentProps) {
   };
   return (
     <ChartTooltipBox
-      title={`${raw.label ?? "point"}${raw.derived ? " · ladder rung" : raw.crf != null ? ` · CRF ${raw.crf}` : ""}`}
+      title={`${raw.label ?? t("point")}${raw.derived ? ` · ${t("rungLower")}` : raw.crf != null ? ` · CRF ${raw.crf}` : ""}`}
     >
       <div>
-        {raw.mbps?.toFixed(2)} Mb/s · VMAF {raw.vmaf?.toFixed(2)}
+        {raw.mbps != null ? fmt.toFixed(raw.mbps, 2) : "—"} Mb/s · VMAF{" "}
+        {raw.vmaf != null ? fmt.toFixed(raw.vmaf, 2) : "—"}
       </div>
     </ChartTooltipBox>
   );
@@ -211,9 +217,11 @@ export function RdScatterChart({
   encodeGrid,
   derivedLadder,
   crossoverBps,
-  title = "Rate–distortion, default grid",
+  title,
   note,
 }: RdScatterChartProps) {
+  const t = useTranslations("RdChart");
+  const fmt = useFormat();
   const [metric, setMetric] = React.useState<QualityMetric>("harmonic");
 
   const okPoints = React.useMemo(
@@ -229,10 +237,10 @@ export function RdScatterChart({
         .map((p) => ({
           mbps: toMbps(p.bitrateBps),
           vmaf: qualityOf(p, metric),
-          label: `${p.label} hull`,
+          label: t("hullPoint", { label: p.label }),
           crf: p.crf,
         })),
-    [okPoints, metric],
+    [okPoints, metric, t],
   );
 
   const byHeight = React.useMemo(() => {
@@ -341,11 +349,7 @@ export function RdScatterChart({
   }, [encodeGrid, derivedLadder]);
 
   if (okPoints.length === 0) {
-    return (
-      <EmptyState title="No encode grid yet">
-        The CRF × resolution sweep runs after the static ladder is packaged.
-      </EmptyState>
-    );
+    return <EmptyState title={t("emptyTitle")}>{t("emptyBody")}</EmptyState>;
   }
 
   const yMin = Math.max(
@@ -358,21 +362,18 @@ export function RdScatterChart({
 
   return (
     <Figure
-      title={title}
-      note={
-        note ??
-        "Each dot is one resolution × CRF encode. The line is the convex hull over all resolutions, stars are the ladder's rungs at their predicted quality, dashed lines the crossovers between resolutions."
-      }
+      title={title ?? t("defaultTitle")}
+      note={note ?? t("note")}
       actions={
         <>
           <ToggleGroup
             type="single"
             value={metric}
             onValueChange={(value) => value && setMetric(value as QualityMetric)}
-            aria-label="VMAF pooling"
+            aria-label={t("pooling")}
           >
-            <ToggleGroupItem value="harmonic">Harmonic</ToggleGroupItem>
-            <ToggleGroupItem value="mean">Mean</ToggleGroupItem>
+            <ToggleGroupItem value="harmonic">{t("harmonic")}</ToggleGroupItem>
+            <ToggleGroupItem value="mean">{t("mean")}</ToggleGroupItem>
           </ToggleGroup>
           <ExportCsvButton
             filename={slugFilename(["rd-encode-grid", derivedLadder?.name ?? ""])}
@@ -404,7 +405,7 @@ export function RdScatterChart({
           <XAxis
             type="number"
             dataKey="mbps"
-            name="Bitrate"
+            name={t("bitrate")}
             scale="log"
             domain={xDomain}
             ticks={logTicks(xDomain)}
@@ -413,9 +414,9 @@ export function RdScatterChart({
             axisLine={false}
             tickMargin={8}
             fontSize={12}
-            tickFormatter={(value: number) => formatMbpsTick(value)}
+            tickFormatter={(value: number) => fmt.mbpsTick(value)}
             label={{
-              value: "Mb/s, log scale",
+              value: t("logScale"),
               position: "insideBottom",
               offset: -12,
               fontSize: 12,

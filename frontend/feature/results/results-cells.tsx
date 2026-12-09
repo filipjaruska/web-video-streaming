@@ -1,7 +1,7 @@
+import { useFormat } from "@/hooks/useFormat";
 import { Link } from "@/i18n/navigation";
-
 import type { Better } from "@/lib/results/report";
-import { deltaTone, signed } from "@/lib/results/format";
+import { deltaTone } from "@/lib/results/format";
 
 export function VideoLink({ routeId, title }: { routeId: string; title: string }) {
   return (
@@ -26,6 +26,7 @@ export function Delta({
   better: Better;
   digits?: number;
 }) {
+  const fmt = useFormat();
   const tone = deltaTone(value, better, digits);
-  return <span className={tone ? TONE[tone] : undefined}>{signed(value, digits)}</span>;
+  return <span className={tone ? TONE[tone] : undefined}>{fmt.table.signed(value, digits)}</span>;
 }

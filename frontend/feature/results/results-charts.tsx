@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import {
   Bar,
   BarChart,
@@ -20,8 +21,8 @@ import {
 
 import { ChartTooltipBox } from "@/components/chart-tooltip-box";
 import { ChartContainer, ChartTooltip, type ChartConfig } from "@/components/ui/chart";
-import { ladderColor, ladderLabel } from "@/lib/analysisFormat";
-import { fixed, signed } from "@/lib/results/format";
+import { useFormat, useLabels } from "@/hooks/useFormat";
+import { ladderColor } from "@/lib/analysisFormat";
 import type {
   ContentRow,
   SavingPoint,
@@ -36,7 +37,9 @@ export function videoColor(index: number): string {
 
 const AXIS = { tickLine: false, axisLine: false, tickMargin: 8, fontSize: 12 } as const;
 
+// Tooltips are mounted by Recharts as components of their own, so they may use hooks.
 function NamedPointTooltip({ active, payload }: TooltipContentProps) {
+  const fmt = useFormat().table;
   const point = payload?.[0]?.payload as { title?: string; x?: number; y?: number } | undefined;
   if (!active || !point) {
     return null;
@@ -45,7 +48,7 @@ function NamedPointTooltip({ active, payload }: TooltipContentProps) {
     <ChartTooltipBox title={point.title}>
       {payload?.map((item) => (
         <div key={String(item.dataKey)}>
-          {item.name}: {fixed(item.value as number)}
+          {item.name}: {fmt.fixed(item.value as number)}
         </div>
       ))}
     </ChartTooltipBox>
@@ -53,6 +56,7 @@ function NamedPointTooltip({ active, payload }: TooltipContentProps) {
 }
 
 function CrfTooltip({ active, payload, label }: TooltipContentProps) {
+  const fmt = useFormat().table;
   if (!active || !payload?.length) {
     return null;
   }
@@ -60,7 +64,7 @@ function CrfTooltip({ active, payload, label }: TooltipContentProps) {
     <ChartTooltipBox title={`CRF ${label}`}>
       {payload.map((item) => (
         <div key={String(item.dataKey)}>
-          {item.name}: {signed(item.value as number, 3)}
+          {item.name}: {fmt.signed(item.value as number, 3)}
         </div>
       ))}
     </ChartTooltipBox>
@@ -68,6 +72,7 @@ function CrfTooltip({ active, payload, label }: TooltipContentProps) {
 }
 
 function DeltaTooltip({ active, payload, label }: TooltipContentProps) {
+  const fmt = useFormat().table;
   if (!active || !payload?.length) {
     return null;
   }
@@ -75,7 +80,7 @@ function DeltaTooltip({ active, payload, label }: TooltipContentProps) {
     <ChartTooltipBox title={label}>
       {payload.map((item) => (
         <div key={String(item.dataKey)}>
-          {item.name}: {signed(item.value as number)} VMAF
+          {item.name}: {fmt.signed(item.value as number)} VMAF
         </div>
       ))}
     </ChartTooltipBox>
@@ -84,6 +89,7 @@ function DeltaTooltip({ active, payload, label }: TooltipContentProps) {
 
 /** Each video's mean SI and TI, with the region given for live action in ITU-T P.910. */
 export function SiTiPlaneChart({ rows }: { rows: ContentRow[] }) {
+  const t = useTranslations("ResultsCharts");
   const points = rows.flatMap((row, index) =>
     row.siMean != null && row.tiMean != null
       ? [{ title: row.title, si: row.siMean, ti: row.tiMean, index }]
@@ -105,7 +111,7 @@ export function SiTiPlaneChart({ rows }: { rows: ContentRow[] }) {
           strokeOpacity={0.3}
           strokeDasharray="4 4"
           label={{
-            value: "Live action (P.910)",
+            value: t("liveAction"),
             position: "insideTopRight",
             fontSize: 11,
             fill: "var(--muted-foreground)",
@@ -114,12 +120,19 @@ export function SiTiPlaneChart({ rows }: { rows: ContentRow[] }) {
         <XAxis
           type="number"
           dataKey="si"
-          name="Mean SI"
+          name={t("meanSi")}
           domain={[0, 120]}
           {...AXIS}
-          label={{ value: "Mean SI", position: "insideBottom", offset: -12, fontSize: 12 }}
+          label={{ value: t("meanSi"), position: "insideBottom", offset: -12, fontSize: 12 }}
         />
-        <YAxis type="number" dataKey="ti" name="Mean TI" domain={[0, 60]} width={40} {...AXIS} />
+        <YAxis
+          type="number"
+          dataKey="ti"
+          name={t("meanTi")}
+          domain={[0, 60]}
+          width={40}
+          {...AXIS}
+        />
         <ZAxis range={[90, 90]} />
         <ChartTooltip content={NamedPointTooltip} />
         {points.map((point) => (
@@ -140,6 +153,8 @@ export function SiTiPlaneChart({ rows }: { rows: ContentRow[] }) {
 
 /** The full-range BD-rate saving of both derived ladders against the video's mean TI. */
 export function SavingsChart({ points }: { points: SavingPoint[] }) {
+  const t = useTranslations("ResultsCharts");
+  const labels = useLabels();
   const series = (["dynamic", "animation"] as const).map((ladder) => ({
     ladder,
     data: points.flatMap((point) => {
@@ -152,7 +167,7 @@ export function SavingsChart({ points }: { points: SavingPoint[] }) {
   const config: ChartConfig = Object.fromEntries(
     series.map(({ ladder }) => [
       ladder,
-      { label: ladderLabel(ladder), color: ladderColor(ladder) },
+      { label: labels.ladder(ladder), color: ladderColor(ladder) },
     ]),
   );
   return (
@@ -162,25 +177,18 @@ export function SavingsChart({ points }: { points: SavingPoint[] }) {
         <XAxis
           type="number"
           dataKey="ti"
-          name="Mean TI"
+          name={t("meanTi")}
           {...AXIS}
-          label={{ value: "Mean TI", position: "insideBottom", offset: -12, fontSize: 12 }}
+          label={{ value: t("meanTi"), position: "insideBottom", offset: -12, fontSize: 12 }}
         />
-        <YAxis
-          type="number"
-          dataKey="saving"
-          name="Bitrate saving (%)"
-          unit=" %"
-          width={52}
-          {...AXIS}
-        />
+        <YAxis type="number" dataKey="saving" name={t("saving")} unit=" %" width={52} {...AXIS} />
         <ZAxis range={[80, 80]} />
         <ChartTooltip content={NamedPointTooltip} />
         <Legend verticalAlign="top" height={28} iconType="circle" wrapperStyle={{ fontSize: 12 }} />
         {series.map(({ ladder, data }) => (
           <Scatter
             key={ladder}
-            name={ladderLabel(ladder)}
+            name={labels.ladder(ladder)}
             data={data}
             fill={ladderColor(ladder)}
             isAnimationActive={false}
@@ -208,6 +216,7 @@ export function TuningByCrfChart({
   series: TuningCrfSeries[];
   metric: "vmafDelta" | "cambiDelta";
 }) {
+  const fmt = useFormat().table;
   const crfs = [
     ...new Set(series.flatMap((item) => item.points.map((point) => point.crf))),
   ].toSorted((a, b) => a - b);
@@ -232,7 +241,7 @@ export function TuningByCrfChart({
           {...AXIS}
           label={{ value: "CRF", position: "insideBottom", offset: -12, fontSize: 12 }}
         />
-        <YAxis width={44} {...AXIS} tickFormatter={(value: number) => signed(value, 1)} />
+        <YAxis width={44} {...AXIS} tickFormatter={(value: number) => fmt.signed(value, 1)} />
         <ReferenceLine y={0} stroke="var(--border)" />
         <ChartTooltip content={CrfTooltip} />
         {series.length > 1 && (
@@ -270,25 +279,20 @@ function wholeSessionColor(ladder: "dynamic" | "animation"): string {
   return `color-mix(in oklab, ${ladderColor(ladder)} 50%, transparent)`;
 }
 
+/** The bars in order; their names are the `ResultsCharts.bar` messages. */
 const STEADY_STATE_BARS = [
-  {
-    key: "dynamicWhole",
-    name: "Content-adaptive, whole session",
-    fill: wholeSessionColor("dynamic"),
-  },
-  { key: "dynamicSteady", name: "Content-adaptive, steady state", fill: ladderColor("dynamic") },
-  {
-    key: "whole",
-    name: "Animation-optimised, whole session",
-    fill: wholeSessionColor("animation"),
-  },
-  { key: "steady", name: "Animation-optimised, steady state", fill: ladderColor("animation") },
+  { key: "dynamicWhole", fill: wholeSessionColor("dynamic") },
+  { key: "dynamicSteady", fill: ladderColor("dynamic") },
+  { key: "whole", fill: wholeSessionColor("animation") },
+  { key: "steady", fill: ladderColor("animation") },
 ] as const;
 
 /** Each derived ladder minus static, whole session against steady state. */
 export function SteadyStateChart({ points }: { points: SteadyStatePoint[] }) {
+  const t = useTranslations("ResultsCharts");
+  const fmt = useFormat().table;
   const config: ChartConfig = Object.fromEntries(
-    STEADY_STATE_BARS.map((bar) => [bar.key, { label: bar.name, color: bar.fill }]),
+    STEADY_STATE_BARS.map((bar) => [bar.key, { label: t(`bar.${bar.key}`), color: bar.fill }]),
   );
   return (
     <ChartContainer config={config} className="aspect-auto h-80 w-full">
@@ -298,9 +302,9 @@ export function SteadyStateChart({ points }: { points: SteadyStatePoint[] }) {
         <YAxis
           width={52}
           {...AXIS}
-          tickFormatter={(value: number) => signed(value, 0)}
+          tickFormatter={(value: number) => fmt.signed(value, 0)}
           label={{
-            value: "ΔVMAF against static, higher is better",
+            value: t("deltaAxis"),
             angle: -90,
             position: "insideLeft",
             offset: 0,
@@ -321,7 +325,7 @@ export function SteadyStateChart({ points }: { points: SteadyStatePoint[] }) {
           <Bar
             key={bar.key}
             dataKey={bar.key}
-            name={bar.name}
+            name={t(`bar.${bar.key}`)}
             fill={bar.fill}
             radius={[2, 2, 0, 0]}
             isAnimationActive={false}

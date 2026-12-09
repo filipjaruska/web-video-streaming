@@ -1,12 +1,15 @@
+import { createTranslator } from "next-intl";
 import { describe, expect, it } from "vite-plus/test";
 
 import {
   formatBitrate,
   formatSigned,
   isLadderKind,
-  ladderLabel,
   parseResolutionHeight,
 } from "@/lib/analysisFormat";
+import { createLabels } from "@/lib/labels";
+import cs from "@/messages/cs.json";
+import en from "@/messages/en.json";
 
 describe("formatBitrate", () => {
   it("writes every rate in Mb/s, low rungs included", () => {
@@ -44,8 +47,16 @@ describe("ladder kinds", () => {
   it("knows exactly the three packaging runs and never labels a fourth as static", () => {
     expect(["static", "dynamic", "animation"].every(isLadderKind)).toBe(true);
     expect(isLadderKind("animationTuned")).toBe(false);
-    expect(ladderLabel("dynamic")).toBe("Content-adaptive");
-    expect(ladderLabel("animation")).toBe("Animation-optimised");
-    expect(ladderLabel("mystery")).toBe("mystery");
+    const english = createLabels(
+      createTranslator({ locale: "en", messages: en, namespace: "Labels" }),
+    );
+    const czech = createLabels(
+      createTranslator({ locale: "cs", messages: cs, namespace: "Labels" }),
+    );
+    expect(english.ladder("dynamic")).toBe("Content-adaptive");
+    expect(english.ladder("animation")).toBe("Animation-optimised");
+    expect(czech.ladder("animation")).toBe("Animačně optimalizovaný");
+    expect(english.ladder("mystery")).toBe("mystery");
+    expect(czech.ladder("mystery")).toBe("mystery");
   });
 });
