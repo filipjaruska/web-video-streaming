@@ -83,6 +83,7 @@ export function PlaybackStats({
   targetBufferSec: number;
 }) {
   const t = useTranslations("PlaybackStats");
+  const common = useTranslations("Common");
   const fmt = useFormat();
   const labels = useLabels();
   const { current, average } = stats;
@@ -91,7 +92,7 @@ export function PlaybackStats({
 
   const now: Array<[string, ReactNode]> = [
     [
-      t("rendition"),
+      common("rendition"),
       current.quality ? (
         <>
           {current.quality.label}
@@ -102,7 +103,7 @@ export function PlaybackStats({
       ),
     ],
     [
-      t("rung"),
+      common("rung"),
       ladder && playing >= 0
         ? t("rungOf", { rung: playing + 1, count: ladder.length })
         : method === "source"
@@ -110,14 +111,14 @@ export function PlaybackStats({
           : "—",
     ],
     [
-      t("bufferAhead"),
+      common("bufferAhead"),
       <>
         {fmt.toFixed(current.bufferLevel, 1)}
         <Unit>s</Unit>
       </>,
     ],
     [
-      t("throughput"),
+      common("throughput"),
       <>
         {fmt.toFixed(current.bandwidth, 2)}
         <Unit>Mb/s</Unit>
@@ -186,7 +187,7 @@ export function PlaybackStats({
 
       <div className="grid gap-x-10 gap-y-6 sm:grid-cols-2">
         <Values title={t("now")} rows={now} />
-        <Values title={t("thisSession")} rows={session} />
+        <Values title={common("thisSession")} rows={session} />
       </div>
     </section>
   );

@@ -209,6 +209,7 @@ export function BenchmarkPanel({
   disabled,
 }: BenchmarkPanelProps) {
   const t = useTranslations("Benchmark");
+  const common = useTranslations("Common");
   const fmt = useFormat();
   const labels = useLabels();
   const names = useCellNames();
@@ -267,7 +268,7 @@ export function BenchmarkPanel({
   return (
     <section className="space-y-5 rounded-md border p-4">
       <div className="space-y-1">
-        <h2 className="font-semibold">{t("title")}</h2>
+        <h2 className="font-semibold">{common("benchmark")}</h2>
         <p className="text-xs text-muted-foreground">{t("intro")}</p>
       </div>
 
@@ -276,18 +277,18 @@ export function BenchmarkPanel({
           <div className="flex items-center justify-between gap-2">
             <StatusBadge status="running" />
             <span className="font-mono text-xs tabular text-muted-foreground">
-              {t("of", { done: runsDone, total: runsTotal })}
+              {common("of", { done: runsDone, total: runsTotal })}
             </span>
           </div>
           <Progress value={runsTotal > 0 ? (runsDone / runsTotal) * 100 : 0} className="h-1.5" />
           <dl className="space-y-1 text-xs">
             {progress.profile && (
               <div className="flex justify-between gap-3">
-                <dt className="text-muted-foreground">{t("network")}</dt>
+                <dt className="text-muted-foreground">{common("network")}</dt>
                 <dd>
                   {labels.profile(progress.profile)}
                   {progress.profileCount > 1 &&
-                    ` (${t("of", { done: progress.profileIndex, total: progress.profileCount })})`}
+                    ` (${common("of", { done: progress.profileIndex, total: progress.profileCount })})`}
                 </dd>
               </div>
             )}
@@ -303,7 +304,7 @@ export function BenchmarkPanel({
             </div>
             <div className="flex justify-between gap-3">
               <dt className="text-muted-foreground">{t("repetition")}</dt>
-              <dd>{t("of", { done: progress.repetition, total: progress.repetitions })}</dd>
+              <dd>{common("of", { done: progress.repetition, total: progress.repetitions })}</dd>
             </div>
           </dl>
           <p className="text-xs text-muted-foreground">{t("keepInFront")}</p>
@@ -316,7 +317,7 @@ export function BenchmarkPanel({
               }
             }}
           >
-            {t("cancel")}
+            {common("cancel")}
           </Button>
         </div>
       ) : (
@@ -353,7 +354,7 @@ export function BenchmarkPanel({
               {t("choose")}
             </summary>
             <div className="mt-4 space-y-4">
-              <CheckGroup label={t("ladders")}>
+              <CheckGroup label={common("ladders")}>
                 {ladders.length === 0 ? (
                   <span className="text-xs text-muted-foreground">{t("noLadder")}</span>
                 ) : (
@@ -461,7 +462,7 @@ export function BenchmarkPanel({
                   {labels.ladder(failure.cell.ladderKind)} · {describeCell(failure.cell, names)} ·{" "}
                   {t("repetitionNumber", { repetition: failure.repetition })}
                 </span>
-                : {failure.errorMessage ?? t("failed")}
+                : {failure.errorMessage ?? "—"}
               </li>
             ))}
           </ul>
@@ -474,6 +475,7 @@ export function BenchmarkPanel({
 /** The runs played since this page was opened, one row per combination. */
 export function BenchmarkSessionResults({ results }: { results: BenchmarkRunResult[] }) {
   const t = useTranslations("Benchmark");
+  const common = useTranslations("Common");
   const fmt = useFormat();
   const labels = useLabels();
   const names = useCellNames();
@@ -515,7 +517,7 @@ export function BenchmarkSessionResults({ results }: { results: BenchmarkRunResu
 
   return (
     <Figure
-      title={t("sessionTitle")}
+      title={common("thisSession")}
       note={t("sessionNote")}
       actions={
         <ExportCsvButton
@@ -550,19 +552,19 @@ export function BenchmarkSessionResults({ results }: { results: BenchmarkRunResu
       <DataTable
         head={
           <tr className="border-b border-foreground/20">
-            <DataHead>{t("network")}</DataHead>
-            <DataHead>{t("ladder")}</DataHead>
+            <DataHead>{common("network")}</DataHead>
+            <DataHead>{common("ladder")}</DataHead>
             <DataHead>{t("combination")}</DataHead>
-            <DataHead numeric>{t("runs")}</DataHead>
-            <DataHead numeric>{t("startupMs")}</DataHead>
+            <DataHead numeric>{common("runs")}</DataHead>
+            <DataHead numeric>{common("startupMs")}</DataHead>
             <DataHead numeric>{t("sessionSec")}</DataHead>
-            <DataHead numeric>{t("buffering")}</DataHead>
+            <DataHead numeric>{common("buffering")}</DataHead>
             <DataHead numeric>{t("meanBufferSec")}</DataHead>
-            <DataHead numeric>{t("switches")}</DataHead>
+            <DataHead numeric>{common("switches")}</DataHead>
             <DataHead numeric>{t("topRung")}</DataHead>
             <DataHead numeric>VMAF</DataHead>
-            <DataHead numeric>{t("bitrate")}</DataHead>
-            <DataHead numeric>{t("throughput")}</DataHead>
+            <DataHead numeric>{common("bitrate")}</DataHead>
+            <DataHead numeric>{common("throughput")}</DataHead>
             <DataHead numeric>{t("dropped")}</DataHead>
             <DataHead>{t("resolutions")}</DataHead>
           </tr>

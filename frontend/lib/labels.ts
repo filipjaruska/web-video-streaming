@@ -41,7 +41,6 @@ type LabelTranslator = {
   (key: `abr.${(typeof RULES)[number] | "unknown"}`): string;
   (key: `profile.${NetworkProfile}` | `profileLong.${NetworkProfile}`): string;
   (key: `status.${(typeof STATUSES)[number] | "unknown"}`): string;
-  (key: "source"): string;
 };
 
 /**
@@ -69,7 +68,6 @@ export function createLabels(t: LabelTranslator) {
       const key = (status ?? "").toLowerCase();
       return isOneOf(STATUSES, key) ? t(`status.${key}`) : (status ?? t("status.unknown"));
     },
-    source: () => t("source"),
   };
 }
 

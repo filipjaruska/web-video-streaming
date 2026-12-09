@@ -136,6 +136,7 @@ export function SitiChart({
   videoLabel: videoLabelProp,
 }: SitiChartProps) {
   const t = useTranslations("Siti");
+  const common = useTranslations("Common");
   const fmt = useFormat();
   const title = titleProp ?? t("title");
   const note = noteProp ?? t("note");
@@ -168,9 +169,7 @@ export function SitiChart({
   const isPointerDownRef = React.useRef(false);
   const [scrubTime, setScrubTime] = React.useState<number | null>(null);
   // The message key, translated at render, so the player effect does not depend on the language.
-  const [previewError, setPreviewError] = React.useState<
-    "hlsUnsupported" | "previewUnavailable" | null
-  >(null);
+  const [previewError, setPreviewError] = React.useState<"hlsUnsupported" | "error" | null>(null);
   const canScrub = Boolean(videoSrc) && hasSeries;
   const isHlsSrc = Boolean(videoSrc?.includes(".m3u8"));
 
@@ -321,7 +320,7 @@ export function SitiChart({
           if (!error.fatal || cancelled) {
             return;
           }
-          setPreviewError("previewUnavailable");
+          setPreviewError("error");
         });
       });
     } else {
@@ -481,7 +480,7 @@ export function SitiChart({
                 if (!point) {
                   return null;
                 }
-                return t("frameAt", {
+                return common("frameAt", {
                   frame: point.frame ?? "—",
                   time: fmt.seconds(point.timeSec ?? 0),
                 });
@@ -576,7 +575,7 @@ export function SitiChart({
               />
             </div>
             <p className={`text-xs ${previewError ? "text-destructive" : "text-muted-foreground"}`}>
-              {(previewError && t(previewError)) ??
+              {(previewError === "error" ? common("error") : previewError && t(previewError)) ??
                 (scrubTime != null
                   ? t("previewAt", { label: videoLabel, time: fmt.seconds(scrubTime) })
                   : canScrub

@@ -41,10 +41,11 @@ export function SavedBenchmarks({
   runs: BenchmarkRunDto[];
 }) {
   const t = useTranslations("SavedBenchmarks");
+  const common = useTranslations("Common");
   const fmt = useFormat().table;
   const labels = useLabels();
   if (aggregates.length === 0) {
-    return <EmptyState title={t("emptyTitle")}>{t("emptyBody")}</EmptyState>;
+    return <EmptyState title={common("nothingSaved")}>{t("emptyBody")}</EmptyState>;
   }
 
   const rows = sortAggregates(aggregates);
@@ -140,16 +141,16 @@ export function SavedBenchmarks({
       <DataTable
         head={
           <tr className="border-b border-foreground/20">
-            <DataHead>{t("network")}</DataHead>
-            <DataHead>{t("ladder")}</DataHead>
-            <DataHead>{t("delivery")}</DataHead>
-            <DataHead>{t("rule")}</DataHead>
-            <DataHead numeric>{t("runs")}</DataHead>
-            <DataHead numeric>{t("startupMs")}</DataHead>
-            <DataHead numeric>{t("buffering")}</DataHead>
-            <DataHead numeric>{t("stalledSec")}</DataHead>
-            <DataHead numeric>{t("switches")}</DataHead>
-            <DataHead numeric>{t("bitrateMbps")}</DataHead>
+            <DataHead>{common("network")}</DataHead>
+            <DataHead>{common("ladder")}</DataHead>
+            <DataHead>{common("delivery")}</DataHead>
+            <DataHead>{common("abrRule")}</DataHead>
+            <DataHead numeric>{common("runs")}</DataHead>
+            <DataHead numeric>{common("startupMs")}</DataHead>
+            <DataHead numeric>{common("buffering")}</DataHead>
+            <DataHead numeric>{common("stalledSec")}</DataHead>
+            <DataHead numeric>{common("switches")}</DataHead>
+            <DataHead numeric>{common("bitrateMbps")}</DataHead>
             <DataHead numeric>VMAF</DataHead>
           </tr>
         }

@@ -221,6 +221,7 @@ export function RdScatterChart({
   note,
 }: RdScatterChartProps) {
   const t = useTranslations("RdChart");
+  const common = useTranslations("Common");
   const fmt = useFormat();
   const [metric, setMetric] = React.useState<QualityMetric>("harmonic");
 
@@ -349,7 +350,7 @@ export function RdScatterChart({
   }, [encodeGrid, derivedLadder]);
 
   if (okPoints.length === 0) {
-    return <EmptyState title={t("emptyTitle")}>{t("emptyBody")}</EmptyState>;
+    return <EmptyState title={common("noGrid")}>{t("emptyBody")}</EmptyState>;
   }
 
   const yMin = Math.max(
@@ -373,7 +374,7 @@ export function RdScatterChart({
             aria-label={t("pooling")}
           >
             <ToggleGroupItem value="harmonic">{t("harmonic")}</ToggleGroupItem>
-            <ToggleGroupItem value="mean">{t("mean")}</ToggleGroupItem>
+            <ToggleGroupItem value="mean">{common("mean")}</ToggleGroupItem>
           </ToggleGroup>
           <ExportCsvButton
             filename={slugFilename(["rd-encode-grid", derivedLadder?.name ?? ""])}
@@ -405,7 +406,7 @@ export function RdScatterChart({
           <XAxis
             type="number"
             dataKey="mbps"
-            name={t("bitrate")}
+            name={common("bitrate")}
             scale="log"
             domain={xDomain}
             ticks={logTicks(xDomain)}
@@ -416,7 +417,7 @@ export function RdScatterChart({
             fontSize={12}
             tickFormatter={(value: number) => fmt.mbpsTick(value)}
             label={{
-              value: t("logScale"),
+              value: common("logScale"),
               position: "insideBottom",
               offset: -12,
               fontSize: 12,

@@ -66,6 +66,7 @@ function FormatSitiCharts({
   previewRung?: string;
 }) {
   const t = useTranslations("TranscodeCard");
+  const common = useTranslations("Common");
   const labels = useMemo(
     () => sortRenditionLabels(Object.keys(sitiByRendition)),
     [sitiByRendition],
@@ -87,7 +88,7 @@ function FormatSitiCharts({
         <h4 className="text-sm font-medium">{t("sitiByRung", { format: formatLabel })}</h4>
         <Select value={active} onValueChange={setSelected}>
           <SelectTrigger className="w-35">
-            <SelectValue placeholder={t("rendition")} />
+            <SelectValue placeholder={common("rendition")} />
           </SelectTrigger>
           <SelectContent>
             {labels.map((label) => (
@@ -162,6 +163,7 @@ export function TranscodeAnalysisCard({
   previewRung = "360p",
 }: TranscodeAnalysisCardProps) {
   const t = useTranslations("TranscodeCard");
+  const common = useTranslations("Common");
   const ladderNames = useLabels();
   const [open, setOpen] = useState(false);
   const isActive = target.label.includes("(active)");
@@ -194,7 +196,7 @@ export function TranscodeAnalysisCard({
           {target.ladderKind
             ? ladderNames.ladderLong(target.ladderKind)
             : t("run", { number: transcodeNumber })}
-          {isActive ? ` ${t("active")}` : ""}
+          {isActive ? ` ${common("active")}` : ""}
           <span className="text-sm font-normal text-muted-foreground">{createdLabel}</span>
         </span>
         <StatusBadge status={target.status} />

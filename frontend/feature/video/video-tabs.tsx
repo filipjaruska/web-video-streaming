@@ -14,10 +14,11 @@ const TABS = [
 
 export function VideoTabs({ routeId }: { routeId: string }) {
   const t = useTranslations("VideoTabs");
+  const common = useTranslations("Common");
   const pathname = usePathname();
   const current = pathname.split("/")[2] ?? "";
   return (
-    <nav aria-label={t("label")} className="-mb-px flex gap-1 overflow-x-auto border-b">
+    <nav aria-label={common("video")} className="-mb-px flex gap-1 overflow-x-auto border-b">
       {TABS.map((tab) => {
         const active = current === tab.segment;
         return (

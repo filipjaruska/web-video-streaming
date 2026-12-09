@@ -15,6 +15,7 @@ import { PipelineCostCard } from "@/feature/analysis/pipeline-cost-card";
 import { RdScatterChart } from "@/feature/analysis/rd-scatter-chart";
 import { SitiChart } from "@/feature/analysis/siti-chart";
 import { TuningComparisonCard } from "@/feature/analysis/tuning-comparison-card";
+import { useLabels } from "@/hooks/useFormat";
 import { useScrollToHash } from "@/hooks/useScrollToHash";
 import { useVideoAnalysis } from "@/hooks/useVideoAnalysis";
 import { pickPreviewRung, pickSourceTarget, pickStaticTranscode } from "@/lib/analysisTargets";
@@ -70,6 +71,8 @@ export function VideoResults({
   playback: ReactNode;
 }) {
   const t = useTranslations("VideoResults");
+  const common = useTranslations("Common");
+  const labels = useLabels();
   const sections = useMemo(() => SECTION_IDS.map((id) => ({ id, title: t(`section.${id}`) })), [t]);
   const { data, error, loading, isPolling } = useVideoAnalysis(routeId, { poll, initial });
   // The sections render only once the analysis is in, after the browser has looked for the hash.
@@ -100,7 +103,7 @@ export function VideoResults({
     return <VideoResultsSkeleton />;
   }
   if (error) {
-    return <ErrorBanner title={t("unavailable")} message={error} />;
+    return <ErrorBanner message={error} />;
   }
 
   const series = staticRun?.series;
@@ -148,7 +151,7 @@ export function VideoResults({
               />
               <DerivedLadderTable
                 ladder={series?.derivedLadder}
-                title={t("dynamicLadder")}
+                title={labels.ladderLong("dynamic")}
                 achieved={achievedPoints("dynamic")}
               />
               {tunedSamples.length > 0 && (
@@ -162,13 +165,13 @@ export function VideoResults({
               )}
               <DerivedLadderTable
                 ladder={series?.animationLadder}
-                title={t("animationLadder")}
+                title={labels.ladderLong("animation")}
                 achieved={achievedPoints("animation")}
                 sensitivity={series?.animationLadderSensitivity}
               />
             </>
           ) : (
-            <EmptyState title={t("noGrid")}>{t("noGridBody")}</EmptyState>
+            <EmptyState title={common("noGrid")}>{t("noGridBody")}</EmptyState>
           )}
           <LadderComparisonCard comparison={series?.ladderComparison} />
         </Section>
@@ -182,7 +185,7 @@ export function VideoResults({
         </Section>
 
         <Section id="playback" title={t("section.playback")}>
-          {playback ?? <EmptyState title={t("playbackUnavailable")} />}
+          {playback ?? <EmptyState title={common("error")} />}
         </Section>
 
         <Section id="cost" title={t("section.cost")}>

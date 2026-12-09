@@ -61,6 +61,7 @@ function RungTooltip({ active, payload }: Partial<TooltipContentProps>) {
 /** The derived ladders against the static one: BD-rate and BD-VMAF first, then the curves. */
 export function LadderComparisonCard({ comparison }: { comparison?: LadderComparisonDocument }) {
   const t = useTranslations("LadderComparison");
+  const common = useTranslations("Common");
   const fmt = useFormat();
   const labels = useLabels();
   const curves = React.useMemo(
@@ -95,7 +96,7 @@ export function LadderComparisonCard({ comparison }: { comparison?: LadderCompar
   );
 
   if (!comparison || comparison.ladders.length === 0) {
-    return <EmptyState title={t("emptyTitle")}>{t("emptyBody")}</EmptyState>;
+    return <EmptyState title={common("notCompared")}>{t("emptyBody")}</EmptyState>;
   }
 
   // The band BD-rate was integrated over. All entries share the static baseline, so the first one
@@ -113,11 +114,11 @@ export function LadderComparisonCard({ comparison }: { comparison?: LadderCompar
 
   return (
     <>
-      <Figure title={t("title")} note={t("note")}>
+      <Figure title={common("derivedAgainstStatic")} note={t("note")}>
         <DataTable
           head={
             <tr className="border-b border-foreground/20">
-              <DataHead>{t("ladder")}</DataHead>
+              <DataHead>{common("ladder")}</DataHead>
               <DataHead numeric>BD-rate (%)</DataHead>
               <DataHead numeric>{t("vmafRange")}</DataHead>
               <DataHead numeric>{t("bdRateHigh")}</DataHead>
@@ -178,7 +179,7 @@ export function LadderComparisonCard({ comparison }: { comparison?: LadderCompar
               <XAxis
                 type="number"
                 dataKey="mbps"
-                name={t("bitrate")}
+                name={common("bitrate")}
                 scale="log"
                 domain={xDomain}
                 ticks={logTicks(xDomain)}
@@ -189,7 +190,7 @@ export function LadderComparisonCard({ comparison }: { comparison?: LadderCompar
                 fontSize={12}
                 tickFormatter={(value: number) => fmt.mbpsTick(value)}
                 label={{
-                  value: t("logScale"),
+                  value: common("logScale"),
                   position: "insideBottom",
                   offset: -12,
                   fontSize: 12,
@@ -198,7 +199,7 @@ export function LadderComparisonCard({ comparison }: { comparison?: LadderCompar
               <YAxis
                 type="number"
                 dataKey="vmaf"
-                name={t("harmonicVmaf")}
+                name={common("harmonicVmaf")}
                 domain={[yMin, 100]}
                 allowDecimals={false}
                 tickLine={false}

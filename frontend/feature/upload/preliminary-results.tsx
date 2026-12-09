@@ -65,6 +65,7 @@ export function PreliminaryResults({
   thumbnailUrl: string | null;
 }) {
   const t = useTranslations("Preliminary");
+  const common = useTranslations("Common");
   const fmt = useFormat();
   const labels = useLabels();
   const { data } = useVideoAnalysis(routeId, { poll: processing });
@@ -111,7 +112,7 @@ export function PreliminaryResults({
       )}
 
       {hasContent && (
-        <Block title={t("content")}>
+        <Block title={common("content")}>
           <ContentCharacteristicsCard
             series={source?.series}
             durationSec={source?.series.siti?.timeSec?.at(-1) ?? null}
@@ -120,13 +121,13 @@ export function PreliminaryResults({
       )}
 
       {anyLadder && (
-        <Block title={t("ladders")}>
+        <Block title={common("ladders")}>
           <DataTable
             head={
               <tr className="border-b border-foreground/20">
-                <DataHead>{t("ladder")}</DataHead>
+                <DataHead>{common("ladder")}</DataHead>
                 <DataHead>{t("state")}</DataHead>
-                <DataHead>{t("rungs")}</DataHead>
+                <DataHead>{common("rungs")}</DataHead>
                 <DataHead numeric>{t("topRungVmaf")}</DataHead>
               </tr>
             }
@@ -189,7 +190,7 @@ export function PreliminaryResults({
           <DataTable
             head={
               <tr className="border-b border-foreground/20">
-                <DataHead>{t("ladder")}</DataHead>
+                <DataHead>{common("ladder")}</DataHead>
                 <DataHead numeric>BD-rate (%)</DataHead>
                 <DataHead numeric>BD-VMAF</DataHead>
               </tr>

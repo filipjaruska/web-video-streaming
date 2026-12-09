@@ -81,6 +81,7 @@ function LeafRow({ node }: { node: AnalysisTreeNode }) {
 
 function GroupBody({ node, depth }: { node: AnalysisTreeNode; depth: number }) {
   const t = useTranslations("AnalysisTree");
+  const common = useTranslations("Common");
   const children = node.children ?? [];
   const leaves = children.filter((child) => !child.children?.length);
   const groups = children.filter((child) => child.children?.length);
@@ -93,7 +94,7 @@ function GroupBody({ node, depth }: { node: AnalysisTreeNode; depth: number }) {
         <DataTable
           head={
             <tr className="border-b border-foreground/20">
-              <DataHead>{t("rung")}</DataHead>
+              <DataHead>{common("rung")}</DataHead>
               {table.measures.map((measure) => (
                 <DataHead key={measure} numeric>
                   {measure}

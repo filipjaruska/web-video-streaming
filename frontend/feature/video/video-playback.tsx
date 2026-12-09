@@ -16,6 +16,7 @@ const RULES = ["throughput", "hybrid", "buffer"] as const;
  */
 export function VideoPlayback({ report, routeId }: { report: ResultsReport; routeId: string }) {
   const t = useTranslations("VideoPlayback");
+  const common = useTranslations("Common");
   const fmt = useFormat().table;
   const labels = useLabels();
   const progressive = report.progressive[0];
@@ -43,8 +44,8 @@ export function VideoPlayback({ report, routeId }: { report: ResultsReport; rout
       </p>
 
       <div className="grid gap-8 xl:grid-cols-2">
-        <Figure title={t("progressiveTitle")} note={t("progressiveNote")}>
-          <DataTable headers={[t("network"), t("startup"), t("buffering")]}>
+        <Figure title={common("sourceOverProgressive")} note={t("progressiveNote")}>
+          <DataTable headers={[common("network"), t("startup"), common("buffering")]}>
             {PROFILES.map((profile) => {
               const cell = progressive?.byProfile[profile];
               return (
@@ -64,7 +65,7 @@ export function VideoPlayback({ report, routeId }: { report: ResultsReport; rout
           <DataTable
             head={
               <tr className="border-b border-foreground/20">
-                <DataHead>{t("ladder")}</DataHead>
+                <DataHead>{common("ladder")}</DataHead>
                 {PROFILES.map((profile) => (
                   <DataHead key={profile} numeric>
                     {labels.profile(profile)}
@@ -97,7 +98,7 @@ export function VideoPlayback({ report, routeId }: { report: ResultsReport; rout
           head={
             <>
               <tr>
-                <DataHead rowSpan={2}>{t("network")}</DataHead>
+                <DataHead rowSpan={2}>{common("network")}</DataHead>
                 {RULES.map((rule) => (
                   <DataHead key={rule} colSpan={3} className="border-b text-center capitalize">
                     {rule}
@@ -147,15 +148,15 @@ export function VideoPlayback({ report, routeId }: { report: ResultsReport; rout
           head={
             <>
               <tr>
-                <DataHead rowSpan={2}>{t("ladder")}</DataHead>
+                <DataHead rowSpan={2}>{common("ladder")}</DataHead>
                 <DataHead colSpan={3} className="border-b text-center">
-                  {t("throughputRule")}
+                  {common("throughputRule")}
                 </DataHead>
-                <DataHead className="border-b text-center">{t("bufferRule")}</DataHead>
+                <DataHead className="border-b text-center">{common("bufferRule")}</DataHead>
               </tr>
               <tr className="border-b border-foreground/20">
-                <DataHead numeric>{t("bufferingPercent")}</DataHead>
-                <DataHead numeric>{t("stalledSec")}</DataHead>
+                <DataHead numeric>{common("bufferingPercent")}</DataHead>
+                <DataHead numeric>{common("stalledSec")}</DataHead>
                 <DataHead numeric>VMAF</DataHead>
                 <DataHead numeric>VMAF</DataHead>
               </tr>

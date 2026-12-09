@@ -42,7 +42,8 @@ export async function generateMetadata({
   const { video: routeId } = await params;
   const video = await findVideo(routeId);
   const t = await getTranslations("VideoPage");
-  const title = video ? videoTitle(video, t("untitled")) : routeId;
+  const common = await getTranslations("Common");
+  const title = video ? videoTitle(video, common("untitled")) : routeId;
   return { title, description: video?.description ?? t("metaDescription", { title }) };
 }
 
@@ -52,13 +53,13 @@ export default async function VideoLayout({ params, children }: VideoLayoutProps
   if (video === null) {
     notFound();
   }
-  const t = await getTranslations("VideoPage");
+  const common = await getTranslations("Common");
 
   return (
     <PageShell
       title={
         <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
-          {video ? videoTitle(video, t("untitled")) : routeId}
+          {video ? videoTitle(video, common("untitled")) : routeId}
           {video && video.status !== "ready" && <StatusBadge status={video.status} />}
         </span>
       }

@@ -8,7 +8,7 @@ import { ExportCsvButton } from "@/components/export-csv-button";
 import { Figure } from "@/components/figure";
 import { MetricTile, MetricTileGrid } from "@/components/metric-tiles";
 import { DataCell, DataHead, DataRow, DataTable } from "@/components/ui/data-table";
-import { useFormat } from "@/hooks/useFormat";
+import { useFormat, useLabels } from "@/hooks/useFormat";
 import { slugFilename } from "@/lib/csvExport";
 import type { Format } from "@/lib/localeFormat";
 import { PIPELINE_PHASES } from "@/lib/pipelineSteps";
@@ -39,7 +39,9 @@ export function PipelineCostCard({
   sourceDurationSec?: number | null;
 }) {
   const t = useTranslations("PipelineCost");
+  const common = useTranslations("Common");
   const tp = useTranslations("Pipeline");
+  const labels = useLabels();
   const fmt = useFormat();
   const base = (timings?.StaticEncode?.durationMs ?? 0) + (timings?.StaticPackage?.durationMs ?? 0);
 
@@ -48,7 +50,7 @@ export function PipelineCostCard({
       PIPELINE_PHASES.flatMap((phase) =>
         phase.steps.flatMap((step) => {
           const timing = timings?.[step.key];
-          return timing ? [{ phase: phase.id, key: step.key, timing }] : [];
+          return timing ? [{ phase: phase.id, key: step.key, name: step.name, timing }] : [];
         }),
       ),
     [timings],
@@ -63,16 +65,19 @@ export function PipelineCostCard({
   return (
     <>
       <MetricTileGrid columns={5}>
-        <MetricTile value={fmt.table.multiple(overhead?.defaultGrid)} label={t("defaultGrid")} />
-        <MetricTile value={fmt.table.multiple(overhead?.tunedGrid)} label={t("tunedGrid")} />
+        <MetricTile
+          value={fmt.table.multiple(overhead?.defaultGrid)}
+          label={common("defaultGrid")}
+        />
+        <MetricTile value={fmt.table.multiple(overhead?.tunedGrid)} label={common("tunedGrid")} />
         <MetricTile
           value={fmt.table.multiple(overhead?.ladderEncode)}
-          label={t("ladderEncode")}
+          label={common("ladderEncode")}
           title={t("ladderEncodeHint")}
         />
         <MetricTile
           value={fmt.table.multiple(overhead?.productionPath)}
-          label={t("productionPath")}
+          label={common("productionPath")}
           title={t("productionPathHint")}
         />
         <MetricTile
@@ -112,9 +117,13 @@ export function PipelineCostCard({
           {rows.map((row, index) => (
             <DataRow key={row.key}>
               <DataCell mono={false} className="font-medium whitespace-nowrap">
-                {index === 0 || rows[index - 1].phase !== row.phase ? tp(`phase.${row.phase}`) : ""}
+                {index === 0 || rows[index - 1].phase !== row.phase
+                  ? row.phase === "static" || row.phase === "dynamic" || row.phase === "animation"
+                    ? labels.ladderLong(row.phase)
+                    : tp(`phase.${row.phase}`)
+                  : ""}
               </DataCell>
-              <DataCell mono={false}>{tp(`step.${row.key}`)}</DataCell>
+              <DataCell mono={false}>{tp(`step.${row.name}`)}</DataCell>
               <DataCell numeric>{formatDuration(row.timing.durationMs, fmt)}</DataCell>
               <DataCell numeric>
                 {base > 0 ? fmt.table.multiple(row.timing.durationMs / base) : "—"}

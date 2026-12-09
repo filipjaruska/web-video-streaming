@@ -1,59 +1,69 @@
 /**
  * The processing pipeline's steps, grouped into the phases the upload timeline and the pipeline
- * cost table show. Keys mirror `PipelineStep` in `backend/Core/ProcessingEta.cs`, in run order;
- * their names are the `Pipeline.phase` and `Pipeline.step` messages.
+ * cost table show. Keys mirror `PipelineStep` in `backend/Core/ProcessingEta.cs`, in run order. A
+ * step's `name` is its `Pipeline.step` message, shared by the steps that do the same work on each
+ * ladder; the three ladders' phases are named by the ladder labels, the others by `Pipeline.phase`.
  */
 export const PIPELINE_PHASES = [
   {
     id: "source",
     steps: [
-      { key: "Starting" },
-      { key: "Subtitles" },
-      { key: "MediaInfo" },
-      { key: "SourceSiti" },
-      { key: "SourceCambi" },
-      { key: "Thumbnail" },
-      { key: "AudioEncode" },
+      { key: "Starting", name: "prepare" },
+      { key: "Subtitles", name: "subtitles" },
+      { key: "MediaInfo", name: "mediaInfo" },
+      { key: "SourceSiti", name: "siti" },
+      { key: "SourceCambi", name: "sourceCambi" },
+      { key: "Thumbnail", name: "thumbnail" },
+      { key: "AudioEncode", name: "audio" },
     ],
   },
   {
     id: "static",
     steps: [
-      { key: "StaticEncode" },
-      { key: "StaticPackage" },
-      { key: "StaticSiti" },
-      { key: "StaticVmaf" },
+      { key: "StaticEncode", name: "encode" },
+      { key: "StaticPackage", name: "package" },
+      { key: "StaticSiti", name: "rungSiti" },
+      { key: "StaticVmaf", name: "rungVmaf" },
     ],
   },
   {
     id: "grid",
-    steps: [{ key: "EncodeGrid" }, { key: "DeriveLadder" }],
+    steps: [
+      { key: "EncodeGrid", name: "grid" },
+      { key: "DeriveLadder", name: "derive" },
+    ],
   },
   {
     id: "dynamic",
     steps: [
-      { key: "DynamicEncode" },
-      { key: "DynamicPackage" },
-      { key: "DynamicSiti" },
-      { key: "DynamicVmaf" },
+      { key: "DynamicEncode", name: "encode" },
+      { key: "DynamicPackage", name: "package" },
+      { key: "DynamicSiti", name: "rungSiti" },
+      { key: "DynamicVmaf", name: "rungVmaf" },
     ],
   },
   {
     id: "animationGrid",
-    steps: [{ key: "AnimationGrid" }, { key: "AnimationDeriveLadder" }],
+    steps: [
+      { key: "AnimationGrid", name: "gridTuned" },
+      { key: "AnimationDeriveLadder", name: "derive" },
+    ],
   },
   {
     id: "animation",
     steps: [
-      { key: "AnimationEncode" },
-      { key: "AnimationPackage" },
-      { key: "AnimationSiti" },
-      { key: "AnimationVmaf" },
+      { key: "AnimationEncode", name: "encode" },
+      { key: "AnimationPackage", name: "package" },
+      { key: "AnimationSiti", name: "rungSiti" },
+      { key: "AnimationVmaf", name: "rungVmaf" },
     ],
   },
   {
     id: "comparison",
-    steps: [{ key: "TuningComparison" }, { key: "LadderComparison" }],
+    steps: [
+      { key: "TuningComparison", name: "tuning" },
+      { key: "LadderComparison", name: "ladders" },
+    ],
   },
 ] as const;
 

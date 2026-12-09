@@ -33,8 +33,6 @@
   "Home": {
     "title": "Videa",
     "description": "Animovaná videa, každé zabalené jako statický, obsahově adaptivní a animačně optimalizovaný žebříček a přehrávané přes HLS a DASH.",
-    "unavailable": "Katalog není dostupný",
-    "unavailableMessage": "Katalog se nepodařilo načíst.",
     "issues": {
       "noComparison": "Srovnání žebříčků zatím nebylo zapsáno.",
       "dynamic": "Obsahově adaptivní: {error}",
@@ -44,9 +42,7 @@
   "ResultsPage": {
     "title": "Výsledky",
     "description": "Všechna videa změřená stejným způsobem. Vyberte video pro jeho vlastní výsledky.",
-    "metaDescription": "Měření napříč všemi videi.",
-    "unavailable": "Výsledky nejsou dostupné",
-    "unavailableMessage": "Výsledky se nepodařilo načíst."
+    "metaDescription": "Měření napříč všemi videi."
   },
   "MethodPage": {
     "title": "Metodika",
@@ -72,10 +68,7 @@
     "schedulePhase": "{profile} od {seconds} s",
     "staticLadder": {
       "title": "Statický žebříček",
-      "note": "Datový tok videa. Zvuková stopa 128 kb/s se přičítá navíc.",
-      "rung": "Příčka",
-      "resolution": "Rozlišení",
-      "bitrate": "Datový tok (Mb/s)"
+      "note": "Datový tok videa. Zvuková stopa 128 kb/s se přičítá navíc."
     },
     "hull": {
       "title": "Příčky při stejném sklonu",
@@ -154,21 +147,71 @@
       "failed": "Selhalo",
       "expired": "Vypršelo",
       "unknown": "Neznámý"
-    },
-    "source": "Zdroj"
+    }
   },
   "Common": {
-    "somethingWentWrong": "Něco se pokazilo",
     "exportCsv": "Exportovat CSV",
-    "sections": "Oddíly"
+    "sections": "Oddíly",
+    "ladder": "Žebříček",
+    "rung": "Příčka",
+    "network": "Síť",
+    "bitrate": "Datový tok",
+    "throughput": "Propustnost",
+    "meanTi": "Průměrné TI",
+    "meanSi": "Průměrné SI",
+    "stalledSec": "Zastavení (s)",
+    "bitrateMbps": "Datový tok (Mb/s)",
+    "cancel": "Zrušit",
+    "of": "{done} z {total}",
+    "ladders": "Žebříčky",
+    "rungs": "Příčky",
+    "video": "Video",
+    "buffering": "Bufferování",
+    "abrRule": "Pravidlo ABR",
+    "logScale": "Mb/s, logaritmická osa",
+    "harmonicVmaf": "Harmonické VMAF",
+    "resolution": "Rozlišení",
+    "noVideos": "Zatím žádná videa",
+    "untitled": "Video bez názvu",
+    "title": "Název",
+    "description": "Popis",
+    "saving": "Ukládá se…",
+    "save": "Uložit",
+    "sourceOverProgressive": "Zdrojový soubor přes progresivní stahování",
+    "throughputRule": "Pravidlo throughput",
+    "bufferRule": "Pravidlo buffer",
+    "bufferingPercent": "Bufferování (%)",
+    "delivery": "Doručení",
+    "active": "(aktivní)",
+    "thisSession": "Tato relace",
+    "rendition": "Reprezentace",
+    "bufferAhead": "Zásobník vpřed",
+    "benchmark": "Měření přehrávání",
+    "runs": "Běhy",
+    "startupMs": "Spuštění (ms)",
+    "switches": "Přepnutí",
+    "nothingSaved": "Zatím nic uloženo",
+    "noGrid": "Zatím žádný encode grid",
+    "siSd": "SD SI",
+    "tiSd": "SD TI",
+    "duplicates": "Duplicitní snímky",
+    "sourceCambi": "CAMBI zdroje",
+    "notCompared": "Zatím neporovnáno",
+    "derivedAgainstStatic": "Odvozené žebříčky proti statickému žebříčku",
+    "mean": "Průměr",
+    "frameAt": "Snímek {frame} · {time}",
+    "defaultGrid": "Výchozí grid",
+    "tunedGrid": "Laděný grid",
+    "ladderEncode": "Kódování a balení žebříčku",
+    "productionPath": "Produkční cesta",
+    "content": "Obsah",
+    "error": "Chyba"
   },
   "ActionAuth": {
     "title": "Je potřeba heslo",
     "description": "Pro pokračování v této akci zadejte heslo webu.",
     "password": "Heslo",
     "incorrect": "Nesprávné heslo",
-    "verifyFailed": "Heslo se nepodařilo ověřit. Zkuste to znovu.",
-    "cancel": "Zrušit",
     "checking": "Ověřuje se…",
     "continue": "Pokračovat"
   },
@@ -178,50 +221,34 @@
     "okHint": "Analyzováno, zabaleno pro HLS a DASH a porovnáno bez chyb.",
     "ok": "OK",
     "check": "Zkontrolovat",
-    "meanTi": "Průměrné TI",
     "animationBdRate": "BD-rate animačně optimalizovaného",
-    "emptyTitle": "Zatím žádná videa",
-    "emptyBody": "Nahrajte první tlačítkem vpravo nahoře.",
-    "untitled": "Video bez názvu"
+    "emptyBody": "Nahrajte první tlačítkem vpravo nahoře."
   },
   "Pipeline": {
     "phase": {
       "source": "Analýza zdroje",
-      "static": "Statický žebříček",
       "grid": "Encode grid",
-      "dynamic": "Obsahově adaptivní žebříček",
       "animationGrid": "Encode grid pro animaci",
-      "animation": "Animačně optimalizovaný žebříček",
       "comparison": "Srovnání"
     },
     "step": {
-      "Starting": "Příprava zdroje",
-      "Subtitles": "Titulky",
-      "MediaInfo": "Informace o médiu",
-      "SourceSiti": "SI a TI",
-      "SourceCambi": "CAMBI zdroje",
-      "Thumbnail": "Náhled",
-      "AudioEncode": "Zvuk",
-      "StaticEncode": "Kódování",
-      "StaticPackage": "Balení HLS a DASH",
-      "StaticSiti": "SI a TI příček",
-      "StaticVmaf": "VMAF příček",
-      "EncodeGrid": "Kódování rozlišení × CRF",
-      "DeriveLadder": "Odvození žebříčku",
-      "DynamicEncode": "Kódování",
-      "DynamicPackage": "Balení HLS a DASH",
-      "DynamicSiti": "SI a TI příček",
-      "DynamicVmaf": "VMAF příček",
-      "AnimationGrid": "Kódování rozlišení × CRF, -tune animation",
-      "AnimationDeriveLadder": "Odvození žebříčku",
-      "AnimationEncode": "Kódování",
-      "AnimationPackage": "Balení HLS a DASH",
-      "AnimationSiti": "SI a TI příček",
-      "AnimationVmaf": "VMAF příček",
-      "TuningComparison": "Ladění kodeku",
-      "LadderComparison": "Žebříčky (BD-rate)"
-    },
-    "progress": "{done} z {total}"
+      "prepare": "Příprava zdroje",
+      "subtitles": "Titulky",
+      "mediaInfo": "Informace o médiu",
+      "siti": "SI a TI",
+      "sourceCambi": "CAMBI zdroje",
+      "thumbnail": "Náhled",
+      "audio": "Zvuk",
+      "encode": "Kódování",
+      "package": "Balení HLS a DASH",
+      "rungSiti": "SI a TI příček",
+      "rungVmaf": "VMAF příček",
+      "grid": "Kódování rozlišení × CRF",
+      "gridTuned": "Kódování rozlišení × CRF, -tune animation",
+      "derive": "Odvození žebříčku",
+      "tuning": "Ladění kodeku",
+      "ladders": "Žebříčky (BD-rate)"
+    }
   },
   "UploadButton": {
     "upload": "Nahrát",
@@ -229,34 +256,15 @@
     "uploading": "Nahrává se",
     "queued": "Ve frontě",
     "opening": "Otevírá se…",
-    "withEta": "{step} · {eta}",
     "step": {
-      "grid": "Grid {done}/{total}",
-      "gridAny": "Encode grid",
-      "encode": "Kódování {done}/{total}",
-      "encodeAny": "Kódování",
-      "audio": "Zvuk",
       "package": "Balení",
-      "cambi": "CAMBI",
-      "siti": "SI/TI",
-      "subtitles": "Titulky",
-      "mediaInfo": "Informace o médiu",
-      "thumbnail": "Náhled",
-      "vmaf": "VMAF",
-      "derive": "Odvození",
-      "hls": "HLS",
-      "dash": "DASH",
       "processing": "Zpracování"
     }
   },
   "PipelineCost": {
     "emptyTitle": "Žádné časy kroků",
     "emptyBody": "Zatím žádný krok nezaznamenal svůj čas.",
-    "defaultGrid": "Výchozí grid",
-    "tunedGrid": "Laděný grid",
-    "ladderEncode": "Kódování a balení žebříčku",
     "ladderEncodeHint": "Kódování a balení animačně optimalizovaného žebříčku.",
-    "productionPath": "Produkční cesta",
     "productionPathHint": "Oba gridy, odvození a kódování a balení animačně optimalizovaného žebříčku. Analýza zabalených příček slouží jen měření a není započtena.",
     "allSteps": "Všechny kroky vůči délce videa",
     "title": "Každý krok zpracování",
@@ -270,15 +278,9 @@
   "UploadPage": {
     "eyebrow": "Nahrání",
     "newVideo": "Nové video",
-    "title": "Název",
     "titlePlaceholder": "Název, pod kterým se video zobrazí",
-    "description": "Popis",
     "optional": "Nepovinné",
     "saved": "Uloženo",
-    "saving": "Ukládá se…",
-    "save": "Uložit",
-    "saveFailed": "Údaje se nepodařilo uložit.",
-    "uploadFailed": "Nahrání selhalo.",
     "chooseFile": "Vyberte soubor s videem",
     "formats": "MP4, MOV, AVI, MKV nebo WebM, nejvýše 500 MB",
     "leaveHint": "Po dokončení nahrávání lze stránku zavřít a znovu otevřít. Zpracování pokračuje.",
@@ -294,19 +296,13 @@
     "estimating": "Odhaduje se zbývající čas",
     "timeLeft": "zbývá {time}",
     "finishingStep": "Dokončuje se tento krok",
-    "failed": "Zpracování selhalo",
-    "seeLog": "Podrobnosti jsou v logu backendu.",
     "metaDescription": "Nahrajte video a sledujte jeho zpracování."
   },
   "Preliminary": {
     "waiting": "Výsledky se tu objeví po dokončení každého kroku, počínaje analýzou zdroje.",
     "watchNow": "Přehrát",
     "allResults": "Všechny výsledky",
-    "content": "Obsah",
-    "ladders": "Žebříčky",
-    "ladder": "Žebříček",
     "state": "Stav",
-    "rungs": "Příčky",
     "topRungVmaf": "VMAF nejvyšší příčky",
     "fixedTable": "pevná tabulka",
     "notDerived": "zatím neodvozen",
@@ -316,18 +312,15 @@
     "againstStatic": "Proti statickému žebříčku"
   },
   "VideoTabs": {
-    "label": "Video",
     "watch": "Přehrát",
     "results": "Výsledky",
     "benchmark": "Měření",
     "raw": "Surová data"
   },
   "VideoPage": {
-    "untitled": "Video bez názvu",
     "metaDescription": "Přehrávání a výsledky videa {title}",
     "downloadData": "Stáhnout data",
-    "preparing": "Připravuje se…",
-    "downloadFailed": "Stažení selhalo."
+    "preparing": "Připravuje se…"
   },
   "ManageVideo": {
     "manage": "Spravovat",
@@ -335,54 +328,36 @@
     "delete": "Smazat video",
     "editTitle": "Upravit video",
     "editDescription": "Zobrazuje se všude, kde je video uvedeno.",
-    "title": "Název",
-    "description": "Popis",
-    "cancel": "Zrušit",
-    "save": "Uložit",
-    "saving": "Ukládá se…",
     "deleteTitle": "Smazat {title}?",
     "deleteDescription": "Odstraní zdroj, všechny tři žebříčky, analýzu a uložená měření. Tuto akci nelze vrátit.",
     "confirmDelete": "Smazat",
-    "deleting": "Maže se…",
-    "failed": "Něco se pokazilo."
+    "deleting": "Maže se…"
   },
   "VideoPlayback": {
     "emptyTitle": "Žádná uložená měření přehrávání",
     "emptyBody": "Spusťte je na kartě <link>Měření</link>.",
-    "summary": "{total, plural, one {Uložen # běh} few {Uloženy # běhy} other {Uloženo # běhů}}{failed, plural, =0 {} one {, # se nespustil a není započten} few {, # se nespustily a nejsou započteny} other {, # se nespustilo a nejsou započteny}}. Každá buňka je průměrem svých opakování. <link>Všechny buňky</link> jsou na kartě Měření.",
-    "progressiveTitle": "Zdrojový soubor přes progresivní stahování",
+    "summary": "{total, plural, one {Uložen # běh} few {Uloženy # běhy} other {Uloženo # běhů}}{failed, plural, =0 {} one {, # se nespustil a není započten} few {, # se nespustily a nejsou započteny} other {, # se nespustilo a nejsou započteny}}. Každá buňka je průměr přes opakování a <link>všechny buňky</link> jsou na kartě Měření.",
     "progressiveNote": "Doba do spuštění a podíl bufferování, průměr přes opakování.",
-    "network": "Síť",
     "startup": "Spuštění",
-    "buffering": "Bufferování",
     "protocolsTitle": "HLS proti DASH",
     "protocolsNote": "HLS − DASH v bodech časově váženého harmonického VMAF, pravidlo throughput / hybrid.",
-    "ladder": "Žebříček",
     "animationTitle": "Animačně optimalizovaný proti statickému",
     "animationNote": "ΔVMAF je animačně optimalizovaný − statický, časově vážené harmonické VMAF. Ustálený stav vynechává první šestisekundový segment. Úspora je relativní snížení časově váženého datového toku. Průměr obou protokolů.",
     "session": "Relace",
     "steady": "Ustálený",
     "saving": "Úspora (%)",
     "variableTitle": "Proměnná síť: 4G, 3G a zpět na 4G",
-    "variableNote": "HLS / DASH. Bufferování, doba zastavení a VMAF pod pravidlem throughput, VMAF pod pravidlem buffer.",
-    "throughputRule": "Pravidlo throughput",
-    "bufferRule": "Pravidlo buffer",
-    "bufferingPercent": "Bufferování (%)",
-    "stalledSec": "Zastavení (s)"
+    "variableNote": "HLS / DASH. Bufferování, doba zastavení a VMAF pod pravidlem throughput, VMAF pod pravidlem buffer."
   },
   "StreamingControls": {
     "bestMode": "Nejlepší volba",
     "bestOn": "Vybere stream pro tento prohlížeč.",
     "bestOff": "Stream si vyberete sami.",
-    "ladder": "Žebříček",
-    "delivery": "Doručení",
-    "abrRule": "Pravidlo ABR",
     "none": "Žádné",
     "sourceFile": "Zdrojový soubor",
     "progressive": "Progresivní (HTTP range)",
     "loading": "Načítá se…",
     "selectLadder": "Vyberte žebříček",
-    "active": "(aktivní)",
     "notPackaged": "(nezabaleno)",
     "reason": {
       "hlsManaged": "HLS přes hls.js s ManagedMediaSource.",
@@ -395,20 +370,14 @@
     }
   },
   "Player": {
-    "failed": "Přehrávání selhalo",
     "fallback": "{failed} se v tomto prohlížeči nepodařilo přehrát, proto se přehrávání přepnulo na {other}."
   },
   "PlaybackStats": {
     "title": "Přehrávání",
     "progressive": "Progresivní",
     "now": "Nyní",
-    "thisSession": "Tato relace",
-    "rendition": "Reprezentace",
-    "rung": "Příčka",
     "rungOf": "{rung} z {count}",
     "sourceFile": "zdrojový soubor",
-    "bufferAhead": "Zásobník vpřed",
-    "throughput": "Propustnost",
     "droppedFrames": "Zahozené snímky",
     "ofFrames": "z {total}",
     "mostPlayed": "Nejčastěji přehrávaná",
@@ -420,28 +389,21 @@
   "PlaybackTimeline": {
     "playingRung": "Přehrávaná příčka",
     "throughputEstimate": "Odhad propustnosti",
-    "bufferAhead": "Zásobník vpřed",
-    "logScale": "Mb/s, logaritmická osa",
     "logScaleCut": "Mb/s, logaritmická osa, odhad nad osou je oříznut",
     "shadedByRung": "odstín podle příčky, ze které byl segment stažen, tmavší je vyšší",
     "target": "Cíl {seconds} s",
     "stalled": "Zastavení"
   },
   "Benchmark": {
-    "title": "Měření přehrávání",
     "intro": "Každá kombinace se pod zvolenou sítí přehraje třikrát a uloží se. Soubory se žádají pod novými URL a server omezuje každý požadavek.",
-    "of": "{done} z {total}",
-    "network": "Síť",
     "nowPlaying": "Právě hraje",
     "loadingScores": "načítají se skóre žebříčků…",
     "repetition": "Opakování",
     "repetitionNumber": "opakování {repetition}",
     "keepInFront": "Nechte tuto kartu v popředí. Prohlížeče zpomalují karty na pozadí a to by se zaznamenalo jako zastavení, která nenastala.",
-    "cancel": "Zrušit",
     "runAll": "Spustit vše",
     "runAllHint": "Všechny žebříčky, protokoly a pravidla a k tomu zdrojový soubor, pod všemi čtyřmi sítěmi. Celkem {runs} běhů.",
     "choose": "Vybrat, co spustit",
-    "ladders": "Žebříčky",
     "noLadder": "Zatím žádný zabalený žebříček",
     "protocols": "Protokoly",
     "rules": "Pravidla ABR",
@@ -452,64 +414,36 @@
     "tooFast": "Spojení bylo rychlejší než profil, pod kterým se tyto běhy ukládají, takže omezení se neuplatnilo. Zkontrolujte, že backend běží s omezováním sítě.",
     "measuredAgainst": "naměřeno {measured}, profil {profile}",
     "failures": "{count, plural, one {# běh selhal a není započten do průměrů} few {# běhy selhaly a nejsou započteny do průměrů} other {# běhů selhalo a nejsou započteny do průměrů}}",
-    "failed": "selhalo",
     "sourceCell": "zdroj · HTTP Range",
     "baselineCell": "baseline (nejvyšší příčka)",
-    "passwordRejected": "Heslo nebylo přijato, takže běh nebyl uložen. Měření se zastavilo.",
-    "sessionTitle": "Tato relace",
     "sessionNote": "Průměr ± SD přes opakování přehraná od otevření této stránky. Vše se také ukládá.",
-    "ladder": "Žebříček",
     "combination": "Kombinace",
-    "runs": "Běhy",
-    "startupMs": "Spuštění (ms)",
     "sessionSec": "Relace (s)",
-    "buffering": "Bufferování",
     "meanBufferSec": "Průměrný zásobník (s)",
-    "switches": "Přepnutí",
     "topRung": "Nejvyšší příčka",
-    "bitrate": "Datový tok",
-    "throughput": "Propustnost",
     "dropped": "Zahozené",
     "resolutions": "Rozlišení",
     "aboveProfile": "Nad rychlostí profilu {rate}, omezení se neuplatnilo"
   },
   "SavedBenchmarks": {
-    "emptyTitle": "Zatím nic uloženo",
     "emptyBody": "Běhy se tu objeví hned po dokončení.",
     "title": "Všechny uložené kombinace",
-    "note": "{runs, plural, one {# běh} few {# běhy} other {# běhů}}{failed, plural, =0 {} one {, # se nespustil a není započten do průměrů} few {, # se nespustily a nejsou započteny do průměrů} other {, # se nespustilo a nejsou započteny do průměrů}}. Průměr ± SD přes opakování. VMAF je časově vážené harmonické VMAF přehraných příček, datový tok je časově vážený datový tok.",
+    "note": "{runs, plural, one {# běh} few {# běhy} other {# běhů}}{failed, plural, =0 {} one {, # se nespustil a není započten} few {, # se nespustily a nejsou započteny} other {, # se nespustilo a nejsou započteny}}. Průměr ± SD přes opakování. VMAF a datový tok jsou časově vážené přes přehrané příčky.",
     "runsCsv": "CSV běhů",
-    "combinationsCsv": "CSV kombinací",
-    "network": "Síť",
-    "ladder": "Žebříček",
-    "delivery": "Doručení",
-    "rule": "Pravidlo ABR",
-    "runs": "Běhy",
-    "startupMs": "Spuštění (ms)",
-    "buffering": "Bufferování",
-    "stalledSec": "Zastavení (s)",
-    "switches": "Přepnutí",
-    "bitrateMbps": "Datový tok (Mb/s)"
+    "combinationsCsv": "CSV kombinací"
   },
   "SavedRuns": {
-    "emptyTitle": "Zatím nic uloženo",
     "emptyBody": "Běhy se ukládají hned po dokončení každého z nich.",
     "title": "Uložené běhy",
     "note": "Úplné měření jedné sítě má {runs} běhů, tedy {combinations} kombinací po {repetitions} opakováních. Naměřené hodnoty jsou na kartě <results>Výsledky</results>, všechny kombinace na kartě <raw>Surová data</raw>.",
-    "network": "Síť",
     "saved": "Uložené běhy",
     "didNotStart": "Nespustilo se",
     "complete": "Dokončené kombinace",
-    "lastRun": "Poslední běh",
-    "of": "{done} z {total}",
-    "loadFailed": "Uložené běhy se nepodařilo načíst.",
-    "unavailable": "Uložené běhy nejsou dostupné"
+    "lastRun": "Poslední běh"
   },
   "RawData": {
     "source": "Zdroj",
     "packaging": "Běhy balení",
-    "benchmarks": "Měření přehrávání",
-    "unavailable": "Analýza není dostupná",
     "sourceDescription": "ffprobe nahraného souboru.",
     "notProbed": "Zatím nezjištěno",
     "nothingPackaged": "Zatím nic nezabaleno"
@@ -523,29 +457,18 @@
       "playback": "Přehrávání",
       "cost": "Náklady zpracování"
     },
-    "unavailable": "Výsledky nejsou dostupné",
     "stillProcessing": "Zpracování stále probíhá. Nové výsledky se tu objeví po dokončení každého kroku.",
     "notAnalysed": "Zatím neanalyzováno",
     "laddersDescription": "Každý odvozený žebříček ze svého encode gridu příčku po příčce, potom oba proti statickému žebříčku.",
     "defaultGridTitle": "Výchozí grid s příčkami obsahově adaptivního žebříčku",
-    "dynamicLadder": "Obsahově adaptivní žebříček",
     "animationGridTitle": "Grid pro animaci s příčkami animačně optimalizovaného žebříčku",
     "animationGridNote": "Každý bod je jedno kódování rozlišení × CRF s -tune animation. Příčky mohou pocházet z kteréhokoli gridu a hvězdy leží na své předpovězené kvalitě.",
-    "animationLadder": "Animačně optimalizovaný žebříček",
-    "noGrid": "Zatím žádný encode grid",
-    "noGridBody": "Grid se spouští po zabalení statického žebříčku.",
-    "playbackUnavailable": "Výsledky přehrávání nejsou dostupné"
+    "noGridBody": "Grid se spouští po zabalení statického žebříčku."
   },
   "Content": {
-    "meanSi": "Průměrné SI",
     "meanSiHint": "Prostorová informace (ITU-T P.910), energie hran v každém snímku.",
-    "siSd": "SD SI",
-    "meanTi": "Průměrné TI",
     "meanTiHint": "Časová informace (ITU-T P.910), rozdíl oproti předchozímu snímku.",
-    "tiSd": "SD TI",
-    "duplicates": "Duplicitní snímky",
     "duplicatesHint": "Podíl snímků s TI pod {threshold}.",
-    "sourceCambi": "CAMBI zdroje",
     "sourceCambiHint": "Pruhování obsažené už ve zdroji, 0 znamená žádné.",
     "sourceCambiWorst": "Pruhování obsažené už ve zdroji, 0 znamená žádné. Nejhorší snímek {worst}.",
     "measured": "Změřeno na zdroji před kódováním{frames, plural, =0 {} one {, # snímek} few {, # snímky} other {, # snímků}}. SD je přes všechny snímky.",
@@ -575,8 +498,8 @@
       "spacing": "Bod se sklonem λ při {lambdaPoint} leží blíž než 1,5násobek od vyšší příčky. Příčka je posunuta na {high}.",
       "floor": "Bod se sklonem λ při {lambdaPoint} leží pod mezí toku. Příčka je posunuta na {low}.",
       "gap": "Vloženo do geometrického středu mezery širší než dvojnásobek mezi {high} a {low}. Jde o rozlišení, které žebříček neměl a které tam předpovídá nejlépe.",
-      "top": "Toto rozlišení na obálce nikdy nevyhrává, ale každý žebříček si nejvyšší rozlišení ponechává. Nahradí nejvyšší příčku (při {low}) v nejnižším toku, ve kterém jeho vlastní křivka dosahuje rozhodovací kvality nahrazené příčky, nejméně však 88, a podle potřeby je dále posunuto mezí CAMBI. Nahrazené rozlišení se může vrátit níže a zaplnit mezeru.",
-      "target": "Nejvyšší příčka posunutá po své křivce směrem k VMAF 94 poté, co ji umístila ostatní pravidla, nejvýše na 2,5násobek tohoto toku a nikdy za své vzorky. Tok před posunem a po něm je v seznamu pod tabulkou.",
+      "top": "Nejvyšší rozlišení na obálce nikdy nevyhrává, ale každý žebříček si ho ponechává. Nahradí nejvyšší příčku (při {low}) v nejnižším toku, který dosáhne její rozhodovací kvality, nejméně však 88.",
+      "target": "Nejvyšší příčka posunutá po své křivce směrem k VMAF 94, nejvýše na 2,5násobek a nikdy za své vzorky. Toky před posunem a po něm jsou uvedeny pod tabulkou.",
       "cambi": "Bod se sklonem λ při {lambdaPoint} předpovídá příliš mnoho pruhování. Příčka je posunuta na {low}, nejnižší tok, jehož předpovězené CAMBI zůstává v mezi.",
       "tuned": "Zakódováno s laděním pro animaci. Jeho vlastní křivka dává v tomto toku vyšší rozhodovací kvalitu.",
       "default": "Zakódováno s výchozím nastavením. Jeho vlastní křivka dává v tomto toku vyšší rozhodovací kvalitu.",
@@ -599,15 +522,11 @@
       "cambiLimitTop": "Nejvyšší příčka je držena na předpovězeném CAMBI ≤ {limit}, což má přednost před stropem 95.",
       "cambiLimit720": "Každá příčka od 720p výše je držena na předpovězeném CAMBI ≤ {limit}, což má přednost před stropem 95."
     },
-    "rung": "Příčka",
-    "resolution": "Rozlišení",
     "predicted": "Předpověď",
     "achieved": "Dosaženo",
     "hullSlope": "Sklon obalu",
     "hullSlopeHint": "Sklon obalu tohoto rozlišení v příčce, VMAF na zdvojnásobení datového toku.",
     "placement": "Umístění",
-    "bitrate": "Datový tok",
-    "harmonicVmaf": "Harmonické VMAF",
     "lambdaPoint": "bod λ",
     "crossovers": "Body zlomu:",
     "crossoverAt": "{from} → {to} při {rate}",
@@ -616,25 +535,18 @@
     "dropped": "{label} vypuštěno:",
     "sensitivityTitle": "Citlivost na váhu CAMBI",
     "cambiWeight": "Váha CAMBI",
-    "rungs": "Příčky",
     "used": "(použito)",
     "sensitivityNote": "Stejné gridy znovu odvozené s jinou penalizací pruhování, nic se znovu nekódovalo. Příčky, které se s váhou posouvají, jsou ty, o kterých penalizace rozhoduje."
   },
   "LadderComparison": {
-    "emptyTitle": "Zatím neporovnáno",
     "emptyBody": "Srovnání proběhne, jakmile budou oba odvozené žebříčky zabaleny a ohodnoceny.",
-    "title": "Odvozené žebříčky proti statickému žebříčku",
     "note": "Měřeno na zabalených příčkách při datových tocích, kterých dosáhly. Záporné BD-rate je úspora při stejné kvalitě, kladné BD-VMAF vyšší kvalita při stejném datovém toku.",
-    "ladder": "Žebříček",
     "vmafRange": "Rozsah VMAF",
     "bdRateHigh": "BD-rate, VMAF ≥ 60",
     "bitrateAtEqual": "Datový tok při stejné kvalitě (%)",
     "vmafAtEqual": "VMAF při stejném datovém toku",
     "curvesTitle": "Křivky toku a kvality zabalených žebříčků",
-    "curvesNote": "Jeden bod na každou zabalenou příčku, harmonické VMAF. Vystínovaný je rozsah kvality, ve kterém se křivky překrývají a BD-rate je definováno.",
-    "bitrate": "Datový tok",
-    "harmonicVmaf": "Harmonické VMAF",
-    "logScale": "Mb/s, logaritmická osa"
+    "curvesNote": "Jeden bod na každou zabalenou příčku, harmonické VMAF. Vystínovaný je rozsah kvality, ve kterém se křivky překrývají a BD-rate je definováno."
   },
   "RdChart": {
     "hull": "Konvexní obal",
@@ -642,26 +554,20 @@
     "rungLower": "příčka žebříčku",
     "point": "bod",
     "hullPoint": "obal {label}",
-    "emptyTitle": "Zatím žádný encode grid",
     "emptyBody": "Kódování napříč CRF a rozlišeními se spouští po zabalení statického žebříčku.",
     "defaultTitle": "Tok a zkreslení, výchozí grid",
-    "note": "Každý bod je jedno kódování rozlišení × CRF. Čára je konvexní obal přes všechna rozlišení, hvězdy jsou příčky žebříčku na své předpovězené kvalitě a čárkované čáry body zlomu mezi rozlišeními.",
+    "note": "Každý bod je jedno kódování rozlišení × CRF. Čára je konvexní obal, hvězdy jsou příčky žebříčku na své předpovězené kvalitě a čárkované čáry body zlomu.",
     "pooling": "Agregace VMAF",
-    "harmonic": "Harmonický",
-    "mean": "Průměr",
-    "bitrate": "Datový tok",
-    "logScale": "Mb/s, logaritmická osa"
+    "harmonic": "Harmonický"
   },
   "Siti": {
     "title": "SI a TI v čase",
     "note": "ITU-T P.910, pro každý snímek zdroje.",
     "preview": "Náhled",
     "empty": "Zatím žádná řada SI/TI.",
-    "frameAt": "Snímek {frame} · {time}",
     "previewAt": "{label} v čase {time}",
     "scrubHint": "Klepnutím nebo tažením v grafu najdete snímek.",
     "hlsUnsupported": "Tento prohlížeč neumí přehrát HLS.",
-    "previewUnavailable": "Náhled není dostupný, tuto příčku se nepodařilo načíst.",
     "stats": {
       "title": "Analýza SI/TI",
       "avgSi": "Průměrné SI",
@@ -675,7 +581,6 @@
     }
   },
   "Tuning": {
-    "emptyTitle": "Zatím neporovnáno",
     "emptyBody": "Srovnání potřebuje oba encode gridy.",
     "pairs": "Spárované dvojice",
     "meanVmaf": "Průměrné ΔVMAF",
@@ -690,7 +595,6 @@
     "cambiByCrfNote": "Kladná hodnota znamená s laděním více pruhování.",
     "samples": "Spárované vzorky ({count})",
     "samplesTitle": "Všechny vzorky obsažené v obou gridech",
-    "rung": "Příčka",
     "defaultVmaf": "VMAF výchozí",
     "tunedVmaf": "VMAF laděné",
     "defaultBitrate": "Datový tok výchozí",
@@ -698,13 +602,11 @@
   },
   "TranscodeCard": {
     "sitiByRung": "{format} SI/TI podle příček žebříčku",
-    "rendition": "Reprezentace",
     "sitiTitle": "{format} {rung}: SI a TI v čase",
     "sitiNote": "ITU-T P.910, pro každý snímek reprezentace {rung}.",
     "sceneReference": "Referenční scéna (HLS {rung})",
     "notProbed": "Zatím nezjištěno.",
     "run": "Běh {number}",
-    "active": "(aktivní)",
     "noProbe": "Pro tento běh není žádný rozbor HLS ani DASH."
   },
   "VmafChart": {
@@ -714,51 +616,33 @@
     "worstCambi": "CAMBI nejhoršího snímku {value}",
     "title": "{format} {rung}: VMAF po snímcích",
     "note": "Proti zdroji. {facts}.",
-    "frameAt": "Snímek {frame} · {time}",
     "frame": "Snímek {frame}",
     "empty": "Skóre po snímcích nebylo uloženo."
   },
   "PackagedVmaf": {
     "emptyTitle": "Zatím žádné VMAF zabalených příček",
     "emptyBody": "Každý žebříček se hodnotí hned po zabalení, nejdřív statický a odvozené po svých encode gridech.",
-    "rung": "Příčka",
-    "bitrate": "Datový tok",
     "meanVmaf": "Průměrné VMAF",
-    "harmonicVmaf": "Harmonické VMAF",
     "minVmaf": "Minimální VMAF",
     "negHarmonic": "Harmonické NEG"
   },
   "AnalysisTree": {
-    "rung": "Příčka",
     "running": "Analýza probíhá…",
     "pending": "Zatím nespuštěno.",
     "empty": "Zatím nic nezaznamenáno."
   },
   "ResultsToolbar": {
-    "passwordRejected": "Heslo nebylo přijato.",
-    "exportFailedStatus": "Export selhal ({status}).",
-    "exportFailed": "Export selhal.",
     "refresh": "Obnovit",
     "exporting": "Exportuje se…",
     "database": "Databáze"
   },
   "LadderDelivery": {
     "title": "Doručená kvalita a datový tok podle žebříčku",
-    "description": "Co každý žebříček doručil při přehrávání na každé ustálené síti. Kvalita po prvním segmentu a datový tok, který k ní bylo potřeba přenést.",
-    "note": "VMAF je časově vážené harmonické VMAF v ustáleném stavu bez prvního šestisekundového segmentu, vyšší je lepší. Mb/s je časově vážený datový tok za celou relaci, nižší je lepší. Průměr obou protokolů a všech opakování.",
-    "rule": "Pravidlo ABR",
-    "rules": {
-      "throughput": "Throughput",
-      "hybrid": "Hybrid",
-      "buffer": "Buffer"
-    },
-    "network": "Síť",
-    "video": "Video"
+    "description": "Co každý žebříček doručil na každé ustálené síti, kvalita po prvním segmentu a datový tok, který k ní bylo potřeba přenést.",
+    "note": "VMAF je časově vážené harmonické v ustáleném stavu bez prvního šestisekundového segmentu a vyšší je lepší. Mb/s je časově vážený tok za celou relaci a nižší je lepší. Průměr obou protokolů a všech opakování."
   },
   "ResultsCharts": {
     "liveAction": "Hraný obsah (P.910)",
-    "meanSi": "Průměrné SI",
-    "meanTi": "Průměrné TI",
     "saving": "Úspora datového toku (%)",
     "deltaAxis": "ΔVMAF proti statickému, vyšší je lepší",
     "bar": {
@@ -778,11 +662,7 @@
       "playback": "Protokoly a ABR",
       "variable": "Proměnná síť"
     },
-    "emptyTitle": "Zatím žádná videa",
     "emptyBody": "Nahrajte video a jeho výsledky se objeví tady.",
-    "loadErrors": "Některá data se nepodařilo načíst",
-    "video": "Video",
-    "ladder": "Žebříček",
     "higherBetter": "vyšší je lepší",
     "lowerBetter": "nižší je lepší",
     "group": {
@@ -802,35 +682,26 @@
       "cost": "Násobek kódování a balení statického žebříčku"
     },
     "summary": {
-      "description": "Tři žebříčky každého videa vedle sebe. Kolik stojí při stejné kvalitě, jakou kvalitu má jejich nejvyšší příčka, co divák dostane na omezené a proměnné síti a kolik stojí jejich výroba. Všechny hodnoty jsou absolutní a u každého řádku je uvedeno, který směr je lepší.",
-      "note": "Nejvyšší příčky jsou měřeny na zabalené příčce. Datové toky pro 4G a 3G jsou časově vážené přes celou relaci a VMAF v ustáleném stavu vynechává první šestisekundový segment. Náklad obsahově adaptivního žebříčku je jeho vlastní grid, odvození, kódování a balení, u animačně optimalizovaného je to produkční cesta. Průměr obou protokolů a všech opakování. Pomlčka znamená, že hodnota nebyla změřena."
+      "description": "Tři žebříčky každého videa vedle sebe. Náklad při stejné kvalitě, nejvyšší příčka, co divák dostane na omezené a proměnné síti a náklad výroby. U každého řádku je uvedeno, který směr je lepší.",
+      "note": "Nejvyšší příčky jsou měřeny po zabalení. Datové toky pro 4G a 3G jsou časově vážené přes relaci a VMAF v ustáleném stavu vynechává první šestisekundový segment. Náklad obsahově adaptivního žebříčku je jeho vlastní grid a kódování, u animačně optimalizovaného produkční cesta. Průměr obou protokolů a všech opakování. Pomlčka znamená, že hodnota nebyla změřena."
     },
     "content": {
       "title": "Obsah testovacích videí",
-      "description": "Jak náročný je každý zdroj na kódování. SI je detail uvnitř snímku, TI míra změny mezi sousedními snímky, obojí i s rozptylem přes video. Duplicitní snímky jsou podíl snímků, které opakují předchozí, a CAMBI zdroje je pruhování obsažené už ve zdroji. Nižší SI a TI dělají video levnější na kódování.",
-      "note": "Měřeno na každém zdroji před kódováním. SD je přes všechny snímky videa.",
-      "meanSi": "Průměrné SI",
-      "siSd": "SD SI",
-      "meanTi": "Průměrné TI",
-      "tiSd": "SD TI",
-      "duplicates": "Duplicitní snímky",
-      "sourceCambi": "CAMBI zdroje"
+      "description": "Jak náročný je každý zdroj na kódování. SI je detail uvnitř snímku a TI změna mezi snímky, obojí s rozptylem. Duplicitní snímky opakují předchozí a CAMBI zdroje je pruhování obsažené už ve zdroji.",
+      "note": "Měřeno na každém zdroji před kódováním. SD je přes všechny snímky videa."
     },
     "plane": {
       "title": "Videa v rovině SI–TI",
-      "description": "Každé video umístěné podle průměrného SI a TI. Vystínovaný roh je oblast, kam ITU-T P.910 řadí hraný obsah, pro který jsou navrženy obecné žebříčky.",
-      "note": "Vystínovaná je oblast, kterou ITU-T P.910 uvádí pro hraný obsah (SI nad 80, TI nad 20)."
+      "description": "Každé video umístěné podle průměrného SI a TI.",
+      "note": "Vystínovaná je oblast, kam ITU-T P.910 řadí hraný obsah (SI nad 80, TI nad 20), pro který jsou navrženy obecné žebříčky."
     },
     "progressive": {
-      "title": "Zdrojový soubor přes progresivní stahování",
-      "description": "Nezměněný zdrojový soubor stahovaný progresivně v jediné kvalitě bez žebříčku. Doba do prvního snímku a podíl relace stráveného bufferováním na každé síti. Je to reference, se kterou se adaptivní žebříčky srovnávají.",
+      "description": "Zdrojový soubor stahovaný progresivně v jediné kvalitě, reference, se kterou se adaptivní žebříčky srovnávají.",
       "note": "Spuštění (ms) / podíl bufferování, průměr přes opakování."
     },
     "ladders": {
-      "title": "Odvozené žebříčky proti statickému žebříčku",
-      "description": "Kolik každý odvozený žebříček ušetří proti statickému. BD-rate je průměrný rozdíl datového toku při stejné kvalitě v rozsahu, který pokrývají oba žebříčky. Sloupec VMAF ≥ 60 ho omezuje na kvality, ve kterých se divákům běžně obsah doručuje. BD-VMAF je průměrný rozdíl kvality při stejném datovém toku.",
-      "note": "Příčky jsou statický / obsahově adaptivní / animačně optimalizovaný. Každá hodnota je odvozený žebříček proti statickému. U BD-rate je lepší záporná hodnota, tedy úspora při stejné kvalitě. U BD-VMAF je lepší kladná hodnota, tedy vyšší kvalita při stejném datovém toku. Zelená je ve prospěch odvozeného žebříčku, červená statického. Interpolace Akima, PCHIP tam, kde Akima není monotónní.",
-      "rungs": "Příčky",
+      "description": "Kolik každý odvozený žebříček ušetří proti statickému. BD-rate je průměrný rozdíl datového toku při stejné kvalitě v rozsahu, který pokrývají oba žebříčky, ve druhém sloupci od VMAF 60 výše. BD-VMAF je průměrný rozdíl kvality při stejném datovém toku.",
+      "note": "Příčky ve tvaru statický / obsahově adaptivní / animačně optimalizovaný. Zelená je ve prospěch odvozeného žebříčku, červená statického. Interpolace Akima, PCHIP tam, kde Akima není monotónní.",
       "minusStatic": "{ladder} − statický",
       "bdRate": "BD-rate (%), záporné je lepší",
       "bdRate60": "BD-rate, VMAF ≥ 60, záporné je lepší",
@@ -843,53 +714,46 @@
     },
     "tuning": {
       "title": "Vliv -tune animation na spárovaných vzorcích encode gridu",
-      "description": "Co změní -tune animation v x264, když se nic jiného nemění. Dvojice kódování ve stejném rozlišení a CRF, výchozí proti laděnému. ΔVMAF a ΔCAMBI jsou průměrné rozdíly kvality a pruhování, BD-rate porovnává křivky toku a kvality obou nastavení.",
-      "note": "n je počet dvojic se stejným rozlišením a CRF, ΔVMAF (průměr přes snímky) a ΔCAMBI jsou průměry přes ně. Zelená je ve prospěch ladění, červená výchozího nastavení. BD-rate je laděné proti výchozímu, proložené pro každé rozlišení přes křivky obou gridů (Akima), a průměr je přes rozlišení.",
+      "description": "-tune animation kodéru x264 proti výchozímu nastavení na dvojicích kódování se stejným rozlišením a CRF.",
+      "note": "n je počet dvojic a ΔVMAF a ΔCAMBI jsou průměry přes ně. Zelená je ve prospěch ladění, červená výchozího nastavení. BD-rate je proloženo pro každé rozlišení (Akima) a zprůměrováno přes rozlišení.",
       "deltaVmaf": "ΔVMAF, laděné − výchozí, vyšší je lepší",
       "deltaCambi": "ΔCAMBI, laděné − výchozí, nižší je lepší",
       "bdRate": "BD-rate (%), laděné proti výchozímu, záporné je lepší",
-      "mean": "Průměr",
       "vmafTitle": "Změna VMAF laděním podle CRF",
-      "vmafDescription": "Změna kvality laděním v každém CRF, průměr přes rozlišení. Nad nulou má laděné kódování vyšší skóre.",
-      "vmafNote": "Laděné − výchozí, vyšší je lepší. Průměr přes rozlišení v těch CRF, ve kterých oba gridy zakódovaly všechna rozlišení.",
+      "vmafDescription": "Změna kvality laděním v každém CRF, průměr přes rozlišení.",
+      "vmafNote": "Laděné − výchozí, vyšší je lepší, v těch CRF, ve kterých oba gridy zakódovaly všechna rozlišení.",
       "cambiTitle": "Změna CAMBI laděním podle CRF",
-      "cambiDescription": "Změna pruhování laděním v každém CRF, průměr přes rozlišení. Nad nulou laděné kódování pruhuje víc.",
-      "cambiNote": "Laděné − výchozí, nižší je lepší. Kladná hodnota znamená s laděním více pruhování."
+      "cambiDescription": "Změna pruhování laděním v každém CRF, průměr přes rozlišení.",
+      "cambiNote": "Laděné − výchozí, nižší je lepší."
     },
     "overhead": {
       "title": "Relativní náklad fází zpracování",
-      "description": "Doba zpracování každé fáze jako násobek kódování a balení statického žebříčku. Produkční cesta je to, co by služba spouštěla, aby dodala animačně optimalizovaný žebříček. Analýza provedená jen pro tato měření není započtena.",
-      "note": "Násobky kódování a balení statického žebříčku téhož videa. Produkční cesta jsou oba gridy, odvození a kódování a balení animačně optimalizovaného žebříčku.",
-      "samples": "Vzorky gridu (výchozí / laděný)",
-      "defaultGrid": "Výchozí grid",
-      "tunedGrid": "Laděný grid",
-      "ladderEncode": "Kódování a balení žebříčku",
-      "productionPath": "Produkční cesta"
+      "description": "Každá fáze jako násobek kódování a balení statického žebříčku. Produkční cesta je to, co by služba spouštěla, aby dodala animačně optimalizovaný žebříček.",
+      "note": "Produkční cesta jsou oba gridy, odvození a kódování a balení animačně optimalizovaného žebříčku. Analýza provedená jen kvůli těmto měřením není započtena.",
+      "samples": "Vzorky gridu (výchozí / laděný)"
     },
     "playback": {
       "runs": "{total, plural, one {# běh přehrávání} few {# běhy přehrávání} other {# běhů přehrávání}} přes všechna videa{failed, plural, =0 {} one {. # se nespustil a není započten do průměrů} few {. # se nespustily a nejsou započteny do průměrů} other {. # se nespustilo a nejsou započteny do průměrů}}.",
       "protocolsTitle": "Doručená kvalita, HLS proti DASH",
-      "protocolsDescription": "Zda protokol mění doručenou kvalitu, když jsou žebříček, pravidlo i síť stejné. HLS minus DASH pro pravidla throughput a hybrid na každé síti. Hodnoty blízko nuly znamenají, že oba protokoly přehrávají žebříček stejně.",
-      "protocolsNote": "HLS − DASH v bodech časově váženého harmonického VMAF za relaci, ve tvaru pravidlo throughput / hybrid. Kladná hodnota znamená vyšší kvalitu přes HLS.",
+      "protocolsDescription": "Zda protokol mění doručenou kvalitu, když jsou žebříček, pravidlo i síť stejné. Blízko nuly přehrávají oba protokoly žebříček stejně.",
+      "protocolsNote": "Body časově váženého harmonického VMAF za relaci.",
       "protocolsHead": "HLS − DASH (throughput / hybrid), kladné je ve prospěch HLS",
       "firstTitle": "První segment podle žebříčku",
-      "firstDescription": "Příčka, na které každý žebříček začíná, s její naměřenou kvalitou, na 4G s pravidlem throughput. Právě první segment odlišuje hodnoty za celou relaci od hodnot v ustáleném stavu.",
-      "firstNote": "Výška / naměřené harmonické VMAF příčky, průměr obou protokolů. Dvě výšky znamenají, že protokoly nebo opakování začaly na různých příčkách. Přehrávače vycházejí z výchozího odhadu 2 Mb/s a příčka smí deklarovat nejvýše 90 % z něj, takže žebříček, jehož nízké příčky mají vysoké špičky, začíná první segment níže. Proto se rozdíly za celou relaci a v ustáleném stavu mohou lišit, jako u Gurren Lagann.",
+      "firstDescription": "Příčka, na které každý žebříček začíná, a její naměřená kvalita, na 4G s pravidlem throughput.",
+      "firstNote": "Výška / harmonické VMAF úvodní příčky, průměr obou protokolů. Dvě výšky znamenají, že běhy začaly na různých příčkách. Přehrávač vychází z odhadu 2 Mb/s a vezme nejvyšší příčku, která deklaruje nejvýše 90 % z něj, takže žebříček s vysokými špičkami nízkých příček začíná níže.",
       "steadyTitle": "Odvozené žebříčky proti statickému, celá relace a ustálený stav",
-      "steadyDescription": "Každý odvozený žebříček minus statický na 4G s pravidlem throughput, pro každé video. Rozdíl mezi dvěma sloupci jednoho žebříčku pochází z prvního segmentu, který přehrávač často stáhne z nižší příčky.",
-      "steadyNote": "Odvozený žebříček − statický v bodech časově váženého harmonického VMAF, vyšší je lepší. Pravidlo throughput, profil 4G. Ustálený stav vynechává první šestisekundový segment."
+      "steadyDescription": "Každý odvozený žebříček minus statický na 4G s pravidlem throughput. Rozdíl mezi dvěma sloupci žebříčku pochází z prvního segmentu.",
+      "steadyNote": "Body časově váženého harmonického VMAF, vyšší je lepší. Ustálený stav vynechává první šestisekundový segment."
     },
     "variable": {
       "title": "Hybrid proti throughput a buffer na 4G, 3G a zpět na 4G",
-      "description": "Každý žebříček na spojení, které spadne ze 4G na 3G a zase se zotaví, pod optimalizovaným pravidlem hybrid a pod dvěma pravidly, ze kterých je složeno. Hybrid se řídí odhadem propustnosti, dokud je zásobník krátký, a jakmile je zásobník v pořádku, předá rozhodování pravidlu buffer, takže každé pravidlo rozhoduje tam, kde je silné. Navíc čte skutečnou velikost a kvalitu každého segmentu.",
-      "note": "Hodnoty ve tvaru HLS / DASH, průměr přes opakování. Cílový zásobník 8 s. Hybrid předá rozhodování pravidlu buffer, jakmile je zásobník z poloviny plný, a převezme ho zpět pod čtvrtinou. U bufferování a doby zastavení je nižší lepší. VMAF je časově vážené harmonické za relaci, vyšší je lepší.",
+      "description": "Každý žebříček na spojení, které spadne ze 4G na 3G a zase se zotaví, pod pravidlem hybrid a pod dvěma pravidly, která kombinuje.",
+      "note": "HLS / DASH, průměr přes opakování, cílový zásobník 8 s. Lepší je méně bufferování a zastavení a vyšší časově vážené harmonické VMAF.",
       "rule": {
         "hybrid": "Pravidlo hybrid",
         "throughput": "Pravidlo throughput",
         "buffer": "Pravidlo buffer"
-      },
-      "buffering": "Bufferování (%)",
-      "stalled": "Zastavení (s)"
+      }
     }
   },
   "Browser": {
@@ -917,6 +781,6 @@
     "label": "Křivky toku a kvality pěti rozlišení, jejich horní obálka a pracovní bod zvolený na každé z nich při společném sklonu.",
     "xAxis": "datový tok (logaritmická osa) →",
     "yAxis": "kvalita (VMAF)",
-    "caption": "Ilustrace. Každá barevná čára je křivka toku a kvality jednoho rozlišení, silná šedá čára je horní obálka. Čárkované tečny mají společný sklon λ a každá hvězda leží tam, kde se tečna dotýká své křivky. Za tímto bodem přinese zdvojnásobení datového toku méně než λ bodů VMAF."
+    "caption": "Ilustrace. Každá barevná čára je jedno rozlišení a silná šedá čára horní obálka. Každá hvězda leží tam, kde se tečna se sklonem λ dotýká své křivky."
   }
 }

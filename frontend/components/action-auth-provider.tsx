@@ -24,6 +24,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { isActionAuthRequired, verifyActionPassword } from "@/lib/actionAuth";
+import { errorText } from "@/lib/errorText";
 import { getActionPassword, setActionPassword } from "@/lib/actionPassword";
 
 type ActionAuthContextValue = {
@@ -47,6 +48,7 @@ type PendingRequest = {
 
 export function ActionAuthProvider({ children }: { children: ReactNode }) {
   const t = useTranslations("ActionAuth");
+  const common = useTranslations("Common");
   const [open, setOpen] = useState(false);
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -126,8 +128,8 @@ export function ActionAuthProvider({ children }: { children: ReactNode }) {
       // Kept for the tab: the backend checks the same password on every change.
       setActionPassword(password);
       settle(true);
-    } catch {
-      setError(t("verifyFailed"));
+    } catch (err) {
+      setError(errorText(err));
       setIsSubmitting(false);
     }
   }
@@ -173,7 +175,7 @@ export function ActionAuthProvider({ children }: { children: ReactNode }) {
                 onClick={() => settle(false)}
                 disabled={isSubmitting}
               >
-                {t("cancel")}
+                {common("cancel")}
               </Button>
               <Button type="submit" disabled={isSubmitting || !password}>
                 {isSubmitting ? t("checking") : t("continue")}

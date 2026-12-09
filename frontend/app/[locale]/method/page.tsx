@@ -65,6 +65,7 @@ function Prose({ children }: { children: ReactNode }) {
 
 export default async function MethodPage() {
   const t = await getTranslations("MethodPage");
+  const common = await getTranslations("Common");
   const locale = await getLocale();
   const fmt = await getFormat();
   const labels = await getLabels();
@@ -94,9 +95,9 @@ export default async function MethodPage() {
         <DataTable
           head={
             <tr className="border-b border-foreground/20">
-              <DataHead>{t("staticLadder.rung")}</DataHead>
-              <DataHead>{t("staticLadder.resolution")}</DataHead>
-              <DataHead numeric>{t("staticLadder.bitrate")}</DataHead>
+              <DataHead>{common("rung")}</DataHead>
+              <DataHead>{common("resolution")}</DataHead>
+              <DataHead numeric>{common("bitrateMbps")}</DataHead>
             </tr>
           }
         >

@@ -28,6 +28,7 @@ export function TuningComparisonCard({
   byCrf?: TuningCrfSeries;
 }) {
   const t = useTranslations("Tuning");
+  const common = useTranslations("Common");
   const fmt = useFormat();
   const signed = fmt.table.signed;
   const pairs = React.useMemo(() => tuning?.pairs ?? [], [tuning]);
@@ -51,7 +52,7 @@ export function TuningComparisonCard({
   );
 
   if (!tuning || tuning.error || pairs.length === 0) {
-    return <EmptyState title={t("emptyTitle")}>{tuning?.error ?? t("emptyBody")}</EmptyState>;
+    return <EmptyState title={common("notCompared")}>{tuning?.error ?? t("emptyBody")}</EmptyState>;
   }
 
   const perResolution = Object.entries(tuning.bdRateByResolution ?? {}).toSorted(
@@ -135,7 +136,7 @@ export function TuningComparisonCard({
           >
             <DataTable
               headers={[
-                t("rung"),
+                common("rung"),
                 "CRF",
                 t("defaultVmaf"),
                 t("tunedVmaf"),

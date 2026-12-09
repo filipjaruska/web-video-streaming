@@ -70,12 +70,13 @@ async function CardFigures({
 }) {
   const figure = (await figures)[video.routeId];
   const t = await getTranslations("Catalogue");
+  const common = await getTranslations("Common");
   const fmt = await getFormat();
   return (
     <>
       {figure && (figure.tiMean != null || figure.animationBdRate != null) ? (
         <div className="flex gap-6">
-          <Figure label={t("meanTi")} value={fmt.table.fixed(figure.tiMean)} />
+          <Figure label={common("meanTi")} value={fmt.table.fixed(figure.tiMean)} />
           <Figure
             label={t("animationBdRate")}
             value={
@@ -116,8 +117,9 @@ export function VideoList({
   figures: Promise<Record<string, VideoFigures>>;
 }) {
   const t = useTranslations("Catalogue");
+  const common = useTranslations("Common");
   if (videos.length === 0) {
-    return <EmptyState title={t("emptyTitle")}>{t("emptyBody")}</EmptyState>;
+    return <EmptyState title={common("noVideos")}>{t("emptyBody")}</EmptyState>;
   }
 
   const apiUrl = getPublicApiUrl();
@@ -156,7 +158,7 @@ export function VideoList({
               </div>
               <div className="space-y-1">
                 <h2 className="truncate font-medium transition-colors group-hover:text-primary-ink">
-                  {videoTitle(video, t("untitled"))}
+                  {videoTitle(video, common("untitled"))}
                 </h2>
                 {video.description && (
                   <p className="line-clamp-2 text-sm text-muted-foreground">{video.description}</p>

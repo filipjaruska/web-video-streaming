@@ -24,7 +24,7 @@ import {
   type MediaProviderSetupEvent,
 } from "@vidstack/react";
 import { DefaultVideoLayout, defaultLayoutIcons } from "@vidstack/react/player/layouts/default";
-import { useLocale, useTranslations } from "next-intl";
+import { useLocale } from "next-intl";
 import type { AbrAlgorithm, StreamingMethod, CurrentStats, PlaybackEvent } from "@/types/streaming";
 import {
   createHlsConfig,
@@ -49,6 +49,7 @@ import { getVideoUrl } from "@/lib/streamingLabels";
 import { loadDashLibrary } from "@/lib/dashLibrary";
 import { useVideoStatsTracking } from "@/hooks/useVideoStatsTracking";
 import { ErrorBanner } from "@/components/error-banner";
+import { errorText } from "@/lib/errorText";
 import { CZECH_PLAYER_WORDS } from "@/lib/playerTranslations";
 import type { SubtitleTrack } from "@/lib/videoSubtitlesApi";
 
@@ -120,7 +121,6 @@ export const VideoPlayer = forwardRef<VideoPlayerHandle, VideoPlayerProps>(funct
   }: VideoPlayerProps,
   ref,
 ) {
-  const t = useTranslations("Player");
   const locale = useLocale();
   const playerRef = useRef<MediaPlayerInstance>(null);
   const [videoElement, setVideoElement] = useState<HTMLVideoElement | null>(null);
@@ -414,7 +414,7 @@ export const VideoPlayer = forwardRef<VideoPlayerHandle, VideoPlayerProps>(funct
 
   return (
     <div className="relative space-y-3">
-      {error && <ErrorBanner title={t("failed")} message={error} />}
+      {error && <ErrorBanner message={error} />}
       <MediaPlayer
         key={`${streamingMethod}:${transcodeId ?? "source"}:${abrAlgorithm}:${fastStart ? "fast" : "fixed"}:${runNonce}`}
         className="aspect-video w-full overflow-hidden rounded-md bg-black shadow-sm media-player"
@@ -431,9 +431,7 @@ export const VideoPlayer = forwardRef<VideoPlayerHandle, VideoPlayerProps>(funct
         onProviderChange={onProviderChange}
         onProviderSetup={onProviderSetup}
         onError={(detail) => {
-          const message =
-            (detail as { message?: string })?.message ||
-            (typeof detail === "string" ? detail : t("failed"));
+          const message = (detail as { message?: string })?.message || errorText(detail);
           setError(message);
           // The player reports; the parent decides whether another protocol is worth trying. It
           // owns `streamingMethod` and knows whether a measurement is in flight.

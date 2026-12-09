@@ -19,6 +19,7 @@ import { useEtaCountdown } from "@/hooks/useEtaCountdown";
 import { useFormat } from "@/hooks/useFormat";
 import { Link } from "@/i18n/navigation";
 import { refreshData } from "@/lib/cacheActions";
+import { errorText } from "@/lib/errorText";
 import { getPublicApiUrl } from "@/lib/env";
 import { formatElapsedClock } from "@/lib/formatDuration";
 import { cn } from "@/lib/utils";
@@ -52,6 +53,7 @@ const SAVED_NOTICE_MS = 2500;
  */
 export function UploadSessionPage({ initialSession }: UploadSessionPageProps) {
   const t = useTranslations("UploadPage");
+  const common = useTranslations("Common");
   const fmt = useFormat();
   const { requireAuth } = useActionAuth();
   const [session, setSession] = useState(initialSession);
@@ -153,7 +155,7 @@ export function UploadSessionPage({ initialSession }: UploadSessionPageProps) {
       await saveDetails();
       setSavedAt(Date.now());
     } catch (err) {
-      setError(err instanceof Error ? err.message : t("saveFailed"));
+      setError(errorText(err));
     } finally {
       setSaving(false);
     }
@@ -174,7 +176,7 @@ export function UploadSessionPage({ initialSession }: UploadSessionPageProps) {
         fileInputRef.current.value = "";
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : t("uploadFailed"));
+      setError(errorText(err));
     } finally {
       setUploading(false);
     }
@@ -195,7 +197,7 @@ export function UploadSessionPage({ initialSession }: UploadSessionPageProps) {
         }}
       >
         <div className="space-y-1.5 lg:self-start">
-          <Label htmlFor="title">{t("title")}</Label>
+          <Label htmlFor="title">{common("title")}</Label>
           <Input
             id="title"
             value={title}
@@ -205,7 +207,7 @@ export function UploadSessionPage({ initialSession }: UploadSessionPageProps) {
           />
         </div>
         <div className="space-y-1.5">
-          <Label htmlFor="description">{t("description")}</Label>
+          <Label htmlFor="description">{common("description")}</Label>
           <Textarea
             id="description"
             value={description}
@@ -225,7 +227,7 @@ export function UploadSessionPage({ initialSession }: UploadSessionPageProps) {
               </span>
             )}
             <Button type="submit" variant="outline" disabled={!dirty || !title.trim() || saving}>
-              {saving ? t("saving") : t("save")}
+              {saving ? common("saving") : common("save")}
             </Button>
           </div>
         )}
@@ -337,9 +339,7 @@ export function UploadSessionPage({ initialSession }: UploadSessionPageProps) {
                   </div>
                 </div>
 
-                {status === "Failed" && (
-                  <ErrorBanner title={t("failed")} message={state.currentStep ?? t("seeLog")} />
-                )}
+                {status === "Failed" && <ErrorBanner message={state.currentStep ?? "—"} />}
 
                 <PipelineTimeline session={state} />
               </aside>

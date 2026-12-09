@@ -37,7 +37,7 @@ export function VideoRaw({ routeId, poll }: { routeId: string; poll: boolean }) 
     return <Skeleton className="h-72 w-full" />;
   }
   if (error) {
-    return <ErrorBanner title={t("unavailable")} message={error} />;
+    return <ErrorBanner message={error} />;
   }
 
   return (

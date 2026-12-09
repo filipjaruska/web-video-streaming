@@ -38,10 +38,11 @@ function formatDate(iso: string, locale: string): string {
  */
 export function SavedRunsSummary({ routeId, runs }: { routeId: string; runs: BenchmarkRunDto[] }) {
   const t = useTranslations("SavedRuns");
+  const common = useTranslations("Common");
   const labels = useLabels();
   const locale = useLocale();
   if (runs.length === 0) {
-    return <EmptyState title={t("emptyTitle")}>{t("emptyBody")}</EmptyState>;
+    return <EmptyState title={common("nothingSaved")}>{t("emptyBody")}</EmptyState>;
   }
 
   const rows = PROFILES.map((profile) => {
@@ -82,7 +83,7 @@ export function SavedRunsSummary({ routeId, runs }: { routeId: string; runs: Ben
       <DataTable
         head={
           <tr className="border-b border-foreground/20">
-            <DataHead>{t("network")}</DataHead>
+            <DataHead>{common("network")}</DataHead>
             <DataHead numeric>{t("saved")}</DataHead>
             <DataHead numeric>{t("didNotStart")}</DataHead>
             <DataHead numeric>{t("complete")}</DataHead>
@@ -96,7 +97,7 @@ export function SavedRunsSummary({ routeId, runs }: { routeId: string; runs: Ben
               {labels.profile(row.profile)}
             </DataCell>
             <DataCell numeric>
-              {t("of", { done: row.saved, total: COMBINATIONS * BENCHMARK_REPETITIONS })}
+              {common("of", { done: row.saved, total: COMBINATIONS * BENCHMARK_REPETITIONS })}
             </DataCell>
             <DataCell numeric className={row.failed > 0 ? "text-warning" : undefined}>
               {row.failed}
@@ -105,7 +106,7 @@ export function SavedRunsSummary({ routeId, runs }: { routeId: string; runs: Ben
               numeric
               className={row.complete === COMBINATIONS ? "text-success" : undefined}
             >
-              {t("of", { done: row.complete, total: COMBINATIONS })}
+              {common("of", { done: row.complete, total: COMBINATIONS })}
             </DataCell>
             <DataCell numeric last>
               {row.last ? formatDate(row.last, locale) : "—"}

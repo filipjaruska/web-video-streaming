@@ -60,6 +60,7 @@ export function PackagedVmaf({
   durationSec?: number | null;
 }) {
   const t = useTranslations("PackagedVmaf");
+  const common = useTranslations("Common");
   const fmt = useFormat();
   const labels = useLabels();
   const packaged = pickPackagedWithVmaf(targets);
@@ -113,11 +114,11 @@ export function PackagedVmaf({
       <DataTable
         head={
           <tr className="border-b border-foreground/20">
-            <DataHead>{t("rung")}</DataHead>
+            <DataHead>{common("rung")}</DataHead>
             {[
-              t("bitrate"),
+              common("bitrate"),
               t("meanVmaf"),
-              t("harmonicVmaf"),
+              common("harmonicVmaf"),
               t("minVmaf"),
               t("negHarmonic"),
               "CAMBI",
@@ -155,7 +156,7 @@ export function PackagedVmaf({
             type="single"
             value={activeRung.label}
             onValueChange={(value) => value && setRung(value)}
-            aria-label={t("rung")}
+            aria-label={common("rung")}
           >
             {rungs.map((entry) => (
               <ToggleGroupItem key={entry.label} value={entry.label}>

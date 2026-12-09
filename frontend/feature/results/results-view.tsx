@@ -55,8 +55,9 @@ function perProtocol(values: PerProtocol, format: (value: number | null) => stri
 
 export function ResultsView({ report }: { report: ResultsReport }) {
   const t = useTranslations("Results");
+  const common = useTranslations("Common");
   if (report.videos.length === 0) {
-    return <EmptyState title={t("emptyTitle")}>{t("emptyBody")}</EmptyState>;
+    return <EmptyState title={common("noVideos")}>{t("emptyBody")}</EmptyState>;
   }
 
   const failedToLoad = report.videos.filter((video) => video.errors.length > 0);
@@ -65,7 +66,6 @@ export function ResultsView({ report }: { report: ResultsReport }) {
     <div className="space-y-2">
       {failedToLoad.length > 0 && (
         <ErrorBanner
-          title={t("loadErrors")}
           message={failedToLoad
             .map((video) => `${video.title}: ${video.errors.join("; ")}`)
             .join(" · ")}
@@ -181,6 +181,7 @@ function SummarySection({ report }: { report: ResultsReport }) {
 
 function ContentSection({ report }: { report: ResultsReport }) {
   const t = useTranslations("Results");
+  const common = useTranslations("Common");
   const fmt = useFormat().table;
   const labels = useLabels();
   return (
@@ -214,13 +215,13 @@ function ContentSection({ report }: { report: ResultsReport }) {
         <DataTable
           head={
             <tr className="border-b border-foreground/20">
-              <DataHead>{t("video")}</DataHead>
-              <DataHead numeric>{t("content.meanSi")}</DataHead>
-              <DataHead numeric>{t("content.siSd")}</DataHead>
-              <DataHead numeric>{t("content.meanTi")}</DataHead>
-              <DataHead numeric>{t("content.tiSd")}</DataHead>
-              <DataHead numeric>{t("content.duplicates")}</DataHead>
-              <DataHead numeric>{t("content.sourceCambi")}</DataHead>
+              <DataHead>{common("video")}</DataHead>
+              <DataHead numeric>{common("meanSi")}</DataHead>
+              <DataHead numeric>{common("siSd")}</DataHead>
+              <DataHead numeric>{common("meanTi")}</DataHead>
+              <DataHead numeric>{common("tiSd")}</DataHead>
+              <DataHead numeric>{common("duplicates")}</DataHead>
+              <DataHead numeric>{common("sourceCambi")}</DataHead>
             </tr>
           }
         >
@@ -245,7 +246,7 @@ function ContentSection({ report }: { report: ResultsReport }) {
       </Figure>
 
       <Figure
-        title={t("progressive.title")}
+        title={common("sourceOverProgressive")}
         description={t("progressive.description")}
         note={t("progressive.note")}
         actions={csv(
@@ -264,7 +265,7 @@ function ContentSection({ report }: { report: ResultsReport }) {
         <DataTable
           head={
             <tr className="border-b border-foreground/20">
-              <DataHead>{t("video")}</DataHead>
+              <DataHead>{common("video")}</DataHead>
               {PROFILES.map((profile) => (
                 <DataHead key={profile} numeric>
                   {labels.profile(profile)}
@@ -321,11 +322,12 @@ function ladderCells(figures: LadderFigures | null) {
 
 function LadderSection({ report }: { report: ResultsReport }) {
   const t = useTranslations("Results");
+  const common = useTranslations("Common");
   const labels = useLabels();
   return (
     <Section id="ladders" title={t("section.ladders")}>
       <Figure
-        title={t("ladders.title")}
+        title={common("derivedAgainstStatic")}
         description={t("ladders.description")}
         note={t("ladders.note")}
         actions={csv(
@@ -360,9 +362,9 @@ function LadderSection({ report }: { report: ResultsReport }) {
           head={
             <>
               <tr>
-                <DataHead rowSpan={2}>{t("video")}</DataHead>
+                <DataHead rowSpan={2}>{common("video")}</DataHead>
                 <DataHead rowSpan={2} numeric>
-                  {t("ladders.rungs")}
+                  {common("rungs")}
                 </DataHead>
                 <DataHead colSpan={3} className="border-b text-center">
                   {t("ladders.minusStatic", { ladder: labels.ladder("dynamic") })}
@@ -417,6 +419,7 @@ function LadderSection({ report }: { report: ResultsReport }) {
 
 function TuningSection({ report }: { report: ResultsReport }) {
   const t = useTranslations("Results");
+  const common = useTranslations("Common");
   return (
     <Section id="tuning" title={t("section.tuning")}>
       <Figure
@@ -447,7 +450,7 @@ function TuningSection({ report }: { report: ResultsReport }) {
           head={
             <>
               <tr>
-                <DataHead rowSpan={2}>{t("video")}</DataHead>
+                <DataHead rowSpan={2}>{common("video")}</DataHead>
                 <DataHead rowSpan={2} numeric>
                   n
                 </DataHead>
@@ -467,7 +470,7 @@ function TuningSection({ report }: { report: ResultsReport }) {
                     {height}p
                   </DataHead>
                 ))}
-                <DataHead numeric>{t("tuning.mean")}</DataHead>
+                <DataHead numeric>{common("mean")}</DataHead>
               </tr>
             </>
           }
@@ -519,6 +522,7 @@ function TuningSection({ report }: { report: ResultsReport }) {
 
 function OverheadSection({ report }: { report: ResultsReport }) {
   const t = useTranslations("Results");
+  const common = useTranslations("Common");
   const fmt = useFormat().table;
   return (
     <Section id="overhead" title={t("section.overhead")}>
@@ -551,12 +555,12 @@ function OverheadSection({ report }: { report: ResultsReport }) {
         <DataTable
           head={
             <tr className="border-b border-foreground/20">
-              <DataHead>{t("video")}</DataHead>
+              <DataHead>{common("video")}</DataHead>
               <DataHead numeric>{t("overhead.samples")}</DataHead>
-              <DataHead numeric>{t("overhead.defaultGrid")}</DataHead>
-              <DataHead numeric>{t("overhead.tunedGrid")}</DataHead>
-              <DataHead numeric>{t("overhead.ladderEncode")}</DataHead>
-              <DataHead numeric>{t("overhead.productionPath")}</DataHead>
+              <DataHead numeric>{common("defaultGrid")}</DataHead>
+              <DataHead numeric>{common("tunedGrid")}</DataHead>
+              <DataHead numeric>{common("ladderEncode")}</DataHead>
+              <DataHead numeric>{common("productionPath")}</DataHead>
             </tr>
           }
         >
@@ -592,6 +596,7 @@ function firstSegmentText(segment: FirstSegment | null, fmt: Format["table"]): s
 
 function PlaybackSection({ report }: { report: ResultsReport }) {
   const t = useTranslations("Results");
+  const common = useTranslations("Common");
   const fmt = useFormat().table;
   const labels = useLabels();
   return (
@@ -622,8 +627,8 @@ function PlaybackSection({ report }: { report: ResultsReport }) {
           head={
             <>
               <tr>
-                <DataHead rowSpan={2}>{t("video")}</DataHead>
-                <DataHead rowSpan={2}>{t("ladder")}</DataHead>
+                <DataHead rowSpan={2}>{common("video")}</DataHead>
+                <DataHead rowSpan={2}>{common("ladder")}</DataHead>
                 <DataHead colSpan={PROFILES.length} className="border-b text-center">
                   {t("playback.protocolsHead")}
                 </DataHead>
@@ -715,7 +720,7 @@ function PlaybackSection({ report }: { report: ResultsReport }) {
         <DataTable
           head={
             <tr className="border-b border-foreground/20">
-              <DataHead>{t("video")}</DataHead>
+              <DataHead>{common("video")}</DataHead>
               {LADDERS.map((ladder) => (
                 <DataHead key={ladder} numeric>
                   {labels.ladder(ladder)}
@@ -754,6 +759,7 @@ const VARIABLE_RULES: Rule[] = ["hybrid", "throughput", "buffer"];
 
 function VariableSection({ report }: { report: ResultsReport }) {
   const t = useTranslations("Results");
+  const common = useTranslations("Common");
   const fmt = useFormat().table;
   const labels = useLabels();
   return (
@@ -815,8 +821,8 @@ function VariableSection({ report }: { report: ResultsReport }) {
           head={
             <>
               <tr>
-                <DataHead rowSpan={2}>{t("video")}</DataHead>
-                <DataHead rowSpan={2}>{t("ladder")}</DataHead>
+                <DataHead rowSpan={2}>{common("video")}</DataHead>
+                <DataHead rowSpan={2}>{common("ladder")}</DataHead>
                 {VARIABLE_RULES.map((rule) => (
                   <DataHead key={rule} colSpan={3} className="border-b text-center">
                     {t(`variable.rule.${rule}`)}
@@ -826,10 +832,10 @@ function VariableSection({ report }: { report: ResultsReport }) {
               <tr className="border-b border-foreground/20">
                 {VARIABLE_RULES.flatMap((rule) => [
                   <DataHead key={`${rule}-buffering`} numeric>
-                    {t("variable.buffering")}
+                    {common("bufferingPercent")}
                   </DataHead>,
                   <DataHead key={`${rule}-stall`} numeric>
-                    {t("variable.stalled")}
+                    {common("stalledSec")}
                   </DataHead>,
                   <DataHead key={`${rule}-vmaf`} numeric>
                     VMAF

@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { getTranslations } from "next-intl/server";
 
 import { ErrorBanner } from "@/components/error-banner";
+import { errorText } from "@/lib/errorText";
 import { PageShell } from "@/components/page-shell";
 import { SectionIndex } from "@/components/section-index";
 import { ResultsView, RESULT_SECTION_IDS } from "@/feature/results/results-view";
@@ -24,12 +25,12 @@ export default async function ResultsPage() {
   try {
     report = await loadResultsReport();
   } catch (err) {
-    error = await perRequest(err instanceof Error ? err.message : t("unavailableMessage"));
+    error = await perRequest(errorText(err));
   }
 
   return (
     <PageShell title={t("title")} description={t("description")} actions={<ResultsToolbar />}>
-      {error && <ErrorBanner title={t("unavailable")} message={error} />}
+      {error && <ErrorBanner message={error} />}
       {report && (
         <div className="grid grid-cols-[minmax(0,1fr)] gap-10 xl:grid-cols-[15rem_minmax(0,1fr)]">
           <SectionIndex sections={sections} />

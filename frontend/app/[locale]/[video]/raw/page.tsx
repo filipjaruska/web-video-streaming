@@ -1,6 +1,7 @@
 import { getTranslations } from "next-intl/server";
 
 import { ErrorBanner } from "@/components/error-banner";
+import { errorText } from "@/lib/errorText";
 import { Section } from "@/components/section";
 import { SectionIndex } from "@/components/section-index";
 import { SavedBenchmarks } from "@/feature/video/saved-benchmarks";
@@ -16,11 +17,11 @@ type VideoRawPageProps = {
 export default async function VideoRawPage({ params }: VideoRawPageProps) {
   const { video } = await params;
   const t = await getTranslations("RawData");
-  const tr = await getTranslations("SavedRuns");
+  const common = await getTranslations("Common");
   const sections = [
     { id: "source", title: t("source") },
     { id: "packaging", title: t("packaging") },
-    { id: "benchmarks", title: t("benchmarks") },
+    { id: "benchmarks", title: common("benchmark") },
   ];
 
   let saved: VideoBenchmarksResponse | null = null;
@@ -28,7 +29,7 @@ export default async function VideoRawPage({ params }: VideoRawPageProps) {
   try {
     saved = await loadVideoBenchmarks(video);
   } catch (err) {
-    error = await perRequest(err instanceof Error ? err.message : tr("loadFailed"));
+    error = await perRequest(errorText(err));
   }
 
   return (
@@ -36,8 +37,8 @@ export default async function VideoRawPage({ params }: VideoRawPageProps) {
       <SectionIndex sections={sections} />
       <div>
         <VideoRaw routeId={video} poll={await isProcessing(video)} />
-        <Section id="benchmarks" title={t("benchmarks")}>
-          {error && <ErrorBanner title={tr("unavailable")} message={error} />}
+        <Section id="benchmarks" title={common("benchmark")}>
+          {error && <ErrorBanner message={error} />}
           {saved && <SavedBenchmarks aggregates={saved.aggregates} runs={saved.runs} />}
         </Section>
       </div>

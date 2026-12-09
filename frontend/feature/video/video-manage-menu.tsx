@@ -26,6 +26,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { refreshData, refreshDataAndOpen } from "@/lib/cacheActions";
 import { getPublicApiUrl } from "@/lib/env";
+import { errorText } from "@/lib/errorText";
 import { deleteVideo, updateVideo, videoTitle, type VideoListItem } from "@/lib/videoApi";
 
 type Open = "edit" | "delete" | null;
@@ -33,7 +34,7 @@ type Open = "edit" | "delete" | null;
 /** Rename, describe or delete a video. Both go through the same password gate as every mutation. */
 export function VideoManageMenu({ video }: { video: VideoListItem }) {
   const t = useTranslations("ManageVideo");
-  const tc = useTranslations("Catalogue");
+  const common = useTranslations("Common");
   const { requireAuth } = useActionAuth();
   const locale = useLocale();
   const [open, setOpen] = useState<Open>(null);
@@ -42,7 +43,7 @@ export function VideoManageMenu({ video }: { video: VideoListItem }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const label = videoTitle(video, tc("untitled"));
+  const label = videoTitle(video, common("untitled"));
 
   async function show(dialog: Open) {
     if (!(await requireAuth())) {
@@ -67,7 +68,7 @@ export function VideoManageMenu({ video }: { video: VideoListItem }) {
       setOpen(null);
       await then();
     } catch (err) {
-      setError(err instanceof Error ? err.message : t("failed"));
+      setError(errorText(err));
     } finally {
       setBusy(false);
     }
@@ -125,7 +126,7 @@ export function VideoManageMenu({ video }: { video: VideoListItem }) {
             }}
           >
             <div className="space-y-1.5">
-              <Label htmlFor="video-title">{t("title")}</Label>
+              <Label htmlFor="video-title">{common("title")}</Label>
               <Input
                 id="video-title"
                 value={title}
@@ -134,7 +135,7 @@ export function VideoManageMenu({ video }: { video: VideoListItem }) {
               />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="video-description">{t("description")}</Label>
+              <Label htmlFor="video-description">{common("description")}</Label>
               <Textarea
                 id="video-description"
                 value={description}
@@ -146,10 +147,10 @@ export function VideoManageMenu({ video }: { video: VideoListItem }) {
             {error && <p className="text-sm text-destructive">{error}</p>}
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => setOpen(null)}>
-                {t("cancel")}
+                {common("cancel")}
               </Button>
               <Button type="submit" disabled={busy}>
-                {busy ? t("saving") : t("save")}
+                {busy ? common("saving") : common("save")}
               </Button>
             </DialogFooter>
           </form>
@@ -165,7 +166,7 @@ export function VideoManageMenu({ video }: { video: VideoListItem }) {
           {error && <p className="text-sm text-destructive">{error}</p>}
           <DialogFooter>
             <Button variant="outline" onClick={() => setOpen(null)}>
-              {t("cancel")}
+              {common("cancel")}
             </Button>
             <Button variant="destructive" disabled={busy} onClick={() => void remove()}>
               {busy ? t("deleting") : t("confirmDelete")}

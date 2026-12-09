@@ -41,6 +41,7 @@ interface VmafChartProps {
 
 export function VmafChart({ data, label, format, durationSec }: VmafChartProps) {
   const t = useTranslations("VmafChart");
+  const common = useTranslations("Common");
   const fmt = useFormat();
   const hasSeries = data.scores.length > 0;
   const points = React.useMemo(
@@ -121,7 +122,7 @@ export function VmafChart({ data, label, format, durationSec }: VmafChartProps) 
                       return null;
                     }
                     return point.timeSec != null
-                      ? t("frameAt", {
+                      ? common("frameAt", {
                           frame: point.frame ?? "—",
                           time: fmt.seconds(point.timeSec),
                         })

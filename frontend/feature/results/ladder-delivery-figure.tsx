@@ -23,6 +23,7 @@ export function LadderDeliveryFigure({
   actions: ReactNode;
 }) {
   const t = useTranslations("LadderDelivery");
+  const common = useTranslations("Common");
   const fmt = useFormat().table;
   const labels = useLabels();
   const [rule, setRule] = useState<Rule>("throughput");
@@ -34,11 +35,11 @@ export function LadderDeliveryFigure({
         type="single"
         value={rule}
         onValueChange={(value) => value && setRule(value as Rule)}
-        aria-label={t("rule")}
+        aria-label={common("abrRule")}
       >
         {RULES.map((item) => (
           <ToggleGroupItem key={item} value={item}>
-            {t(`rules.${item}`)}
+            {labels.abr(item)}
           </ToggleGroupItem>
         ))}
       </ToggleGroup>
@@ -46,8 +47,8 @@ export function LadderDeliveryFigure({
         head={
           <>
             <tr>
-              <DataHead rowSpan={2}>{t("network")}</DataHead>
-              <DataHead rowSpan={2}>{t("video")}</DataHead>
+              <DataHead rowSpan={2}>{common("network")}</DataHead>
+              <DataHead rowSpan={2}>{common("video")}</DataHead>
               {LADDERS.map((ladder) => (
                 <DataHead key={ladder} colSpan={2} className="border-b text-center">
                   {labels.ladder(ladder)}

@@ -2,6 +2,7 @@ import { getTranslations } from "next-intl/server";
 import { connection } from "next/server";
 
 import { ErrorBanner } from "@/components/error-banner";
+import { errorText } from "@/lib/errorText";
 import { PageShell } from "@/components/page-shell";
 import { VideoList, type VideoFigures } from "@/components/video-list";
 import { loadCatalogue, loadResultsReport, perRequest } from "@/lib/serverCache";
@@ -41,13 +42,12 @@ async function headlineFigures(): Promise<Record<string, VideoFigures>> {
 }
 
 async function catalogue(): Promise<{ videos: VideoListItem[]; error: string | null }> {
-  const t = await getTranslations("Home");
   try {
     return { videos: (await loadCatalogue()).videos, error: null };
   } catch (err) {
     return perRequest({
       videos: [],
-      error: err instanceof Error ? err.message : t("unavailableMessage"),
+      error: errorText(err),
     });
   }
 }
@@ -60,11 +60,7 @@ export default async function Home() {
 
   return (
     <PageShell title={t("title")} description={t("description")}>
-      {error ? (
-        <ErrorBanner title={t("unavailable")} message={error} />
-      ) : (
-        <VideoList videos={videos} figures={figures} />
-      )}
+      {error ? <ErrorBanner message={error} /> : <VideoList videos={videos} figures={figures} />}
     </PageShell>
   );
 }

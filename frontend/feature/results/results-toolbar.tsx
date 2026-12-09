@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { useRouter } from "@/i18n/navigation";
 import { actionFetch } from "@/lib/actionPassword";
 import { refreshData } from "@/lib/cacheActions";
+import { errorText } from "@/lib/errorText";
 import { getPublicApiUrl } from "@/lib/env";
 
 /** The file name the backend gives the export, or a dated fallback. */
@@ -37,11 +38,7 @@ export function ResultsToolbar() {
     try {
       const res = await actionFetch(`${getPublicApiUrl()}/api/database/export`);
       if (!res.ok) {
-        throw new Error(
-          res.status === 401
-            ? t("passwordRejected")
-            : t("exportFailedStatus", { status: res.status }),
-        );
+        throw new Error(`HTTP ${res.status}`);
       }
       const url = URL.createObjectURL(await res.blob());
       const link = document.createElement("a");
@@ -50,7 +47,7 @@ export function ResultsToolbar() {
       link.click();
       URL.revokeObjectURL(url);
     } catch (err) {
-      setError(err instanceof Error ? err.message : t("exportFailed"));
+      setError(errorText(err));
     } finally {
       setDownloading(false);
     }

@@ -13,7 +13,7 @@ export function ErrorBanner({ title, message }: ErrorBannerProps) {
   return (
     <Alert variant="destructive" className="mb-6 rounded-md">
       <AlertCircle />
-      <AlertTitle>{title ?? t("somethingWentWrong")}</AlertTitle>
+      <AlertTitle>{title ?? t("error")}</AlertTitle>
       <AlertDescription>{message}</AlertDescription>
     </Alert>
   );

@@ -7,6 +7,7 @@ import { useTranslations } from "next-intl";
 import { useActionAuth } from "@/components/action-auth-provider";
 import { Button } from "@/components/ui/button";
 import { currentDocument, getPublicApiUrl } from "@/lib/env";
+import { errorText } from "@/lib/errorText";
 import { videoTitle, type VideoListItem } from "@/lib/videoApi";
 
 async function readJson(url: string): Promise<unknown> {
@@ -67,7 +68,7 @@ export function DownloadRawData({ video }: { video: VideoListItem }) {
       link.click();
       URL.revokeObjectURL(url);
     } catch (err) {
-      setError(err instanceof Error ? err.message : t("downloadFailed"));
+      setError(errorText(err));
     } finally {
       setBusy(false);
     }

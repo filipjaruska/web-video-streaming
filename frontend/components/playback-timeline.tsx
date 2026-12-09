@@ -118,13 +118,14 @@ export function PlaybackTimeline({
   targetBufferSec: number;
 }) {
   const t = useTranslations("PlaybackTimeline");
+  const common = useTranslations("Common");
   const fmt = useFormat();
   const bitrateConfig = {
     rungMbps: { label: t("playingRung"), color: ACCENT },
     throughput: { label: t("throughputEstimate"), color: NEUTRAL },
   } satisfies ChartConfig;
   const bufferConfig = {
-    buffer: { label: t("bufferAhead"), color: NEUTRAL },
+    buffer: { label: common("bufferAhead"), color: NEUTRAL },
   } satisfies ChartConfig;
   const formatSec = (value: number) => `${fmt.toFixed(value, 1)} s`;
   const formatMbpsValue = (value: number) => `${fmt.toPrecision(value, 3)} Mb/s`;
@@ -220,7 +221,7 @@ export function PlaybackTimeline({
         <div className="flex flex-wrap gap-x-4 text-xs text-muted-foreground">
           <Key color={ACCENT}>{t("playingRung")}</Key>
           <Key color={NEUTRAL}>{t("throughputEstimate")}</Key>
-          <span>{offTop ? t("logScaleCut") : t("logScale")}</span>
+          <span>{offTop ? t("logScaleCut") : common("logScale")}</span>
         </div>
         <ChartContainer config={bitrateConfig} className="aspect-auto h-36 w-full">
           <ComposedChart data={points} syncId="playback" margin={margin}>
@@ -271,7 +272,7 @@ export function PlaybackTimeline({
 
       <div className="space-y-1.5">
         <div className="flex flex-wrap gap-x-4 text-xs text-muted-foreground">
-          <Key color={NEUTRAL}>{t("bufferAhead")}</Key>
+          <Key color={NEUTRAL}>{common("bufferAhead")}</Key>
           {byRung && (
             <span>
               <span

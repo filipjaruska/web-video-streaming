@@ -1,7 +1,6 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useTranslations } from "next-intl";
 import type { PlaybackEvent, StatsSnapshot } from "@/types/streaming";
 import type { VideoPlayerHandle } from "@/components/video-player";
 import { computeMetrics } from "@/lib/benchmark/metrics";
@@ -75,7 +74,6 @@ export function useBenchmarkRunner({
   getSnapshots,
   resetStats,
 }: UseBenchmarkRunnerProps) {
-  const t = useTranslations("Benchmark");
   const [progress, setProgress] = useState<BenchmarkProgress>(IDLE);
   const [results, setResults] = useState<BenchmarkRunResult[]>([]);
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -308,14 +306,14 @@ export function useBenchmarkRunner({
         // play on without saving anything.
         if (res.status === 401) {
           cancelRef.current = true;
-          setSaveError(t("passwordRejected"));
+          setSaveError("HTTP 401");
         }
       } catch {
         // A failed upload must not abort the sweep — the result is still held in local state and
         // can be exported to CSV.
       }
     },
-    [apiUrl, routeId, t],
+    [apiUrl, routeId],
   );
 
   /**

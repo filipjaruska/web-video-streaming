@@ -56,6 +56,7 @@ function StreamingControlsComponent({
   bestReason,
 }: StreamingControlsProps) {
   const t = useTranslations("StreamingControls");
+  const common = useTranslations("Common");
   const labels = useLabels();
   const protocolLabel = (method: StreamingMethod) =>
     method === "source" ? t("progressive") : method.toUpperCase();
@@ -86,15 +87,15 @@ function StreamingControlsComponent({
 
       {bestMode ? (
         <dl className="divide-y border-t">
-          <Row label={t("ladder")}>
+          <Row label={common("ladder")}>
             {sourceSelected
               ? t("sourceFile")
               : selectedTranscode
                 ? labels.ladder(selectedTranscode.ladderKind)
                 : "…"}
           </Row>
-          <Row label={t("delivery")}>{protocolLabel(streamingMethod)}</Row>
-          <Row label={t("abrRule")}>{isAdaptive ? labels.abr(abrAlgorithm) : t("none")}</Row>
+          <Row label={common("delivery")}>{protocolLabel(streamingMethod)}</Row>
+          <Row label={common("abrRule")}>{isAdaptive ? labels.abr(abrAlgorithm) : t("none")}</Row>
           {bestReason && (
             <p className="pt-2 text-xs text-muted-foreground">{t(`reason.${bestReason}`)}</p>
           )}
@@ -102,7 +103,7 @@ function StreamingControlsComponent({
       ) : (
         <div className="space-y-3 border-t pt-4">
           <div className="space-y-1.5">
-            <Label className="text-xs text-muted-foreground">{t("ladder")}</Label>
+            <Label className="text-xs text-muted-foreground">{common("ladder")}</Label>
             <Select
               value={packagingRunId ?? undefined}
               onValueChange={onPackagingRunChange}
@@ -116,7 +117,7 @@ function StreamingControlsComponent({
                 {succeeded.map((item) => (
                   <SelectItem key={item.id} value={item.id}>
                     {labels.ladder(item.ladderKind)}
-                    {item.isActive ? ` ${t("active")}` : ""}
+                    {item.isActive ? ` ${common("active")}` : ""}
                   </SelectItem>
                 ))}
               </SelectContent>
@@ -124,7 +125,7 @@ function StreamingControlsComponent({
           </div>
 
           <div className="space-y-1.5">
-            <Label className="text-xs text-muted-foreground">{t("delivery")}</Label>
+            <Label className="text-xs text-muted-foreground">{common("delivery")}</Label>
             <Select
               value={streamingMethod}
               onValueChange={(value) => onStreamingMethodChange(value as StreamingMethod)}
@@ -151,7 +152,7 @@ function StreamingControlsComponent({
           </div>
 
           <div className="space-y-1.5">
-            <Label className="text-xs text-muted-foreground">{t("abrRule")}</Label>
+            <Label className="text-xs text-muted-foreground">{common("abrRule")}</Label>
             <Select
               value={isAdaptive ? abrAlgorithm : "none"}
               onValueChange={(value) => onAbrAlgorithmChange(value as AbrAlgorithm)}

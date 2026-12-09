@@ -174,6 +174,7 @@ export function DerivedLadderTable({
   sensitivity?: LadderSensitivityEntry[] | null;
 }) {
   const t = useTranslations("DerivedLadder");
+  const common = useTranslations("Common");
   const fmt = useFormat();
   const exportRows = React.useMemo(
     () =>
@@ -285,8 +286,8 @@ export function DerivedLadderTable({
         head={
           <>
             <tr>
-              <DataHead rowSpan={2}>{t("rung")}</DataHead>
-              <DataHead rowSpan={2}>{t("resolution")}</DataHead>
+              <DataHead rowSpan={2}>{common("rung")}</DataHead>
+              <DataHead rowSpan={2}>{common("resolution")}</DataHead>
               <DataHead rowSpan={2} numeric>
                 CRF
               </DataHead>
@@ -304,13 +305,13 @@ export function DerivedLadderTable({
               <DataHead rowSpan={2}>{t("placement")}</DataHead>
             </tr>
             <tr className="border-b border-foreground/20">
-              <DataHead numeric>{t("bitrate")}</DataHead>
-              <DataHead numeric>{t("harmonicVmaf")}</DataHead>
+              <DataHead numeric>{common("bitrate")}</DataHead>
+              <DataHead numeric>{common("harmonicVmaf")}</DataHead>
               <DataHead numeric>CAMBI</DataHead>
               {hasAchieved && (
                 <>
-                  <DataHead numeric>{t("bitrate")}</DataHead>
-                  <DataHead numeric>{t("harmonicVmaf")}</DataHead>
+                  <DataHead numeric>{common("bitrate")}</DataHead>
+                  <DataHead numeric>{common("harmonicVmaf")}</DataHead>
                 </>
               )}
             </tr>
@@ -406,7 +407,7 @@ export function DerivedLadderTable({
       {sensitivity && sensitivity.length > 0 && (
         <div className="space-y-2 pt-2">
           <h4 className="text-sm font-medium">{t("sensitivityTitle")}</h4>
-          <DataTable headers={[t("cambiWeight"), "λ", t("rungs")]}>
+          <DataTable headers={[t("cambiWeight"), "λ", common("rungs")]}>
             {sensitivity.map((entry) => (
               <DataRow key={entry.weight}>
                 <DataCell>

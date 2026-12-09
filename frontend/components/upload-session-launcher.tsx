@@ -23,6 +23,7 @@ import { useEtaCountdown } from "@/hooks/useEtaCountdown";
 
 export function UploadSessionLauncher() {
   const t = useTranslations("UploadButton");
+  const tp = useTranslations("Pipeline");
   const fmt = useFormat();
   const router = useRouter();
   const { requireAuth } = useActionAuth();
@@ -150,13 +151,32 @@ export function UploadSessionLauncher() {
     sessionStatus === "Processing",
   );
 
+  // Technical names read the same in every language; the others are the pipeline's step names.
   const stepText = (step: ProcessingStepLabel) => {
     switch (step.key) {
       case "grid":
+        return `Grid ${step.done}/${step.total}`;
       case "encode":
-        return t(`step.${step.key}`, { done: step.done, total: step.total });
+        return `${tp("step.encode")} ${step.done}/${step.total}`;
       case "raw":
         return step.text;
+      case "gridAny":
+        return "Encode grid";
+      case "cambi":
+      case "vmaf":
+      case "hls":
+      case "dash":
+        return step.key.toUpperCase();
+      case "siti":
+        return "SI/TI";
+      case "encodeAny":
+        return tp("step.encode");
+      case "audio":
+      case "subtitles":
+      case "mediaInfo":
+      case "thumbnail":
+      case "derive":
+        return tp(`step.${step.key}`);
       default:
         return t(`step.${step.key}`);
     }
@@ -168,7 +188,7 @@ export function UploadSessionLauncher() {
     const step = stepText(label.step);
     return label.remainingSeconds === null
       ? step
-      : t("withEta", { step, eta: fmt.durationShort(label.remainingSeconds) });
+      : `${step} · ${fmt.durationShort(label.remainingSeconds)}`;
   };
 
   return (

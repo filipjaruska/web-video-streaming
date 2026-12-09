@@ -28,6 +28,7 @@ export function ContentCharacteristicsCard({
   durationSec?: number | null;
 }) {
   const t = useTranslations("Content");
+  const common = useTranslations("Common");
   const fmt = useFormat();
   const siti = series?.siti;
   const figures = React.useMemo(
@@ -49,24 +50,24 @@ export function ContentCharacteristicsCard({
       <MetricTileGrid columns={3} className="lg:grid-cols-6">
         <MetricTile
           value={fmt.number(figures.siMean)}
-          label={t("meanSi")}
+          label={common("meanSi")}
           title={t("meanSiHint")}
         />
-        <MetricTile value={fmt.number(figures.siSd)} label={t("siSd")} />
+        <MetricTile value={fmt.number(figures.siSd)} label={common("siSd")} />
         <MetricTile
           value={fmt.number(figures.tiMean)}
-          label={t("meanTi")}
+          label={common("meanTi")}
           title={t("meanTiHint")}
         />
-        <MetricTile value={fmt.number(figures.tiSd)} label={t("tiSd")} />
+        <MetricTile value={fmt.number(figures.tiSd)} label={common("tiSd")} />
         <MetricTile
           value={duplicateShare != null ? fmt.percent(duplicateShare) : "—"}
-          label={t("duplicates")}
+          label={common("duplicates")}
           title={t("duplicatesHint", { threshold: DUPLICATE_TI_THRESHOLD })}
         />
         <MetricTile
           value={fmt.number(sourceCambi)}
-          label={t("sourceCambi")}
+          label={common("sourceCambi")}
           title={
             series?.sourceCambiMax != null
               ? t("sourceCambiWorst", { worst: fmt.number(series.sourceCambiMax) })

@@ -90,6 +90,7 @@ function DeltaTooltip({ active, payload, label }: TooltipContentProps) {
 /** Each video's mean SI and TI, with the region given for live action in ITU-T P.910. */
 export function SiTiPlaneChart({ rows }: { rows: ContentRow[] }) {
   const t = useTranslations("ResultsCharts");
+  const common = useTranslations("Common");
   const points = rows.flatMap((row, index) =>
     row.siMean != null && row.tiMean != null
       ? [{ title: row.title, si: row.siMean, ti: row.tiMean, index }]
@@ -120,15 +121,15 @@ export function SiTiPlaneChart({ rows }: { rows: ContentRow[] }) {
         <XAxis
           type="number"
           dataKey="si"
-          name={t("meanSi")}
+          name={common("meanSi")}
           domain={[0, 120]}
           {...AXIS}
-          label={{ value: t("meanSi"), position: "insideBottom", offset: -12, fontSize: 12 }}
+          label={{ value: common("meanSi"), position: "insideBottom", offset: -12, fontSize: 12 }}
         />
         <YAxis
           type="number"
           dataKey="ti"
-          name={t("meanTi")}
+          name={common("meanTi")}
           domain={[0, 60]}
           width={40}
           {...AXIS}
@@ -154,6 +155,7 @@ export function SiTiPlaneChart({ rows }: { rows: ContentRow[] }) {
 /** The full-range BD-rate saving of both derived ladders against the video's mean TI. */
 export function SavingsChart({ points }: { points: SavingPoint[] }) {
   const t = useTranslations("ResultsCharts");
+  const common = useTranslations("Common");
   const labels = useLabels();
   const series = (["dynamic", "animation"] as const).map((ladder) => ({
     ladder,
@@ -177,9 +179,9 @@ export function SavingsChart({ points }: { points: SavingPoint[] }) {
         <XAxis
           type="number"
           dataKey="ti"
-          name={t("meanTi")}
+          name={common("meanTi")}
           {...AXIS}
-          label={{ value: t("meanTi"), position: "insideBottom", offset: -12, fontSize: 12 }}
+          label={{ value: common("meanTi"), position: "insideBottom", offset: -12, fontSize: 12 }}
         />
         <YAxis type="number" dataKey="saving" name={t("saving")} unit=" %" width={52} {...AXIS} />
         <ZAxis range={[80, 80]} />
