@@ -1,2 +1,4 @@
+# Fixes and formats the staged files (see `staged` in vite.config.ts) and re-stages the fixes.
+# Lint or type errors block the commit. VP_GIT_HOOKS=0 skips the hook once.
 # --relative: dotnet format --include silently skips absolute paths.
 vp staged --relative

@@ -16,6 +16,12 @@ import {
 import { apiUrl, backendUp, fetchOk, listRouteIds } from "./support/env";
 import { expectSchema, listVideosResponse } from "./support/schemas";
 
+/*
+ * Every read endpoint, called through the frontend's own client functions (lib/*Api.ts), with each
+ * response checked against a zod schema bound to the frontend's TypeScript type. A field the
+ * frontend reads and the backend stops sending fails here rather than on a page.
+ */
+
 const routeIds = await listRouteIds();
 
 describe.skipIf(!backendUp)(`read API at ${apiUrl}`, () => {

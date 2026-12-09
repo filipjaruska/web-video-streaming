@@ -1,41 +1,84 @@
 # Web Video Streaming
 
-A platform for measuring video streaming. The Next.js frontend holds the video catalogue, the player
-with its playback benchmark, per-video analysis and the results across all videos. The .NET backend
-transcodes and analyses uploads with FFmpeg and serves HLS and DASH.
+A platform that builds adaptive streaming optimised for animated video and measures how well it
+works. Every upload is encoded into three bitrate ladders: Apple's static ladder, a content-adaptive
+ladder derived from the video's own rate–quality curves, and a ladder optimised for animation, which
+also weighs colour banding. The app compares the three on quality (VMAF, CAMBI), bitrate (BD-rate)
+and real playback over HLS and DASH under emulated networks.
 
-## Commands
+## Development
 
-Run these from the repo root.
+### Setup
 
-- `vp install`: install dependencies and set up the git hooks
-- `vp run dev`: start the frontend (http://localhost:3000) and backend (http://localhost:5000) together, with hot reload
-- `vp run frontend#dev` / `vp run api:dev`: start only one of them
-- `vp check`: format check, lint and type check
-- `vp check --fix`: the same, applying fixes
-- `vp run frontend#test`: frontend unit tests (Vitest)
-- `vp run frontend#test:api`: API tests against the running backend (see [Testing](#testing))
-- `vp run frontend#build`: production build of the frontend
-- `vp run api:build`: build the backend
-- `vp run api:format`: format all C# with `dotnet format`
-
-## Prerequisites
+Requirements:
 
 - **Vite+ CLI (`vp`).** It also manages Node and pnpm.
   - Windows: `irm https://vite.plus/ps1 | iex`
   - macOS/Linux: `curl -fsSL https://vite.plus | bash`
 - **.NET SDK 10.0.302+**, pinned in `backend/global.json`.
-- **FFmpeg and ffprobe with libvmaf on `PATH`.** On Windows, use a full build from gyan.dev or BtbN. Distro builds often lack VMAF.
+- **FFmpeg and ffprobe with libvmaf on `PATH`.** On Windows, use a full build from gyan.dev or BtbN.
+  Distro builds often lack VMAF.
 
-## Setup
+Then, from the repo root:
 
 ```bash
 vp install
 cp frontend/.env.example frontend/.env.local
+```
+
+**Or** run with docker.
+
+### Run
+
+**Docker:**
+
+```bash
+docker compose up --build
+```
+
+**Native:**
+
+```bash
 vp run dev
 ```
 
-The defaults work for local development without editing either `.env.example`.
+Open http://localhost:3000. The backend answers on http://localhost:5000.
+
+### Additional commands
+
+- `vp run frontend#dev` / `vp run api:dev`: start only the frontend or only the backend
+- `vp check`: format check, lint and type check
+- `vp check --fix`: the same, applying fixes
+- `vp run frontend#test`: frontend unit tests (Vitest)
+- `vp run frontend#test:api`: API tests against the running backend
+- `vp run frontend#build`: production build of the frontend
+- `vp run api:build`: build the backend
+- `vp run api:format`: format all C# with `dotnet format`
+
+## Architecture
+
+```
+frontend/              Next.js app (pnpm workspace member)
+  app/                 routes: catalogue, video tabs (watch, results, benchmark, raw), results, method, upload
+  components/          player, benchmark panel, shared UI
+  feature/             video, analysis, results, upload timeline and method views
+  hooks/               playback telemetry and the benchmark runner
+  lib/abr/             ABR rules, the driver that applies them to hls.js and dash.js, and the playback simulator
+  lib/benchmark/       benchmark matrix, metric definitions and types
+  lib/results/         cross-video results tables and charts, reduced on the server
+  tests/unit/          pure frontend logic: ABR rules, simulator, metrics, matrix, URLs, results rows, CSV
+  tests/api/           the API as the frontend consumes it (contracts, upload end-to-end)
+  Dockerfile           the frontend image, built from the repo root
+backend/               ASP.NET Core API
+  Api/                 endpoints: videos, upload sessions, streaming, benchmarks, database
+  Core/                upload, transcoding pipeline, processing queue, FFmpeg wrappers
+  Analysis/            VMAF and CAMBI, SI/TI, encode grid, ladder derivation and comparison, BD-rate,
+                       packaging integrity and the per-segment ladder hints
+  Data/                EF Core DbContext and entities (SQLite)
+  Dockerfile           the backend image, with FFmpeg 8.1 and libvmaf
+compose.yaml           both images together, for running the app in Docker
+vite.config.ts         lint, format, staged-file and task config for the whole repo
+```
 
 ### Configuration
 
@@ -49,9 +92,14 @@ The defaults work for local development without editing either `.env.example`.
 | `ACTION_PASSWORD`      | Password the UI asks for before any action. Empty disables it               |
 | `REVALIDATE_SECRET`    | Secret the backend must send to `/api/revalidate`. Empty accepts any caller |
 
-**Backend:** environment variables override `appsettings.json`, and nested keys use `__`. See `backend/.env.example`. CORS only limits browsers, so in production set `ACTION_PASSWORD` on both services: it is what stops direct requests from changing data.
+**Backend:** environment variables override `appsettings.json`, and nested keys use `__`. See
+`backend/.env.example`. CORS only limits browsers, so in production set `ACTION_PASSWORD` on both
+services: it is what stops direct requests from changing data.
 
-The frontend caches what it renders from the backend until the backend reports a change: after every database write, the backend calls the frontend's `/api/revalidate` with the cache tags it touched. In production, set `FRONTEND_URL` (unless it matches `AllowedOrigins__0`) and the same `REVALIDATE_SECRET` on both services.
+The frontend caches what it renders from the backend until the backend reports a change: after every
+database write, the backend calls the frontend's `/api/revalidate` with the cache tags it touched. In
+production, set `FRONTEND_URL` (unless it matches `AllowedOrigins__0`) and the same
+`REVALIDATE_SECRET` on both services.
 
 | Variable                               | Purpose                                                                                           |
 | -------------------------------------- | ------------------------------------------------------------------------------------------------- |
@@ -63,61 +111,5 @@ The frontend caches what it renders from the backend until the backend reports a
 | `FRONTEND_URL`                         | Frontend whose caches are expired after each write (default `AllowedOrigins__0`)                  |
 | `REVALIDATE_SECRET`                    | Same value as the frontend; sent with that call                                                   |
 
-## Layout
-
-```
-frontend/              Next.js app (pnpm workspace member)
-  app/                 routes: catalogue, video tabs (watch, results, benchmark, raw), results, method, upload
-  components/          player, benchmark panel, shared UI
-  feature/             video, analysis, results, upload timeline and method views
-  hooks/               playback telemetry and the benchmark runner
-  lib/abr/             ABR rules, the driver that applies them to hls.js and dash.js, and the playback simulator
-  lib/benchmark/       benchmark matrix, metric definitions and types
-  lib/results/         cross-video results tables and charts, reduced on the server
-  tests/unit/          pure frontend logic: ABR rules, simulator, metrics, matrix, URLs, results rows, CSV
-  tests/api/           the API as the frontend consumes it (contracts, upload end-to-end)
-backend/               ASP.NET Core API
-  Api/                 endpoints: videos, upload sessions, streaming, benchmarks, database
-  Core/                upload, transcoding pipeline, processing queue, FFmpeg wrappers
-  Analysis/            VMAF and CAMBI, SI/TI, encode grid, ladder derivation and comparison, BD-rate,
-                       packaging integrity and the per-segment ladder hints
-  Data/                EF Core DbContext and entities (SQLite)
-vite.config.ts         lint, format, staged-file and task config for the whole repo
-```
-
-## Testing
-
-All tests live in `frontend/tests/` and run on Vitest through Vite+.
-
-- **Unit (`tests/unit/`):** `vp run frontend#test`. Pure logic, no backend. They run in CI, and `vp check` type-checks them.
-- **API (`tests/api/`):** `vp run frontend#test:api`. These run against the backend at `API_URL` (default `http://localhost:5000`) and skip cleanly when none is running. Every call goes through the frontend's own client functions (`lib/*Api.ts`).
-  - **Contracts:**
-    - Every response is checked against zod schemas bound to the frontend's TypeScript types.
-    - Every HLS/DASH manifest and segment of every packaging run must resolve, plus byte ranges and CORS.
-    - A request tagged with the 3G profile must actually be throttled to its rate.
-    - Unknown resources get 404s, and path-traversal segment names are refused.
-  - **Upload end-to-end:**
-    - Only runs with `API_TESTS_WRITE=1`.
-    - It generates a 4 s video with ffmpeg, uploads it, waits for the whole pipeline (about 9 minutes locally), runs every contract on it, submits a benchmark, renames the video and deletes it.
-    - It only touches the video it creates, but it writes to the backend's database and occupies its processing queue. **Don't set it against a backend whose data matters.**
-- **CI:** the `api` job starts a backend on a fresh database with the same FFmpeg build as the Docker image, then runs the API project with writes enabled. That includes the upload end-to-end test, so every push runs the whole processing pipeline once.
-
-## Tooling
-
-Vite+ runs Oxlint, Oxfmt, Vitest and the task runner from one root `vite.config.ts`. `next dev` and
-`next build` still do the frontend's bundling. `vp run` only starts them.
-
-- **Pre-commit hook:** `.vite-hooks/pre-commit` runs `vp staged` on the files you commit.
-  - TS/JS gets `vp check --fix`. Lint or type errors block the commit.
-  - JSON, CSS and Markdown get `vp fmt`.
-  - C# gets `dotnet format`.
-
-  Fixes are re-staged automatically. Set `VP_GIT_HOOKS=0` to skip the hook once.
-
-- **Editor:** install the recommended VS Code extensions (Vite+ extension pack, C# Dev Kit). The workspace settings format and fix on save.
-- **Line endings:** LF everywhere, enforced by `.gitattributes` and `.editorconfig`.
-
-## Deployment
-
-- **Frontend:** Vercel, with the Root Directory set to `frontend`. Dependencies install from the root lockfile.
-- **Backend:** Railway, built from `backend/Dockerfile`. The image bundles a pinned static FFmpeg 8.1 build with libvmaf.
+`compose.yaml` sets the backend's storage and database under its `data` volume and points the two
+services at each other over the Compose network.
