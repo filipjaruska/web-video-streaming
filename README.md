@@ -69,17 +69,18 @@ The frontend caches what it renders from the backend until the backend reports a
 frontend/              Next.js app (pnpm workspace member)
   app/                 routes: catalogue, video tabs (watch, results, benchmark, raw), results, method, upload
   components/          player, benchmark panel, shared UI
-  feature/             video, results, upload timeline and method views
+  feature/             video, analysis, results, upload timeline and method views
   hooks/               playback telemetry and the benchmark runner
-  lib/abr/             ABR rules and the driver that applies them to hls.js and dash.js
+  lib/abr/             ABR rules, the driver that applies them to hls.js and dash.js, and the playback simulator
   lib/benchmark/       benchmark matrix, metric definitions and types
   lib/results/         cross-video results tables and charts, reduced on the server
-  tests/unit/          pure frontend logic: ABR rules, metrics, matrix, URLs, results rows, CSV
+  tests/unit/          pure frontend logic: ABR rules, simulator, metrics, matrix, URLs, results rows, CSV
   tests/api/           the API as the frontend consumes it (contracts, upload end-to-end)
 backend/               ASP.NET Core API
-  Api/                 controllers: videos, upload sessions, streaming, benchmarks, database
+  Api/                 endpoints: videos, upload sessions, streaming, benchmarks, database
   Core/                upload, transcoding pipeline, processing queue, FFmpeg wrappers
-  Analysis/            VMAF, SI/TI, encode grid, ladder derivation and comparison, BD-rate
+  Analysis/            VMAF and CAMBI, SI/TI, encode grid, ladder derivation and comparison, BD-rate,
+                       packaging integrity and the per-segment ladder hints
   Data/                EF Core DbContext and entities (SQLite)
 vite.config.ts         lint, format, staged-file and task config for the whole repo
 ```
