@@ -8,7 +8,6 @@
     "start": "next start",
     "test": "vp test --project unit",
     "test:api": "vp test --project api",
-    "test:api:record": "vp test --project api --update",
     "check": "vp check"
   },
   "dependencies": {

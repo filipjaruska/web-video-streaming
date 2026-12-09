@@ -35,8 +35,7 @@ import type { VideoTranscodeListItem, VideoTranscodesResponse } from "@/lib/vide
  *
  * Each schema `satisfies z.ZodType<T>` against the frontend's own type, so a required field the type
  * gains and the schema lacks fails `tsc`; a response the frontend cannot consume fails at runtime.
- * They are deliberately not strict: an extra field breaks nothing in the UI, and the golden snapshots
- * are what catch additions and removals.
+ * They are deliberately not strict: an extra field breaks nothing in the UI.
  */
 
 /** The backend writes an absent optional field as null; the frontend types (and its ?. / ?? reads) treat it as absent. */
