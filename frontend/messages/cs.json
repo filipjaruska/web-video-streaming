@@ -1,0 +1,55 @@
+{
+  "Metadata": {
+    "title": "Video Streaming Demo",
+    "titleTemplate": "{page} | Video Streaming Demo"
+  },
+  "Header": {
+    "brand": "Video Streaming",
+    "nav": {
+      "videos": "Videa",
+      "results": "Výsledky",
+      "method": "Metodika",
+      "main": "Hlavní navigace",
+      "menu": "Nabídka"
+    },
+    "theme": {
+      "toggle": "Přepnout motiv",
+      "light": "Světlý",
+      "dark": "Tmavý",
+      "system": "Podle systému"
+    },
+    "language": {
+      "toggle": "Změnit jazyk",
+      "en": "English",
+      "cs": "Čeština"
+    }
+  },
+  "NotFound": {
+    "title": "Stránka nenalezena",
+    "description": "Na této adrese nic není. Pokud tu bylo video, mohlo být smazáno.",
+    "allVideos": "Všechna videa",
+    "results": "Výsledky"
+  },
+  "Home": {
+    "title": "Videa",
+    "description": "Animovaná videa, každé zabalené jako statický, obsahově adaptivní a animačně optimalizovaný žebříček a přehrávané přes HLS a DASH.",
+    "unavailable": "Katalog není dostupný",
+    "unavailableMessage": "Katalog se nepodařilo načíst.",
+    "issues": {
+      "noComparison": "Srovnání žebříčků zatím nebylo zapsáno.",
+      "dynamic": "Obsahově adaptivní: {error}",
+      "animation": "Animačně optimalizovaný: {error}"
+    }
+  },
+  "ResultsPage": {
+    "title": "Výsledky",
+    "description": "Všechna videa změřená stejným způsobem. Vyberte video pro jeho vlastní výsledky.",
+    "metaDescription": "Měření napříč všemi videi.",
+    "unavailable": "Výsledky nejsou dostupné",
+    "unavailableMessage": "Výsledky se nepodařilo načíst."
+  },
+  "MethodPage": {
+    "title": "Metodika",
+    "description": "Jak se video měří, od nahrání po přehrávání."
+  }
+}

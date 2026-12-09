@@ -1,10 +1,10 @@
+import { getTranslations } from "next-intl/server";
 import { connection } from "next/server";
 
 import { ErrorBanner } from "@/components/error-banner";
 import { PageShell } from "@/components/page-shell";
 import { VideoList, type VideoFigures } from "@/components/video-list";
 import { loadCatalogue, loadResultsReport, perRequest } from "@/lib/serverCache";
-import { HOME_COPY } from "@/lib/siteCopy";
 import type { VideoListItem } from "@/lib/videoApi";
 
 async function headlineFigures(): Promise<Record<string, VideoFigures>> {
@@ -13,6 +13,7 @@ async function headlineFigures(): Promise<Record<string, VideoFigures>> {
   // the report (seconds when cold) before seeing any card. Out of it, the cards stay static and
   // only the figures wait.
   await connection();
+  const t = await getTranslations("Home");
   // The figures are a bonus on the cards; the catalogue renders without them.
   const report = await loadResultsReport().catch(() => null);
   if (!report) {
@@ -25,9 +26,11 @@ async function headlineFigures(): Promise<Record<string, VideoFigures>> {
       const ladders = report.ladders[index]?.ladders;
       const issues = [
         ...(video?.errors ?? []),
-        ...(video && !video.complete ? ["The ladder comparison has not been written."] : []),
-        ...(ladders?.dynamic?.error ? [`Content-adaptive: ${ladders.dynamic.error}`] : []),
-        ...(ladders?.animation?.error ? [`Animation-optimised: ${ladders.animation.error}`] : []),
+        ...(video && !video.complete ? [t("issues.noComparison")] : []),
+        ...(ladders?.dynamic?.error ? [t("issues.dynamic", { error: ladders.dynamic.error })] : []),
+        ...(ladders?.animation?.error
+          ? [t("issues.animation", { error: ladders.animation.error })]
+          : []),
       ];
       return [
         row.routeId,
@@ -38,12 +41,13 @@ async function headlineFigures(): Promise<Record<string, VideoFigures>> {
 }
 
 async function catalogue(): Promise<{ videos: VideoListItem[]; error: string | null }> {
+  const t = await getTranslations("Home");
   try {
     return { videos: (await loadCatalogue()).videos, error: null };
   } catch (err) {
     return perRequest({
       videos: [],
-      error: err instanceof Error ? err.message : "The catalogue could not be loaded.",
+      error: err instanceof Error ? err.message : t("unavailableMessage"),
     });
   }
 }
@@ -52,11 +56,12 @@ export default async function Home() {
   // Started together, but only the catalogue is waited for: the figures stream into the cards.
   const figures = headlineFigures();
   const { videos, error } = await catalogue();
+  const t = await getTranslations("Home");
 
   return (
-    <PageShell title={HOME_COPY.title} description={HOME_COPY.description}>
+    <PageShell title={t("title")} description={t("description")}>
       {error ? (
-        <ErrorBanner title="Catalogue unavailable" message={error} />
+        <ErrorBanner title={t("unavailable")} message={error} />
       ) : (
         <VideoList videos={videos} figures={figures} />
       )}

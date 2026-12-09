@@ -1,6 +1,6 @@
 "use client";
 
-import { useRouter } from "next/navigation";
+import { useRouter } from "@/i18n/navigation";
 import { useCallback, useEffect, useState, useTransition } from "react";
 import { useActionAuth } from "@/components/action-auth-provider";
 import { Button } from "@/components/ui/button";

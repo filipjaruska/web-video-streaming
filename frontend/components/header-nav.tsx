@@ -2,17 +2,17 @@
 
 import { Suspense, useState } from "react";
 import { Menu } from "lucide-react";
-import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { useTranslations } from "next-intl";
 
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
+import { Link, usePathname } from "@/i18n/navigation";
 import { cn } from "@/lib/utils";
 
 const NAV_ITEMS = [
-  { href: "/", label: "Videos" },
-  { href: "/results", label: "Results" },
-  { href: "/method", label: "Method" },
+  { href: "/", label: "videos" },
+  { href: "/results", label: "results" },
+  { href: "/method", label: "method" },
 ] as const;
 
 /** Video pages live at the root ("/abc123/results"), so everything that isn't another section is Videos. */
@@ -27,8 +27,9 @@ function isActive(href: string, pathname: string | null): boolean {
 }
 
 function DesktopLinks({ pathname }: { pathname: string | null }) {
+  const t = useTranslations("Header.nav");
   return (
-    <nav aria-label="Main" className="hidden items-center gap-1 text-sm sm:flex">
+    <nav aria-label={t("main")} className="hidden items-center gap-1 text-sm sm:flex">
       {NAV_ITEMS.map((item) => {
         const active = isActive(item.href, pathname);
         return (
@@ -41,7 +42,7 @@ function DesktopLinks({ pathname }: { pathname: string | null }) {
               active ? "text-foreground" : "text-muted-foreground hover:text-foreground",
             )}
           >
-            {item.label}
+            {t(item.label)}
             {active && (
               <span className="absolute inset-x-3 -bottom-[11px] h-0.5 bg-primary" aria-hidden />
             )}
@@ -53,17 +54,18 @@ function DesktopLinks({ pathname }: { pathname: string | null }) {
 }
 
 function MobileMenu({ pathname }: { pathname: string | null }) {
+  const t = useTranslations("Header.nav");
   const [open, setOpen] = useState(false);
   return (
     <Sheet open={open} onOpenChange={setOpen}>
       <SheetTrigger asChild>
         <Button variant="ghost" size="icon" className="sm:hidden">
           <Menu />
-          <span className="sr-only">Menu</span>
+          <span className="sr-only">{t("menu")}</span>
         </Button>
       </SheetTrigger>
-      <SheetContent title="Menu">
-        <nav aria-label="Main" className="flex flex-col">
+      <SheetContent title={t("menu")}>
+        <nav aria-label={t("main")} className="flex flex-col">
           {NAV_ITEMS.map((item) => {
             const active = isActive(item.href, pathname);
             return (
@@ -79,7 +81,7 @@ function MobileMenu({ pathname }: { pathname: string | null }) {
                     : "border-transparent text-muted-foreground hover:text-foreground",
                 )}
               >
-                {item.label}
+                {t(item.label)}
               </Link>
             );
           })}

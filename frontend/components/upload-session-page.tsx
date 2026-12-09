@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Check, Upload } from "lucide-react";
-import Link from "next/link";
+import { Link } from "@/i18n/navigation";
 
 import { useActionAuth } from "@/components/action-auth-provider";
 import { ErrorBanner } from "@/components/error-banner";

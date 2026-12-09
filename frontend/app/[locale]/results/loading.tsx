@@ -1,10 +1,12 @@
+import { useTranslations } from "next-intl";
+
 import { PageShell } from "@/components/page-shell";
 import { Skeleton } from "@/components/ui/skeleton";
-import { RESULTS_COPY } from "@/lib/siteCopy";
 
 export default function Loading() {
+  const t = useTranslations("ResultsPage");
   return (
-    <PageShell title={RESULTS_COPY.title} description={RESULTS_COPY.description}>
+    <PageShell title={t("title")} description={t("description")}>
       <div className="grid grid-cols-[minmax(0,1fr)] gap-10 xl:grid-cols-[15rem_minmax(0,1fr)]">
         <div className="hidden space-y-3 xl:block">
           {Array.from({ length: 7 }).map((_, index) => (

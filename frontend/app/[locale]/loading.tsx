@@ -1,10 +1,12 @@
+import { useTranslations } from "next-intl";
+
 import { PageShell } from "@/components/page-shell";
 import { VideoListSkeleton } from "@/components/video-list-skeleton";
-import { HOME_COPY } from "@/lib/siteCopy";
 
 export default function Loading() {
+  const t = useTranslations("Home");
   return (
-    <PageShell title={HOME_COPY.title} description={HOME_COPY.description}>
+    <PageShell title={t("title")} description={t("description")}>
       <VideoListSkeleton />
     </PageShell>
   );

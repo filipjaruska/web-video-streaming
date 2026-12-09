@@ -1,4 +1,5 @@
 import type { NextConfig } from "next";
+import createNextIntlPlugin from "next-intl/plugin";
 
 /** Old analysis tabs, mapped to the section of the clip's Results tab that replaced each. */
 const ANALYSIS_TAB_SECTIONS = ["content", "ladder", "tuning", "cost"] as const;
@@ -38,4 +39,5 @@ const nextConfig: NextConfig = {
   },
 };
 
-export default nextConfig;
+// Points next-intl at i18n/request.ts, which loads each language's messages.
+export default createNextIntlPlugin()(nextConfig);

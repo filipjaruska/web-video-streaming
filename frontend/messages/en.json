@@ -1,0 +1,55 @@
+{
+  "Metadata": {
+    "title": "Video Streaming Demo",
+    "titleTemplate": "{page} | Video Streaming Demo"
+  },
+  "Header": {
+    "brand": "Video Streaming",
+    "nav": {
+      "videos": "Videos",
+      "results": "Results",
+      "method": "Method",
+      "main": "Main",
+      "menu": "Menu"
+    },
+    "theme": {
+      "toggle": "Toggle theme",
+      "light": "Light",
+      "dark": "Dark",
+      "system": "System"
+    },
+    "language": {
+      "toggle": "Change language",
+      "en": "English",
+      "cs": "Čeština"
+    }
+  },
+  "NotFound": {
+    "title": "Page not found",
+    "description": "Nothing lives at this address. If it was a video, it may have been deleted.",
+    "allVideos": "All videos",
+    "results": "Results"
+  },
+  "Home": {
+    "title": "Videos",
+    "description": "Animated videos, each packaged as a static, a content-adaptive and an animation-optimised ladder and played over HLS and DASH.",
+    "unavailable": "Catalogue unavailable",
+    "unavailableMessage": "The catalogue could not be loaded.",
+    "issues": {
+      "noComparison": "The ladder comparison has not been written.",
+      "dynamic": "Content-adaptive: {error}",
+      "animation": "Animation-optimised: {error}"
+    }
+  },
+  "ResultsPage": {
+    "title": "Results",
+    "description": "Every video measured the same way. Select a video for its own results.",
+    "metaDescription": "Measurements across all videos.",
+    "unavailable": "Results unavailable",
+    "unavailableMessage": "The results could not be loaded."
+  },
+  "MethodPage": {
+    "title": "Method",
+    "description": "How a video is measured, from upload to playback."
+  }
+}

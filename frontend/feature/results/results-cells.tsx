@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { Link } from "@/i18n/navigation";
 
 import type { Better } from "@/lib/results/report";
 import { deltaTone, signed } from "@/lib/results/format";

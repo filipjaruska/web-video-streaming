@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { Link } from "@/i18n/navigation";
 
 import { EmptyState } from "@/components/empty-state";
 import { Figure } from "@/components/figure";

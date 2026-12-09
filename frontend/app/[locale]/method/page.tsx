@@ -1,5 +1,5 @@
-import Link from "next/link";
 import type { Metadata } from "next";
+import { getTranslations } from "next-intl/server";
 import type { ReactNode } from "react";
 
 import { Figure } from "@/components/figure";
@@ -10,14 +10,14 @@ import { DataCell, DataHead, DataRow, DataTable } from "@/components/ui/data-tab
 import { BrowserCapabilities } from "@/feature/method/browser-capabilities";
 import { Cite, ReferenceList } from "@/feature/method/cite";
 import { HullDiagram } from "@/feature/method/hull-diagram";
+import { Link } from "@/i18n/navigation";
 import { NETWORK_PROFILE_SHORT, VARIABLE_NETWORK_SCHEDULE } from "@/lib/benchmark/types";
 import { loadCatalogue, perRequest } from "@/lib/serverCache";
-import { METHOD_COPY } from "@/lib/siteCopy";
 
-export const metadata: Metadata = {
-  title: METHOD_COPY.title,
-  description: METHOD_COPY.description,
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getTranslations("MethodPage");
+  return { title: t("title"), description: t("description") };
+}
 
 /**
  * The static ladder, mirroring `TranscodeProfile.Default` on the backend: Apple's HLS authoring
@@ -91,6 +91,7 @@ function Prose({ children }: { children: ReactNode }) {
 }
 
 export default async function MethodPage() {
+  const t = await getTranslations("MethodPage");
   // Links point at a real video, so "see it on a video" lands on measured data.
   const sample = await loadCatalogue()
     .then(({ videos }) => (videos.find((video) => video.status === "ready") ?? videos[0])?.routeId)
@@ -103,7 +104,7 @@ export default async function MethodPage() {
     ) : undefined;
 
   return (
-    <PageShell title={METHOD_COPY.title} description={METHOD_COPY.description}>
+    <PageShell title={t("title")} description={t("description")}>
       <div className="grid grid-cols-[minmax(0,1fr)] gap-10 xl:grid-cols-[15rem_minmax(0,1fr)]">
         <SectionIndex sections={SECTIONS} />
 

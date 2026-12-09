@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { MoreHorizontal, Pencil, Trash2 } from "lucide-react";
+import { useLocale } from "next-intl";
 
 import { useActionAuth } from "@/components/action-auth-provider";
 import { Button } from "@/components/ui/button";
@@ -32,6 +33,7 @@ type Open = "edit" | "delete" | null;
 /** Rename, describe or delete a video. Both go through the same password gate as every mutation. */
 export function VideoManageMenu({ video }: { video: VideoListItem }) {
   const { requireAuth } = useActionAuth();
+  const locale = useLocale();
   const [open, setOpen] = useState<Open>(null);
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
@@ -82,7 +84,7 @@ export function VideoManageMenu({ video }: { video: VideoListItem }) {
   const remove = () =>
     run(
       () => deleteVideo(getPublicApiUrl(), video.routeId),
-      () => refreshDataAndOpen("/"),
+      () => refreshDataAndOpen("/", locale),
     );
 
   return (

@@ -1,7 +1,8 @@
 "use server";
 
 import { updateTag } from "next/cache";
-import { redirect } from "next/navigation";
+import { redirect } from "@/i18n/navigation";
+import type { AppLocale } from "@/i18n/routing";
 
 /**
  * Expires the cached catalogue, analyses and benchmarks, so the next render reads them fresh.
@@ -14,12 +15,12 @@ export async function refreshData(): Promise<void> {
 }
 
 /**
- * The same, then a navigation to `path` rendered from the fresh data. For a delete: refreshing in
- * place would re-render the page of the video that no longer exists.
+ * The same, then a navigation to `path` in the caller's language, rendered from the fresh data. For
+ * a delete: refreshing in place would re-render the page of the video that no longer exists.
  */
-export async function refreshDataAndOpen(path: string): Promise<void> {
+export async function refreshDataAndOpen(path: string, locale: AppLocale): Promise<void> {
   updateTag("videos");
   updateTag("analysis");
   updateTag("benchmarks");
-  redirect(path);
+  redirect({ href: path, locale });
 }

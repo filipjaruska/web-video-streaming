@@ -3,3 +3,6 @@ packages:
 allowBuilds:
   esbuild: true
   sharp: true
+  # Optional tooling of next-intl (message extraction, file watching) that the app does not use.
+  "@parcel/watcher": false
+  "@swc/core": false

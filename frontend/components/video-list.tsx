@@ -1,5 +1,5 @@
 import { Suspense } from "react";
-import Link from "next/link";
+import { Link } from "@/i18n/navigation";
 import { Check, Film, TriangleAlert } from "lucide-react";
 
 import { EmptyState } from "@/components/empty-state";
