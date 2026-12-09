@@ -1,0 +1,38 @@
+# The whole app in containers: docker compose up --build, then open http://localhost:3000.
+# Uploads, encodes and the database live in the `data` volume and survive restarts;
+# docker compose down -v removes them.
+
+services:
+  backend:
+    build: ./backend
+    environment:
+      PORT: "5000"
+      VIDEO_STORAGE_ROOT: /data/media
+      ConnectionStrings__DefaultConnection: Data Source=/data/app.db
+      AllowedOrigins__0: http://localhost:3000
+      # The backend expires the frontend's caches after each write, over the compose network.
+      FRONTEND_URL: http://frontend:3000
+    ports:
+      - "5000:5000"
+    volumes:
+      - data:/data
+
+  frontend:
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+      args:
+        # Where the browser reaches the backend: the port published above.
+        NEXT_PUBLIC_API_URL: http://localhost:5000
+    environment:
+      NEXT_PUBLIC_API_URL: http://localhost:5000
+      # Where the frontend's server reaches the backend: its name on the compose network.
+      API_URL: http://backend:5000
+      NEXT_PUBLIC_SITE_URL: http://localhost:3000
+    ports:
+      - "3000:3000"
+    depends_on:
+      - backend
+
+volumes:
+  data:

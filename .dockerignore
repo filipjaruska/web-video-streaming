@@ -1,0 +1,15 @@
+# Build context of frontend/Dockerfile, which is the repo root. The backend builds from backend/
+# with its own .dockerignore.
+**/node_modules
+**/.next
+**/.env
+**/.env.local
+.git
+.github
+.idea
+.vscode
+.claude
+.vite-hooks
+Claude outputs
+video
+backend
