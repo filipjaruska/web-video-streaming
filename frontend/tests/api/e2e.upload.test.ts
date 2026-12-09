@@ -52,15 +52,11 @@ import { expectSchema, updateVideoResponse, uploadSessionResponse } from "./supp
  * Runs only with API_TESTS_WRITE=1 — CI sets it against a throwaway backend. It touches only the
  * video it creates and deletes it at the end, but the pipeline occupies the backend's processing
  * queue for its whole duration (about 9 minutes locally for the 4 s video).
- *
- * API_TESTS_KEEP=1 skips the delete step and keeps the video, so checks/run-commands.ps1 can compare
- * what the pipeline stored for it between two runs.
  */
 
 const VIDEO_SECONDS = Number(process.env.E2E_VIDEO_SECONDS ?? 4);
 const PROCESSING_TIMEOUT_MS = Number(process.env.E2E_TIMEOUT_MINUTES ?? 90) * 60_000;
 const POLL_MS = 10_000;
-const keepVideo = process.env.API_TESTS_KEEP === "1";
 
 let session: UploadSessionResponse;
 let routeId: string;
@@ -73,7 +69,7 @@ const statusOf = (body: UploadSessionResponse) => body.session.status.toLowerCas
 describe.skipIf(!writesEnabled)("upload end to end", () => {
   afterAll(async () => {
     // Leave nothing behind, even when a step failed halfway.
-    if (routeId && !deleted && !keepVideo) {
+    if (routeId && !deleted) {
       await deleteVideo(apiUrl, routeId).catch(() => undefined);
     }
   });
@@ -264,7 +260,7 @@ describe.skipIf(!writesEnabled)("upload end to end", () => {
     expect(listed?.title).toBe("API e2e video (renamed)");
   });
 
-  it.skipIf(keepVideo)("deletes the video and everything served for it", async () => {
+  it("deletes the video and everything served for it", async () => {
     const staticTarget = pickStaticTranscode((await getVideoAnalysis(apiUrl, routeId)).targets);
     expect(staticTarget).toBeDefined();
 

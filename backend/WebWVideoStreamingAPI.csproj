@@ -18,11 +18,6 @@
     <Using Include="WebWVideoStreamingAPI.Core" />
   </ItemGroup>
 
-  <!-- checks/ snapshots the pure core (ladder planning, ffmpeg arguments) through its internal API. -->
-  <ItemGroup>
-    <InternalsVisibleTo Include="Checks" />
-  </ItemGroup>
-
   <ItemGroup>
     <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" Version="10.0.9" />
     <PackageReference Include="Microsoft.Extensions.Diagnostics.HealthChecks.EntityFrameworkCore" Version="10.0.9" />

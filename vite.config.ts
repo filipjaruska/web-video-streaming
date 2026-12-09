@@ -100,11 +100,6 @@ export default defineConfig({
         command: "dotnet format web-video-streaming.sln",
         cache: false,
       },
-      // Record-and-compare checks of the backend's pure core; see checks/Program.cs.
-      checks: {
-        command: "dotnet run --project checks",
-        cache: false,
-      },
       // Both dependencies are long-running and independent, so they start together
       // and this task's own command only runs once both have exited.
       dev: {
