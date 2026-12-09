@@ -1,20 +1,6 @@
 import type { AnalysisTreeNode } from "@/lib/videoAnalysisApi";
 
-const deprecatedNodeIds = new Set(["general.encoded_date", "general.tagged_date", "siti.frames"]);
-
-function isDeprecated(node: AnalysisTreeNode): boolean {
-  if (deprecatedNodeIds.has(node.id)) {
-    return true;
-  }
-
-  return node.meta?.kind === "series";
-}
-
 function normalizeNode(node: AnalysisTreeNode): AnalysisTreeNode | null {
-  if (isDeprecated(node)) {
-    return null;
-  }
-
   const children = normalizeAnalysisTreeNodes(node.children ?? []);
   const isEmptyLeaf =
     (node.children?.length ?? 0) === 0 &&

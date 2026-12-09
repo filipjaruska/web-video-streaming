@@ -53,8 +53,7 @@ public static class AnalysisTargetBuilder {
     }
 
     /// <summary>
-    /// Stand-in tree for a packaging run with no stored report — either it has not been analyzed
-    /// yet, or it predates analysis collection.
+    /// Stand-in tree for a packaging run with no stored report, such as one not analyzed yet.
     /// </summary>
     private static AnalysisTreeDocument BuildPlaceholderTree(Transcode transcode) {
         const string noReport =

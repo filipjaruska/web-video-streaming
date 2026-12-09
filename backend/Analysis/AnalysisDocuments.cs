@@ -144,7 +144,6 @@ public sealed class VmafSummary {
     public double? CambiMax { get; set; }
 
     /// <summary>Pooled means of the features the score was fused from. Null when the log had none.</summary>
-    /// <remarks>Left out of the response when null, so a summary scored before it existed reads as it always did.</remarks>
     [JsonPropertyName("features")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public VmafFeatures? Features { get; set; }
@@ -277,12 +276,12 @@ public sealed class EncodeGridPoint {
     [JsonPropertyName("cambi")]
     public double? Cambi { get; set; }
 
-    /// <summary>The VMAF features from the same pass. Absent on samples scored before they were kept.</summary>
+    /// <summary>The VMAF features from the same pass. Absent when the log had none.</summary>
     [JsonPropertyName("features")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public VmafFeatures? Features { get; set; }
 
-    /// <summary>The error on the source's outlines. Absent on samples scored before it was measured.</summary>
+    /// <summary>The error on the source's outlines. Absent when the edge pass failed.</summary>
     [JsonPropertyName("edgeError")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public EdgeErrorSummary? EdgeError { get; set; }
@@ -325,9 +324,9 @@ public sealed class EncodeGridPoint {
     [JsonIgnore]
     public double DecisionQuality => RawQuality - CambiPenaltyWeight * (Cambi ?? 0);
 
-    /// <summary>Harmonic-mean VMAF, falling back to the mean for samples scored before it existed.</summary>
+    /// <summary>Harmonic-mean VMAF; zero for a sample that was never scored.</summary>
     [JsonIgnore]
-    public double RawQuality => VmafHarmonicMean is > 0 ? VmafHarmonicMean.Value : VmafMean;
+    public double RawQuality => VmafHarmonicMean ?? 0;
 
     /// <summary>A copy scored under a different CAMBI weight, for sensitivity sweeps that must not touch the stored grid.</summary>
     internal EncodeGridPoint WithPenaltyWeight(double weight) {

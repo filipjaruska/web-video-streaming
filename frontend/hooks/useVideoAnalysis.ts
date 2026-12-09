@@ -15,7 +15,7 @@ function hasRunningSections(response: VideoAnalysisResponse) {
     }
 
     // Only treat pending sections as in-flight when the target itself is pending
-    // (avoids polling forever on legacy completed packaging without analysis).
+    // (avoids polling forever on a finished run whose analysis never started).
     if (target.status !== "pending") {
       return false;
     }

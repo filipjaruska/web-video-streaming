@@ -94,7 +94,7 @@ export function formatPercent(value: number | null | undefined, digits = 1): str
   return `${(value * 100).toFixed(digits)} %`;
 }
 
-/** Plain number, or an em dash. Used wherever a metric may be absent on older analyses. */
+/** Plain number, or an em dash. Used wherever a metric may be absent. */
 export function formatNumber(value: number | null | undefined, digits = 2): string {
   if (value == null || !Number.isFinite(value)) {
     return "—";

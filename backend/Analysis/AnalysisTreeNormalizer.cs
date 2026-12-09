@@ -1,16 +1,10 @@
 namespace WebWVideoStreamingAPI.Analysis;
 
 /// <summary>
-/// Applied on every read so stored documents from older runs still render: drops retired node ids,
-/// drops leaves that carry neither a value nor children, and drops the legacy "series" node kind.
+/// Applied on every read: drops leaves that carry neither a value nor children, so a field with
+/// nothing to show does not appear as a blank row.
 /// </summary>
 public static class AnalysisTreeNormalizer {
-    private static readonly HashSet<string> RetiredNodeIds = new(StringComparer.OrdinalIgnoreCase) {
-        "general.encoded_date",
-        "general.tagged_date",
-        "siti.frames"
-    };
-
     public static AnalysisTreeDocument Normalize(AnalysisTreeDocument tree) {
         return new AnalysisTreeDocument {
             Id = tree.Id,
@@ -37,10 +31,6 @@ public static class AnalysisTreeNormalizer {
     }
 
     private static AnalysisTreeNode? NormalizeNode(AnalysisTreeNode node) {
-        if (IsRetired(node)) {
-            return null;
-        }
-
         var children = NormalizeNodes(node.Children);
         var isEmptyLeaf = (node.Children == null || node.Children.Count == 0) &&
                           string.IsNullOrWhiteSpace(node.Value);
@@ -57,10 +47,5 @@ public static class AnalysisTreeNormalizer {
             Meta = node.Meta,
             Children = children.Count > 0 ? children : null
         };
-    }
-
-    private static bool IsRetired(AnalysisTreeNode node) {
-        return RetiredNodeIds.Contains(node.Id) ||
-               string.Equals(node.Meta?.Kind, "series", StringComparison.OrdinalIgnoreCase);
     }
 }

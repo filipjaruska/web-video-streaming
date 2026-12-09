@@ -273,7 +273,7 @@ export const treeNode: z.ZodType<AnalysisTreeNode> = z.object({
       source: z.string().nullish().transform(absent),
       status: sectionStatus.nullish().transform(absent),
       error: z.string().nullish().transform(absent),
-      kind: z.enum(["section", "series"]).nullish().transform(absent),
+      kind: z.literal("section").nullish().transform(absent),
     })
     .nullish()
     .transform(absent),

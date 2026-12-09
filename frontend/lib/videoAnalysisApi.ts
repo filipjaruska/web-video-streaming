@@ -7,8 +7,8 @@ export interface AnalysisTreeNodeMeta {
   source?: string;
   status?: AnalysisSectionStatus;
   error?: string;
-  /** "section" = structural group; "series" = legacy (filtered out by normalizer). */
-  kind?: "section" | "series";
+  /** A structural group, which stays in the tree while empty. */
+  kind?: "section";
 }
 
 export interface AnalysisTreeNode {

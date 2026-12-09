@@ -28,15 +28,10 @@ export function pickTranscodeTargets(targets: AnalysisTarget[]): AnalysisTarget[
  * The static run, which is also where every derived artefact is stored.
  *
  * The pipeline writes the encode grids, both derived ladders, the ladder comparison and the tuning
- * comparison onto the *static* transcode's report, because they are all derived from it. The
- * fallback covers runs recorded before `ladderKind` was populated.
+ * comparison onto the *static* transcode's report, because they are all derived from it.
  */
 export function pickStaticTranscode(targets: AnalysisTarget[]): AnalysisTarget | undefined {
-  const transcodes = pickTranscodeTargets(targets);
-  return (
-    transcodes.find((target) => target.ladderKind === "static") ??
-    transcodes.find((target) => target.series.encodeGrid?.length)
-  );
+  return pickTranscodeTargets(targets).find((target) => target.ladderKind === "static");
 }
 
 export function pickDynamicTranscode(targets: AnalysisTarget[]): AnalysisTarget | undefined {
