@@ -1,3 +1,5 @@
+import { getTranslations } from "next-intl/server";
+
 import { ErrorBanner } from "@/components/error-banner";
 import { Section } from "@/components/section";
 import { SectionIndex } from "@/components/section-index";
@@ -7,36 +9,35 @@ import { loadVideoBenchmarks, perRequest } from "@/lib/serverCache";
 import type { VideoBenchmarksResponse } from "@/lib/videoBenchmarksApi";
 import { isProcessing } from "@/lib/videoLookup";
 
-const RAW_SECTIONS = [
-  { id: "source", title: "Source" },
-  { id: "packaging", title: "Packaging runs" },
-  { id: "benchmarks", title: "Playback benchmark" },
-];
-
 type VideoRawPageProps = {
   params: Promise<{ video: string }>;
 };
 
 export default async function VideoRawPage({ params }: VideoRawPageProps) {
   const { video } = await params;
+  const t = await getTranslations("RawData");
+  const tr = await getTranslations("SavedRuns");
+  const sections = [
+    { id: "source", title: t("source") },
+    { id: "packaging", title: t("packaging") },
+    { id: "benchmarks", title: t("benchmarks") },
+  ];
 
   let saved: VideoBenchmarksResponse | null = null;
   let error: string | null = null;
   try {
     saved = await loadVideoBenchmarks(video);
   } catch (err) {
-    error = await perRequest(
-      err instanceof Error ? err.message : "Saved runs could not be loaded.",
-    );
+    error = await perRequest(err instanceof Error ? err.message : tr("loadFailed"));
   }
 
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-10 xl:grid-cols-[15rem_minmax(0,1fr)]">
-      <SectionIndex sections={RAW_SECTIONS} />
+      <SectionIndex sections={sections} />
       <div>
         <VideoRaw routeId={video} poll={await isProcessing(video)} />
-        <Section id="benchmarks" title="Playback benchmark">
-          {error && <ErrorBanner title="Saved runs unavailable" message={error} />}
+        <Section id="benchmarks" title={t("benchmarks")}>
+          {error && <ErrorBanner title={tr("unavailable")} message={error} />}
           {saved && <SavedBenchmarks aggregates={saved.aggregates} runs={saved.runs} />}
         </Section>
       </div>

@@ -1,6 +1,8 @@
 "use client";
 
 import { useMemo, useState, type ReactNode } from "react";
+import { useTranslations } from "next-intl";
+
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -18,17 +20,17 @@ import {
 import { useActionAuth } from "@/components/action-auth-provider";
 import { ExportCsvButton } from "@/components/export-csv-button";
 import { Figure } from "@/components/figure";
+import { useFormat, useLabels } from "@/hooks/useFormat";
 import { slugFilename } from "@/lib/csvExport";
 import {
   BENCHMARK_ALGORITHMS,
   BENCHMARK_PROTOCOLS,
   BENCHMARK_REPETITIONS,
-  algorithmLabel,
   buildMatrix,
   describeCell,
   describeCellFull,
+  type CellNames,
 } from "@/lib/benchmark/matrix";
-import { ladderLabel } from "@/lib/analysisFormat";
 import {
   describeResolutionShare,
   encodeResolutionShare,
@@ -37,9 +39,7 @@ import {
 } from "@/lib/benchmark/metrics";
 import {
   NETWORK_PROFILE_CSV_IDS,
-  NETWORK_PROFILE_LABELS,
   NETWORK_PROFILE_RATE_BPS,
-  NETWORK_PROFILE_SHORT,
   exceedsProfileRate,
   type BenchmarkLadder,
   type BenchmarkRunResult,
@@ -71,7 +71,7 @@ const PROFILES: NetworkProfile[] = ["standard", "fourG", "threeG", "variable"];
  * are what identifies a cell. Both are also shown as columns, so the split is visible rather than
  * merely correct.
  */
-function aggregate(results: BenchmarkRunResult[]) {
+function aggregate(results: BenchmarkRunResult[], names: CellNames) {
   const groups = new Map<
     string,
     { profile: NetworkProfile; ladderKind: string; label: string; runs: BenchmarkRunResult[] }
@@ -95,7 +95,7 @@ function aggregate(results: BenchmarkRunResult[]) {
     groups.set(key, {
       profile: result.networkProfile,
       ladderKind: result.cell.ladderKind,
-      label: describeCell(result.cell),
+      label: describeCell(result.cell, names),
       runs: [result],
     });
   }
@@ -179,7 +179,11 @@ function CheckGroup({ label, children }: { label: string; children: ReactNode })
   );
 }
 
-const mbps = (bps: number) => `${(bps / 1_000_000).toFixed(2)} Mb/s`;
+/** The words a cell's short form needs, in the page's language. */
+function useCellNames(): CellNames {
+  const t = useTranslations("Benchmark");
+  return useMemo(() => ({ source: t("sourceCell"), baseline: t("baselineCell") }), [t]);
+}
 
 /** Every cell the server can play: all ladders, both protocols, all rules, plus the source file. */
 function fullSelection(ladders: BenchmarkLadder[]): BenchmarkSelection {
@@ -204,6 +208,10 @@ export function BenchmarkPanel({
   onCancel,
   disabled,
 }: BenchmarkPanelProps) {
+  const t = useTranslations("Benchmark");
+  const fmt = useFormat();
+  const labels = useLabels();
+  const names = useCellNames();
   const [profile, setProfile] = useState<NetworkProfile>("standard");
   // Ladders are kept as exclusions so a ladder that loads after the panel mounts starts selected.
   const [excludedLadders, setExcludedLadders] = useState<ReadonlySet<string>>(() => new Set());
@@ -245,7 +253,7 @@ export function BenchmarkPanel({
     }
   }
 
-  const { rows, failures } = useMemo(() => aggregate(results), [results]);
+  const { rows, failures } = useMemo(() => aggregate(results, names), [results, names]);
   // Checked after every run, so a link that is not shaped as declared shows up on the first one.
   const mismatched = rows.filter((row) => exceedsProfileRate(row.profile, row.throughput.mean));
 
@@ -259,11 +267,8 @@ export function BenchmarkPanel({
   return (
     <section className="space-y-5 rounded-md border p-4">
       <div className="space-y-1">
-        <h2 className="font-semibold">Playback benchmark</h2>
-        <p className="text-xs text-muted-foreground">
-          Each combination plays three times under the chosen network and is saved. Files are
-          requested under fresh URLs, and the server shapes every request.
-        </p>
+        <h2 className="font-semibold">{t("title")}</h2>
+        <p className="text-xs text-muted-foreground">{t("intro")}</p>
       </div>
 
       {progress.running ? (
@@ -271,36 +276,37 @@ export function BenchmarkPanel({
           <div className="flex items-center justify-between gap-2">
             <StatusBadge status="running" />
             <span className="font-mono text-xs tabular text-muted-foreground">
-              {runsDone} of {runsTotal}
+              {t("of", { done: runsDone, total: runsTotal })}
             </span>
           </div>
           <Progress value={runsTotal > 0 ? (runsDone / runsTotal) * 100 : 0} className="h-1.5" />
           <dl className="space-y-1 text-xs">
             {progress.profile && (
               <div className="flex justify-between gap-3">
-                <dt className="text-muted-foreground">Network</dt>
+                <dt className="text-muted-foreground">{t("network")}</dt>
                 <dd>
-                  {NETWORK_PROFILE_SHORT[progress.profile]}
+                  {labels.profile(progress.profile)}
                   {progress.profileCount > 1 &&
-                    ` (${progress.profileIndex} of ${progress.profileCount})`}
+                    ` (${t("of", { done: progress.profileIndex, total: progress.profileCount })})`}
                 </dd>
               </div>
             )}
             <div className="flex justify-between gap-3">
-              <dt className="text-muted-foreground">Now playing</dt>
-              <dd className="text-right font-mono">{progress.cellLabel}</dd>
-            </div>
-            <div className="flex justify-between gap-3">
-              <dt className="text-muted-foreground">Repetition</dt>
-              <dd>
-                {progress.repetition} of {progress.repetitions}
+              <dt className="text-muted-foreground">{t("nowPlaying")}</dt>
+              <dd className="text-right font-mono">
+                {progress.cell === null
+                  ? t("loadingScores")
+                  : progress.cell.protocol === "source"
+                    ? describeCell(progress.cell, names)
+                    : `${labels.ladder(progress.cell.ladderKind)} · ${describeCell(progress.cell, names)}`}
               </dd>
             </div>
+            <div className="flex justify-between gap-3">
+              <dt className="text-muted-foreground">{t("repetition")}</dt>
+              <dd>{t("of", { done: progress.repetition, total: progress.repetitions })}</dd>
+            </div>
           </dl>
-          <p className="text-xs text-muted-foreground">
-            Keep this tab in front. Browsers throttle background tabs, which would be recorded as
-            stalls that never happened.
-          </p>
+          <p className="text-xs text-muted-foreground">{t("keepInFront")}</p>
           <Button
             variant="destructive"
             className="w-full"
@@ -310,7 +316,7 @@ export function BenchmarkPanel({
               }
             }}
           >
-            Cancel
+            {t("cancel")}
           </Button>
         </div>
       ) : (
@@ -321,12 +327,9 @@ export function BenchmarkPanel({
               onClick={() => void handleRunAll()}
               disabled={disabled || ladders.length === 0}
             >
-              Run all
+              {t("runAll")}
             </Button>
-            <p className="text-xs text-muted-foreground">
-              Every ladder, protocol and rule plus the source file, under all four networks:{" "}
-              {allRuns} runs.
-            </p>
+            <p className="text-xs text-muted-foreground">{t("runAllHint", { runs: allRuns })}</p>
           </div>
 
           <details
@@ -347,17 +350,17 @@ export function BenchmarkPanel({
                 }
               }}
             >
-              Choose what to run
+              {t("choose")}
             </summary>
             <div className="mt-4 space-y-4">
-              <CheckGroup label="Ladders">
+              <CheckGroup label={t("ladders")}>
                 {ladders.length === 0 ? (
-                  <span className="text-xs text-muted-foreground">No packaged ladder yet</span>
+                  <span className="text-xs text-muted-foreground">{t("noLadder")}</span>
                 ) : (
                   ladders.map((ladder) => (
                     <Check
                       key={ladder.transcodeId}
-                      label={ladderLabel(ladder.ladderKind)}
+                      label={labels.ladder(ladder.ladderKind)}
                       checked={!excludedLadders.has(ladder.transcodeId)}
                       onChange={(on) =>
                         setExcludedLadders((current) => toggled(current, ladder.transcodeId, !on))
@@ -366,7 +369,7 @@ export function BenchmarkPanel({
                   ))
                 )}
               </CheckGroup>
-              <CheckGroup label="Protocols">
+              <CheckGroup label={t("protocols")}>
                 {BENCHMARK_PROTOCOLS.map((protocol) => (
                   <Check
                     key={protocol}
@@ -376,25 +379,25 @@ export function BenchmarkPanel({
                   />
                 ))}
               </CheckGroup>
-              <CheckGroup label="ABR rules">
+              <CheckGroup label={t("rules")}>
                 {BENCHMARK_ALGORITHMS.map((algorithm) => (
                   <Check
                     key={algorithm}
-                    label={algorithmLabel(algorithm)}
+                    label={labels.abr(algorithm)}
                     checked={algorithms.has(algorithm)}
                     onChange={(on) => setAlgorithms((current) => toggled(current, algorithm, on))}
                   />
                 ))}
               </CheckGroup>
-              <CheckGroup label="Reference">
+              <CheckGroup label={t("reference")}>
                 <Check
-                  label="Source file over HTTP range"
+                  label={t("sourceOverRange")}
                   checked={includeSource}
                   onChange={setIncludeSource}
                 />
               </CheckGroup>
               <div className="space-y-1.5">
-                <Label className="text-xs text-muted-foreground">Network profile</Label>
+                <Label className="text-xs text-muted-foreground">{t("networkProfile")}</Label>
                 <Select
                   value={profile}
                   onValueChange={(value) => setProfile(value as NetworkProfile)}
@@ -405,7 +408,7 @@ export function BenchmarkPanel({
                   <SelectContent>
                     {PROFILES.map((item) => (
                       <SelectItem key={item} value={item}>
-                        {NETWORK_PROFILE_LABELS[item]}
+                        {labels.profileLong(item)}
                       </SelectItem>
                     ))}
                   </SelectContent>
@@ -417,7 +420,7 @@ export function BenchmarkPanel({
                 onClick={() => void handleStart()}
                 disabled={disabled || cellCount === 0}
               >
-                Run {cellCount * BENCHMARK_REPETITIONS} runs
+                {t("runCount", { runs: cellCount * BENCHMARK_REPETITIONS })}
               </Button>
             </div>
           </details>
@@ -428,16 +431,15 @@ export function BenchmarkPanel({
 
       {mismatched.length > 0 && (
         <div className="space-y-1.5 rounded-sm border border-warning/40 bg-warning/10 p-3 text-xs">
-          <p className="font-medium">
-            The link was faster than the profile these runs are saved under, so the shaping did not
-            apply. Check that the backend is deployed with network shaping.
-          </p>
+          <p className="font-medium">{t("tooFast")}</p>
           <ul className="space-y-0.5 pl-4 font-mono">
             {mismatched.map((row) => (
               <li key={row.key}>
-                {NETWORK_PROFILE_SHORT[row.profile]} · {ladderLabel(row.ladderKind)} · {row.label}:
-                measured {mbps(row.throughput.mean)}, profile{" "}
-                {mbps(NETWORK_PROFILE_RATE_BPS[row.profile] ?? 0)}
+                {labels.profile(row.profile)} · {labels.ladder(row.ladderKind)} · {row.label}:{" "}
+                {t("measuredAgainst", {
+                  measured: fmt.bitrate(row.throughput.mean),
+                  profile: fmt.bitrate(NETWORK_PROFILE_RATE_BPS[row.profile] ?? 0),
+                })}
               </li>
             ))}
           </ul>
@@ -447,8 +449,7 @@ export function BenchmarkPanel({
       {failures.length > 0 && (
         <details className="text-xs">
           <summary className="cursor-pointer text-destructive select-none">
-            {failures.length} run{failures.length === 1 ? "" : "s"} failed and{" "}
-            {failures.length === 1 ? "is" : "are"} left out of the means
+            {t("failures", { count: failures.length })}
           </summary>
           <ul className="mt-1.5 space-y-1 pl-4 text-muted-foreground">
             {failures.map((failure, index) => (
@@ -456,11 +457,11 @@ export function BenchmarkPanel({
                 key={`${describeCellFull(failure.cell, failure.networkProfile)}:${failure.repetition}:${index}`}
               >
                 <span className="font-mono">
-                  {NETWORK_PROFILE_SHORT[failure.networkProfile]} ·{" "}
-                  {ladderLabel(failure.cell.ladderKind)} · {describeCell(failure.cell)} · repetition{" "}
-                  {failure.repetition}
+                  {labels.profile(failure.networkProfile)} ·{" "}
+                  {labels.ladder(failure.cell.ladderKind)} · {describeCell(failure.cell, names)} ·{" "}
+                  {t("repetitionNumber", { repetition: failure.repetition })}
                 </span>
-                : {failure.errorMessage ?? "failed"}
+                : {failure.errorMessage ?? t("failed")}
               </li>
             ))}
           </ul>
@@ -472,7 +473,11 @@ export function BenchmarkPanel({
 
 /** The runs played since this page was opened, one row per combination. */
 export function BenchmarkSessionResults({ results }: { results: BenchmarkRunResult[] }) {
-  const { rows } = useMemo(() => aggregate(results), [results]);
+  const t = useTranslations("Benchmark");
+  const fmt = useFormat();
+  const labels = useLabels();
+  const names = useCellNames();
+  const { rows } = useMemo(() => aggregate(results, names), [results, names]);
 
   const exportRows = useMemo(
     () =>
@@ -510,8 +515,8 @@ export function BenchmarkSessionResults({ results }: { results: BenchmarkRunResu
 
   return (
     <Figure
-      title="This session"
-      note="Mean ± SD over the repetitions played since this page was opened. Everything is also saved."
+      title={t("sessionTitle")}
+      note={t("sessionNote")}
       actions={
         <ExportCsvButton
           filename={slugFilename(["benchmark-session"])}
@@ -545,21 +550,21 @@ export function BenchmarkSessionResults({ results }: { results: BenchmarkRunResu
       <DataTable
         head={
           <tr className="border-b border-foreground/20">
-            <DataHead>Network</DataHead>
-            <DataHead>Ladder</DataHead>
-            <DataHead>Combination</DataHead>
-            <DataHead numeric>Runs</DataHead>
-            <DataHead numeric>Startup (ms)</DataHead>
-            <DataHead numeric>Session (s)</DataHead>
-            <DataHead numeric>Buffering</DataHead>
-            <DataHead numeric>Mean buffer (s)</DataHead>
-            <DataHead numeric>Switches</DataHead>
-            <DataHead numeric>Top rung</DataHead>
+            <DataHead>{t("network")}</DataHead>
+            <DataHead>{t("ladder")}</DataHead>
+            <DataHead>{t("combination")}</DataHead>
+            <DataHead numeric>{t("runs")}</DataHead>
+            <DataHead numeric>{t("startupMs")}</DataHead>
+            <DataHead numeric>{t("sessionSec")}</DataHead>
+            <DataHead numeric>{t("buffering")}</DataHead>
+            <DataHead numeric>{t("meanBufferSec")}</DataHead>
+            <DataHead numeric>{t("switches")}</DataHead>
+            <DataHead numeric>{t("topRung")}</DataHead>
             <DataHead numeric>VMAF</DataHead>
-            <DataHead numeric>Bitrate</DataHead>
-            <DataHead numeric>Throughput</DataHead>
-            <DataHead numeric>Dropped</DataHead>
-            <DataHead>Resolutions</DataHead>
+            <DataHead numeric>{t("bitrate")}</DataHead>
+            <DataHead numeric>{t("throughput")}</DataHead>
+            <DataHead numeric>{t("dropped")}</DataHead>
+            <DataHead>{t("resolutions")}</DataHead>
           </tr>
         }
       >
@@ -567,38 +572,45 @@ export function BenchmarkSessionResults({ results }: { results: BenchmarkRunResu
           const tooFast = exceedsProfileRate(row.profile, row.throughput.mean);
           return (
             <DataRow key={row.key}>
-              <DataCell mono={false}>{NETWORK_PROFILE_SHORT[row.profile]}</DataCell>
-              <DataCell mono={false}>{ladderLabel(row.ladderKind)}</DataCell>
+              <DataCell mono={false}>{labels.profile(row.profile)}</DataCell>
+              <DataCell mono={false}>{labels.ladder(row.ladderKind)}</DataCell>
               <DataCell>{row.label}</DataCell>
               <DataCell numeric>{row.runs}</DataCell>
               <DataCell numeric>
-                {row.startup.mean.toFixed(0)} ± {row.startup.stdDev.toFixed(0)}
+                {fmt.toFixed(row.startup.mean, 0)} ± {fmt.toFixed(row.startup.stdDev, 0)}
               </DataCell>
               <DataCell numeric>
-                {(row.session.mean / 1000).toFixed(1)} ± {(row.session.stdDev / 1000).toFixed(1)}
+                {fmt.toFixed(row.session.mean / 1000, 1)} ±{" "}
+                {fmt.toFixed(row.session.stdDev / 1000, 1)}
               </DataCell>
-              <DataCell numeric>{(row.buffering.mean * 100).toFixed(2)} %</DataCell>
-              <DataCell numeric>{row.avgBuffer.mean.toFixed(1)}</DataCell>
+              <DataCell numeric>{fmt.toFixed(row.buffering.mean * 100, 2)} %</DataCell>
+              <DataCell numeric>{fmt.toFixed(row.avgBuffer.mean, 1)}</DataCell>
               <DataCell numeric>
-                {row.switches.mean.toFixed(1)} ± {row.switches.stdDev.toFixed(1)}
+                {fmt.toFixed(row.switches.mean, 1)} ± {fmt.toFixed(row.switches.stdDev, 1)}
               </DataCell>
-              <DataCell numeric>{row.top ? `${(row.top.mean * 100).toFixed(0)} %` : "—"}</DataCell>
               <DataCell numeric>
-                {row.vmaf ? `${row.vmaf.mean.toFixed(2)} ± ${row.vmaf.stdDev.toFixed(2)}` : "—"}
+                {row.top ? `${fmt.toFixed(row.top.mean * 100, 0)} %` : "—"}
               </DataCell>
-              <DataCell numeric>{mbps(row.bitrate.mean)}</DataCell>
+              <DataCell numeric>
+                {row.vmaf
+                  ? `${fmt.toFixed(row.vmaf.mean, 2)} ± ${fmt.toFixed(row.vmaf.stdDev, 2)}`
+                  : "—"}
+              </DataCell>
+              <DataCell numeric>{fmt.bitrate(row.bitrate.mean)}</DataCell>
               <DataCell
                 numeric
                 className={tooFast ? "font-semibold text-warning" : undefined}
                 title={
                   tooFast
-                    ? `Above the profile's ${mbps(NETWORK_PROFILE_RATE_BPS[row.profile] ?? 0)}: shaping did not apply`
+                    ? t("aboveProfile", {
+                        rate: fmt.bitrate(NETWORK_PROFILE_RATE_BPS[row.profile] ?? 0),
+                      })
                     : undefined
                 }
               >
-                {row.throughput.mean > 0 ? mbps(row.throughput.mean) : "—"}
+                {row.throughput.mean > 0 ? fmt.bitrate(row.throughput.mean) : "—"}
               </DataCell>
-              <DataCell numeric>{(row.dropped.mean * 100).toFixed(2)} %</DataCell>
+              <DataCell numeric>{fmt.toFixed(row.dropped.mean * 100, 2)} %</DataCell>
               <DataCell last>{describeResolutionShare(row.mix)}</DataCell>
             </DataRow>
           );

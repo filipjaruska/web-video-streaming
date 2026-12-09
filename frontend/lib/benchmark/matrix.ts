@@ -54,15 +54,31 @@ export function buildMatrix(selection: BenchmarkSelection): BenchmarkCell[] {
  * reads as the source file — it is the ladder's top rung, pinned, while the source file is the
  * separate HTTP Range cell.
  */
-export function algorithmLabel(algorithm: string): string {
-  return algorithm === "baseline" ? "baseline (top rung)" : algorithm;
+export function algorithmLabel(algorithm: string, baseline = "baseline (top rung)"): string {
+  return algorithm === "baseline" ? baseline : algorithm;
 }
 
-/** Short form for live progress, where the ladder and network are already fixed and on screen. */
-export function describeCell(cell: BenchmarkCell): string {
+/** The words a cell's short form needs, in the page's language where one is shown. */
+export interface CellNames {
+  /** The source file's cell, which has no protocol or rule of its own. */
+  source: string;
+  /** The fixed-quality control rule. */
+  baseline: string;
+}
+
+const ENGLISH_CELL_NAMES: CellNames = {
+  source: "source · HTTP Range",
+  baseline: "baseline (top rung)",
+};
+
+/**
+ * Short form for live progress, where the ladder and network are already fixed and on screen.
+ * English unless `names` says otherwise; the grouping key below always uses English.
+ */
+export function describeCell(cell: BenchmarkCell, names: CellNames = ENGLISH_CELL_NAMES): string {
   return cell.protocol === "source"
-    ? "source · HTTP Range"
-    : `${cell.protocol.toUpperCase()} · ${algorithmLabel(cell.algorithm)}`;
+    ? names.source
+    : `${cell.protocol.toUpperCase()} · ${algorithmLabel(cell.algorithm, names.baseline)}`;
 }
 
 /**

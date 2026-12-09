@@ -1,15 +1,11 @@
+import { useTranslations } from "next-intl";
+
 import { EmptyState } from "@/components/empty-state";
 import { ExportCsvButton } from "@/components/export-csv-button";
 import { Figure } from "@/components/figure";
 import { DataCell, DataHead, DataRow, DataTable } from "@/components/ui/data-table";
-import { ladderLabel } from "@/lib/analysisFormat";
-import { algorithmLabel } from "@/lib/benchmark/matrix";
-import {
-  NETWORK_PROFILE_CSV_IDS,
-  NETWORK_PROFILE_SHORT,
-  type NetworkProfile,
-} from "@/lib/benchmark/types";
-import { fixed, percent } from "@/lib/results/format";
+import { useFormat, useLabels } from "@/hooks/useFormat";
+import { NETWORK_PROFILE_CSV_IDS, type NetworkProfile } from "@/lib/benchmark/types";
 import {
   profileOf,
   type BenchmarkAggregateDto,
@@ -36,8 +32,6 @@ function sortAggregates(aggregates: BenchmarkAggregateDto[]): BenchmarkAggregate
   );
 }
 
-const mbps = (bps: number) => fixed(bps / 1_000_000);
-
 /** Every saved cell for this video, averaged over its repetitions by the server. */
 export function SavedBenchmarks({
   aggregates,
@@ -46,10 +40,11 @@ export function SavedBenchmarks({
   aggregates: BenchmarkAggregateDto[];
   runs: BenchmarkRunDto[];
 }) {
+  const t = useTranslations("SavedBenchmarks");
+  const fmt = useFormat().table;
+  const labels = useLabels();
   if (aggregates.length === 0) {
-    return (
-      <EmptyState title="Nothing saved yet">Runs appear here as soon as they finish.</EmptyState>
-    );
+    return <EmptyState title={t("emptyTitle")}>{t("emptyBody")}</EmptyState>;
   }
 
   const rows = sortAggregates(aggregates);
@@ -57,12 +52,12 @@ export function SavedBenchmarks({
 
   return (
     <Figure
-      title="Every saved combination"
-      note={`${runs.length} runs${failed > 0 ? `, ${failed} did not start and are left out of the means` : ""}. Mean ± SD over the repetitions; VMAF is time-weighted harmonic VMAF of the rungs played, bitrate the time-weighted bitrate.`}
+      title={t("title")}
+      note={t("note", { runs: runs.length, failed })}
       actions={
         <>
           <ExportCsvButton
-            label="Runs CSV"
+            label={t("runsCsv")}
             filename="benchmark-runs"
             headers={[
               "network_profile",
@@ -104,7 +99,7 @@ export function SavedBenchmarks({
             ])}
           />
           <ExportCsvButton
-            label="Combinations CSV"
+            label={t("combinationsCsv")}
             filename="benchmark-aggregates"
             headers={[
               "network_profile",
@@ -145,16 +140,16 @@ export function SavedBenchmarks({
       <DataTable
         head={
           <tr className="border-b border-foreground/20">
-            <DataHead>Network</DataHead>
-            <DataHead>Ladder</DataHead>
-            <DataHead>Delivery</DataHead>
-            <DataHead>ABR rule</DataHead>
-            <DataHead numeric>Runs</DataHead>
-            <DataHead numeric>Startup (ms)</DataHead>
-            <DataHead numeric>Buffering</DataHead>
-            <DataHead numeric>Stalled (s)</DataHead>
-            <DataHead numeric>Switches</DataHead>
-            <DataHead numeric>Bitrate (Mb/s)</DataHead>
+            <DataHead>{t("network")}</DataHead>
+            <DataHead>{t("ladder")}</DataHead>
+            <DataHead>{t("delivery")}</DataHead>
+            <DataHead>{t("rule")}</DataHead>
+            <DataHead numeric>{t("runs")}</DataHead>
+            <DataHead numeric>{t("startupMs")}</DataHead>
+            <DataHead numeric>{t("buffering")}</DataHead>
+            <DataHead numeric>{t("stalledSec")}</DataHead>
+            <DataHead numeric>{t("switches")}</DataHead>
+            <DataHead numeric>{t("bitrateMbps")}</DataHead>
             <DataHead numeric>VMAF</DataHead>
           </tr>
         }
@@ -170,26 +165,26 @@ export function SavedBenchmarks({
               }
             >
               <DataCell mono={false} className="font-medium">
-                {firstOfProfile ? NETWORK_PROFILE_SHORT[profile] : ""}
+                {firstOfProfile ? labels.profile(profile) : ""}
               </DataCell>
-              <DataCell mono={false}>{ladderLabel(row.ladderKind)}</DataCell>
+              <DataCell mono={false}>{labels.ladder(row.ladderKind)}</DataCell>
               <DataCell mono={false} className="uppercase">
                 {row.protocol === "source" ? "range" : row.protocol}
               </DataCell>
               <DataCell mono={false}>
-                {row.protocol === "source" ? "—" : algorithmLabel(row.abrAlgorithm)}
+                {row.protocol === "source" ? "—" : labels.abr(row.abrAlgorithm)}
               </DataCell>
               <DataCell numeric>{row.runs}</DataCell>
               <DataCell numeric>
-                {fixed(row.startupMsMean, 0)} ± {fixed(row.startupMsStdDev, 0)}
+                {fmt.fixed(row.startupMsMean, 0)} ± {fmt.fixed(row.startupMsStdDev, 0)}
               </DataCell>
-              <DataCell numeric>{percent(row.bufferingRatioMean, 2)}</DataCell>
-              <DataCell numeric>{fixed(row.rebufferMsMean / 1000, 1)}</DataCell>
-              <DataCell numeric>{fixed(row.qualitySwitchesMean, 1)}</DataCell>
-              <DataCell numeric>{mbps(row.timeWeightedBitrateBpsMean)}</DataCell>
+              <DataCell numeric>{fmt.percent(row.bufferingRatioMean, 2)}</DataCell>
+              <DataCell numeric>{fmt.fixed(row.rebufferMsMean / 1000, 1)}</DataCell>
+              <DataCell numeric>{fmt.fixed(row.qualitySwitchesMean, 1)}</DataCell>
+              <DataCell numeric>{fmt.mbps(row.timeWeightedBitrateBpsMean)}</DataCell>
               <DataCell numeric last>
                 {row.timeWeightedVmafMean != null
-                  ? `${fixed(row.timeWeightedVmafMean)} ± ${fixed(row.timeWeightedVmafStdDev)}`
+                  ? `${fmt.fixed(row.timeWeightedVmafMean)} ± ${fmt.fixed(row.timeWeightedVmafStdDev)}`
                   : "—"}
               </DataCell>
             </DataRow>

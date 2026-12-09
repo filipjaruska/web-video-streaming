@@ -1,14 +1,16 @@
-import { Link } from "@/i18n/navigation";
+import { useLocale, useTranslations } from "next-intl";
 
 import { EmptyState } from "@/components/empty-state";
 import { Figure } from "@/components/figure";
+import { richLink } from "@/components/rich-text";
 import { DataCell, DataHead, DataRow, DataTable } from "@/components/ui/data-table";
 import {
   BENCHMARK_ALGORITHMS,
   BENCHMARK_PROTOCOLS,
   BENCHMARK_REPETITIONS,
 } from "@/lib/benchmark/matrix";
-import { NETWORK_PROFILE_SHORT, type NetworkProfile } from "@/lib/benchmark/types";
+import { useLabels } from "@/hooks/useFormat";
+import type { NetworkProfile } from "@/lib/benchmark/types";
 import { profileOf, type BenchmarkRunDto } from "@/lib/videoBenchmarksApi";
 
 const PROFILES: NetworkProfile[] = ["standard", "fourG", "threeG", "variable"];
@@ -19,8 +21,9 @@ const LADDERS = 3;
 /** Combinations in a full sweep of one network: each ladder × protocol × rule, plus the source. */
 const COMBINATIONS = LADDERS * BENCHMARK_PROTOCOLS.length * BENCHMARK_ALGORITHMS.length + 1;
 
-function formatDate(iso: string): string {
-  return new Date(iso).toLocaleString("en-GB", {
+/** Day, month and time in the page's language. */
+function formatDate(iso: string, locale: string): string {
+  return new Date(iso).toLocaleString(locale === "cs" ? "cs-CZ" : "en-GB", {
     day: "numeric",
     month: "short",
     hour: "2-digit",
@@ -34,10 +37,11 @@ function formatDate(iso: string): string {
  * Results tab, every combination on Raw data.
  */
 export function SavedRunsSummary({ routeId, runs }: { routeId: string; runs: BenchmarkRunDto[] }) {
+  const t = useTranslations("SavedRuns");
+  const labels = useLabels();
+  const locale = useLocale();
   if (runs.length === 0) {
-    return (
-      <EmptyState title="Nothing saved yet">Runs are saved as soon as each finishes.</EmptyState>
-    );
+    return <EmptyState title={t("emptyTitle")}>{t("emptyBody")}</EmptyState>;
   }
 
   const rows = PROFILES.map((profile) => {
@@ -66,40 +70,33 @@ export function SavedRunsSummary({ routeId, runs }: { routeId: string; runs: Ben
 
   return (
     <Figure
-      title="Saved runs"
-      note={
-        <>
-          A full sweep of one network is {COMBINATIONS * BENCHMARK_REPETITIONS} runs: {COMBINATIONS}{" "}
-          combinations, {BENCHMARK_REPETITIONS} times each. The measured figures are on the{" "}
-          <Link href={`/${routeId}/results#playback`} className="underline underline-offset-4">
-            Results tab
-          </Link>
-          , every combination on{" "}
-          <Link href={`/${routeId}/raw#benchmarks`} className="underline underline-offset-4">
-            Raw data
-          </Link>
-          .
-        </>
-      }
+      title={t("title")}
+      note={t.rich("note", {
+        runs: COMBINATIONS * BENCHMARK_REPETITIONS,
+        combinations: COMBINATIONS,
+        repetitions: BENCHMARK_REPETITIONS,
+        results: richLink(`/${routeId}/results#playback`),
+        raw: richLink(`/${routeId}/raw#benchmarks`),
+      })}
     >
       <DataTable
         head={
           <tr className="border-b border-foreground/20">
-            <DataHead>Network</DataHead>
-            <DataHead numeric>Runs saved</DataHead>
-            <DataHead numeric>Did not start</DataHead>
-            <DataHead numeric>Combinations complete</DataHead>
-            <DataHead numeric>Last run</DataHead>
+            <DataHead>{t("network")}</DataHead>
+            <DataHead numeric>{t("saved")}</DataHead>
+            <DataHead numeric>{t("didNotStart")}</DataHead>
+            <DataHead numeric>{t("complete")}</DataHead>
+            <DataHead numeric>{t("lastRun")}</DataHead>
           </tr>
         }
       >
         {rows.map((row) => (
           <DataRow key={row.profile}>
             <DataCell mono={false} className="font-medium">
-              {NETWORK_PROFILE_SHORT[row.profile]}
+              {labels.profile(row.profile)}
             </DataCell>
             <DataCell numeric>
-              {row.saved} of {COMBINATIONS * BENCHMARK_REPETITIONS}
+              {t("of", { done: row.saved, total: COMBINATIONS * BENCHMARK_REPETITIONS })}
             </DataCell>
             <DataCell numeric className={row.failed > 0 ? "text-warning" : undefined}>
               {row.failed}
@@ -108,10 +105,10 @@ export function SavedRunsSummary({ routeId, runs }: { routeId: string; runs: Ben
               numeric
               className={row.complete === COMBINATIONS ? "text-success" : undefined}
             >
-              {row.complete} of {COMBINATIONS}
+              {t("of", { done: row.complete, total: COMBINATIONS })}
             </DataCell>
             <DataCell numeric last>
-              {row.last ? formatDate(row.last) : "—"}
+              {row.last ? formatDate(row.last, locale) : "—"}
             </DataCell>
           </DataRow>
         ))}

@@ -1,16 +1,11 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useTranslations } from "next-intl";
 import type { PlaybackEvent, StatsSnapshot } from "@/types/streaming";
 import type { VideoPlayerHandle } from "@/components/video-player";
-import { ladderLabel } from "@/lib/analysisFormat";
 import { computeMetrics } from "@/lib/benchmark/metrics";
-import {
-  BENCHMARK_REPETITIONS,
-  buildMatrix,
-  describeCell,
-  toSamples,
-} from "@/lib/benchmark/matrix";
+import { BENCHMARK_REPETITIONS, buildMatrix, toSamples } from "@/lib/benchmark/matrix";
 import { actionFetch } from "@/lib/actionPassword";
 import { loadLadderQualities } from "@/lib/benchmark/ladderQuality";
 import { benchmarkRunToken } from "@/lib/streamingConfig";
@@ -48,7 +43,8 @@ interface UseBenchmarkRunnerProps {
 
 export interface BenchmarkProgress {
   running: boolean;
-  cellLabel: string;
+  /** The cell playing now; null while the ladders' scores load before the first run. */
+  cell: BenchmarkCell | null;
   cellIndex: number;
   cellCount: number;
   repetition: number;
@@ -61,7 +57,7 @@ export interface BenchmarkProgress {
 
 const IDLE: BenchmarkProgress = {
   running: false,
-  cellLabel: "",
+  cell: null,
   cellIndex: 0,
   cellCount: 0,
   repetition: 0,
@@ -71,13 +67,6 @@ const IDLE: BenchmarkProgress = {
   profileCount: 0,
 };
 
-/** Progress label with the ladder in it, now that one sweep can cover several. */
-function describeProgress(cell: BenchmarkCell): string {
-  return cell.protocol === "source"
-    ? describeCell(cell)
-    : `${ladderLabel(cell.ladderKind)} · ${describeCell(cell)}`;
-}
-
 export function useBenchmarkRunner({
   routeId,
   apiUrl,
@@ -86,6 +75,7 @@ export function useBenchmarkRunner({
   getSnapshots,
   resetStats,
 }: UseBenchmarkRunnerProps) {
+  const t = useTranslations("Benchmark");
   const [progress, setProgress] = useState<BenchmarkProgress>(IDLE);
   const [results, setResults] = useState<BenchmarkRunResult[]>([]);
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -318,16 +308,14 @@ export function useBenchmarkRunner({
         // play on without saving anything.
         if (res.status === 401) {
           cancelRef.current = true;
-          setSaveError(
-            "The password was not accepted, so the run was not saved. The sweep stopped.",
-          );
+          setSaveError(t("passwordRejected"));
         }
       } catch {
         // A failed upload must not abort the sweep — the result is still held in local state and
         // can be exported to CSV.
       }
     },
-    [apiUrl, routeId],
+    [apiUrl, routeId, t],
   );
 
   /**
@@ -355,7 +343,7 @@ export function useBenchmarkRunner({
       setProgress({
         ...IDLE,
         running: true,
-        cellLabel: "loading ladder scores…",
+        cell: null,
         cellCount: matrix.length,
         profile: profiles[0],
         profileIndex: 1,
@@ -386,7 +374,7 @@ export function useBenchmarkRunner({
 
             setProgress({
               running: true,
-              cellLabel: describeProgress(matrix[index]),
+              cell: matrix[index],
               cellIndex: index + 1,
               cellCount: matrix.length,
               repetition,
