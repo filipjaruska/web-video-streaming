@@ -68,7 +68,7 @@ public sealed class BenchmarkAggregateDto {
 
     /// <summary>
     /// Harmonic VMAF delivered: each played rung's measured score weighted by its share of played
-    /// time. Null when no run of the cell carried it (runs recorded before it existed, the source cell).
+    /// time. Null when no run of the cell carried it, as for the source cell.
     /// </summary>
     public double? TimeWeightedVmafMean { get; init; }
     public double? TimeWeightedVmafStdDev { get; init; }
@@ -81,7 +81,7 @@ public sealed class BenchmarkAggregateDto {
 
     public required double DroppedFrameRatioMean { get; init; }
 
-    /// <summary>Mean forward buffer while playing, seconds. Null for runs recorded before it was kept.</summary>
+    /// <summary>Mean forward buffer while playing, seconds. Null when no run of the cell carried it.</summary>
     public double? AvgBufferSecMean { get; init; }
 
     /// <summary>The player's own throughput estimate, averaged: what the link actually delivered.</summary>
@@ -324,7 +324,7 @@ public static class PlaybackBenchmarkStore {
 
     /// <summary>
     /// Reads the <c>summary</c> the client puts in the trace, clamped like every other client value.
-    /// Null for runs recorded before it existed.
+    /// Null when the trace carries none.
     /// </summary>
     private static RunSummary? ReadSummary(string? traceJson) {
         if (string.IsNullOrWhiteSpace(traceJson)) {

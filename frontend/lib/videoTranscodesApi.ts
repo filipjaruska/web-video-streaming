@@ -20,7 +20,7 @@ export interface VideoTranscodeListItem {
   isActive: boolean;
   status: string;
   createdAtUtc: string;
-  /** Packaging window for this run. Absent on runs recorded before these were exposed. */
+  /** Packaging window for this run. Null until the run starts and finishes. */
   startedAtUtc?: string | null;
   completedAtUtc?: string | null;
 }

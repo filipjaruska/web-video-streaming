@@ -46,7 +46,7 @@ export interface BenchmarkAggregateDto {
   /** Stalled time after the first frame, milliseconds. */
   rebufferMsMean: number;
   rebufferCountMean: number;
-  /** Delivered quality: played rungs' harmonic VMAF, weighted by time. Absent for older runs and the source cell. */
+  /** Delivered quality: played rungs' harmonic VMAF, weighted by time. Absent for the source cell. */
   timeWeightedVmafMean?: number | null;
   timeWeightedVmafStdDev?: number | null;
   /** Mean share of played time at the ladder's top rung. */
@@ -54,7 +54,7 @@ export interface BenchmarkAggregateDto {
   /** Mean share of played time per rendition height, keyed by height. */
   resolutionShareMean?: Record<string, number> | null;
   droppedFrameRatioMean?: number | null;
-  /** Mean forward buffer while playing, seconds. Absent for older runs. */
+  /** Mean forward buffer while playing, seconds. Absent when no run carried it. */
   avgBufferSecMean?: number | null;
   /** The player's own throughput estimate, averaged — what the link actually delivered. */
   avgThroughputBpsMean?: number | null;
