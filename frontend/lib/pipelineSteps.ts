@@ -1,74 +1,59 @@
 /**
  * The processing pipeline's steps, grouped into the phases the upload timeline and the pipeline
- * cost table show. Keys mirror `PipelineStep` in `backend/Core/ProcessingEta.cs`, in run order.
+ * cost table show. Keys mirror `PipelineStep` in `backend/Core/ProcessingEta.cs`, in run order;
+ * their names are the `Pipeline.phase` and `Pipeline.step` messages.
  */
 export const PIPELINE_PHASES = [
   {
     id: "source",
-    label: "Source analysis",
     steps: [
-      { key: "Starting", label: "Preparing the source" },
-      { key: "Subtitles", label: "Subtitles" },
-      { key: "MediaInfo", label: "Media info" },
-      { key: "SourceSiti", label: "SI and TI" },
-      { key: "SourceCambi", label: "Source CAMBI" },
-      { key: "Thumbnail", label: "Thumbnail" },
-      { key: "AudioEncode", label: "Audio" },
+      { key: "Starting" },
+      { key: "Subtitles" },
+      { key: "MediaInfo" },
+      { key: "SourceSiti" },
+      { key: "SourceCambi" },
+      { key: "Thumbnail" },
+      { key: "AudioEncode" },
     ],
   },
   {
     id: "static",
-    label: "Static ladder",
     steps: [
-      { key: "StaticEncode", label: "Encode" },
-      { key: "StaticPackage", label: "Package HLS and DASH" },
-      { key: "StaticSiti", label: "SI and TI of the rungs" },
-      { key: "StaticVmaf", label: "VMAF of the rungs" },
+      { key: "StaticEncode" },
+      { key: "StaticPackage" },
+      { key: "StaticSiti" },
+      { key: "StaticVmaf" },
     ],
   },
   {
     id: "grid",
-    label: "Encode grid",
-    steps: [
-      { key: "EncodeGrid", label: "Resolution × CRF encodes" },
-      { key: "DeriveLadder", label: "Derive the ladder" },
-    ],
+    steps: [{ key: "EncodeGrid" }, { key: "DeriveLadder" }],
   },
   {
     id: "dynamic",
-    label: "Content-adaptive ladder",
     steps: [
-      { key: "DynamicEncode", label: "Encode" },
-      { key: "DynamicPackage", label: "Package HLS and DASH" },
-      { key: "DynamicSiti", label: "SI and TI of the rungs" },
-      { key: "DynamicVmaf", label: "VMAF of the rungs" },
+      { key: "DynamicEncode" },
+      { key: "DynamicPackage" },
+      { key: "DynamicSiti" },
+      { key: "DynamicVmaf" },
     ],
   },
   {
     id: "animationGrid",
-    label: "Animation grid",
-    steps: [
-      { key: "AnimationGrid", label: "Resolution × CRF encodes, -tune animation" },
-      { key: "AnimationDeriveLadder", label: "Derive the ladder" },
-    ],
+    steps: [{ key: "AnimationGrid" }, { key: "AnimationDeriveLadder" }],
   },
   {
     id: "animation",
-    label: "Animation-optimised ladder",
     steps: [
-      { key: "AnimationEncode", label: "Encode" },
-      { key: "AnimationPackage", label: "Package HLS and DASH" },
-      { key: "AnimationSiti", label: "SI and TI of the rungs" },
-      { key: "AnimationVmaf", label: "VMAF of the rungs" },
+      { key: "AnimationEncode" },
+      { key: "AnimationPackage" },
+      { key: "AnimationSiti" },
+      { key: "AnimationVmaf" },
     ],
   },
   {
     id: "comparison",
-    label: "Comparison",
-    steps: [
-      { key: "TuningComparison", label: "Codec tuning" },
-      { key: "LadderComparison", label: "Ladders (BD-rate)" },
-    ],
+    steps: [{ key: "TuningComparison" }, { key: "LadderComparison" }],
   },
 ] as const;
 

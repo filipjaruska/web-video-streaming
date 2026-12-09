@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Check, Upload } from "lucide-react";
-import { Link } from "@/i18n/navigation";
+import { useTranslations } from "next-intl";
 
 import { useActionAuth } from "@/components/action-auth-provider";
 import { ErrorBanner } from "@/components/error-banner";
@@ -16,9 +16,11 @@ import { Textarea } from "@/components/ui/textarea";
 import { PipelineTimeline } from "@/feature/upload/pipeline-timeline";
 import { PreliminaryResults } from "@/feature/upload/preliminary-results";
 import { useEtaCountdown } from "@/hooks/useEtaCountdown";
+import { useFormat } from "@/hooks/useFormat";
+import { Link } from "@/i18n/navigation";
 import { refreshData } from "@/lib/cacheActions";
 import { getPublicApiUrl } from "@/lib/env";
-import { formatDurationShort, formatElapsedClock } from "@/lib/formatDuration";
+import { formatElapsedClock } from "@/lib/formatDuration";
 import { cn } from "@/lib/utils";
 import {
   clearStoredUploadSessionId,
@@ -49,6 +51,8 @@ const SAVED_NOTICE_MS = 2500;
  * description as they are typed.
  */
 export function UploadSessionPage({ initialSession }: UploadSessionPageProps) {
+  const t = useTranslations("UploadPage");
+  const fmt = useFormat();
   const { requireAuth } = useActionAuth();
   const [session, setSession] = useState(initialSession);
   const [title, setTitle] = useState(initialSession.video.title ?? "");
@@ -149,7 +153,7 @@ export function UploadSessionPage({ initialSession }: UploadSessionPageProps) {
       await saveDetails();
       setSavedAt(Date.now());
     } catch (err) {
-      setError(err instanceof Error ? err.message : "The details could not be saved.");
+      setError(err instanceof Error ? err.message : t("saveFailed"));
     } finally {
       setSaving(false);
     }
@@ -170,7 +174,7 @@ export function UploadSessionPage({ initialSession }: UploadSessionPageProps) {
         fileInputRef.current.value = "";
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : "The upload failed.");
+      setError(err instanceof Error ? err.message : t("uploadFailed"));
     } finally {
       setUploading(false);
     }
@@ -191,17 +195,17 @@ export function UploadSessionPage({ initialSession }: UploadSessionPageProps) {
         }}
       >
         <div className="space-y-1.5 lg:self-start">
-          <Label htmlFor="title">Title</Label>
+          <Label htmlFor="title">{t("title")}</Label>
           <Input
             id="title"
             value={title}
             onChange={(event) => setTitle(event.target.value)}
             maxLength={200}
-            placeholder="Name shown for this video"
+            placeholder={t("titlePlaceholder")}
           />
         </div>
         <div className="space-y-1.5">
-          <Label htmlFor="description">Description</Label>
+          <Label htmlFor="description">{t("description")}</Label>
           <Textarea
             id="description"
             value={description}
@@ -209,7 +213,7 @@ export function UploadSessionPage({ initialSession }: UploadSessionPageProps) {
             maxLength={4000}
             rows={2}
             className="min-h-9"
-            placeholder="Optional"
+            placeholder={t("optional")}
           />
         </div>
         {!awaitingFile && (
@@ -217,11 +221,11 @@ export function UploadSessionPage({ initialSession }: UploadSessionPageProps) {
             {savedAt !== null && !dirty && (
               <span className="inline-flex items-center gap-1 text-sm text-success animate-rise">
                 <Check className="size-4" />
-                Saved
+                {t("saved")}
               </span>
             )}
             <Button type="submit" variant="outline" disabled={!dirty || !title.trim() || saving}>
-              {saving ? "Saving…" : "Save"}
+              {saving ? t("saving") : t("save")}
             </Button>
           </div>
         )}
@@ -236,11 +240,9 @@ export function UploadSessionPage({ initialSession }: UploadSessionPageProps) {
         className="flex cursor-pointer flex-col items-center gap-2 rounded-md border border-dashed px-6 py-14 text-center transition-colors hover:border-primary hover:bg-accent/40"
       >
         <Upload className="size-6 text-muted-foreground" />
-        <span className="font-medium">{file ? file.name : "Choose a video file"}</span>
+        <span className="font-medium">{file ? file.name : t("chooseFile")}</span>
         <span className="text-xs text-muted-foreground">
-          {file
-            ? `${(file.size / 1_000_000).toFixed(1)} MB`
-            : "MP4, MOV, AVI, MKV or WebM, up to 500 MB"}
+          {file ? `${fmt.toFixed(file.size / 1_000_000, 1)} MB` : t("formats")}
         </span>
         <input
           ref={fileInputRef}
@@ -253,12 +255,10 @@ export function UploadSessionPage({ initialSession }: UploadSessionPageProps) {
       </label>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-sm text-muted-foreground">
-          {title.trim()
-            ? "The page can be left and reopened once the upload is done; processing carries on."
-            : "Give the video a title to upload it."}
+          {title.trim() ? t("leaveHint") : t("needTitle")}
         </p>
         <Button disabled={!file || !title.trim() || uploading} onClick={() => void handleUpload()}>
-          {uploading ? "Uploading…" : "Upload and process"}
+          {uploading ? t("uploading") : t("uploadAndProcess")}
         </Button>
       </div>
     </div>
@@ -270,8 +270,8 @@ export function UploadSessionPage({ initialSession }: UploadSessionPageProps) {
 
   return (
     <PageShell
-      eyebrow="Upload"
-      title={title.trim() || "New video"}
+      eyebrow={t("eyebrow")}
+      title={title.trim() || t("newVideo")}
       description={description.trim() || undefined}
       actions={
         !awaitingFile && (
@@ -279,7 +279,7 @@ export function UploadSessionPage({ initialSession }: UploadSessionPageProps) {
             <StatusBadge status={status} />
             {status === "Completed" && (
               <Button asChild size="sm">
-                <Link href={`/${session.video.routeId}/results`}>Open the results</Link>
+                <Link href={`/${session.video.routeId}/results`}>{t("openResults")}</Link>
               </Button>
             )}
           </span>
@@ -287,7 +287,7 @@ export function UploadSessionPage({ initialSession }: UploadSessionPageProps) {
       }
     >
       <div className="space-y-8">
-        {error && <ErrorBanner title="Something went wrong" message={error} />}
+        {error && <ErrorBanner message={error} />}
         {details}
 
         {awaitingFile ? (
@@ -297,7 +297,7 @@ export function UploadSessionPage({ initialSession }: UploadSessionPageProps) {
             {/* The backend takes a new upload for a failed session; the details above are kept. */}
             {status === "Failed" && (
               <section className="space-y-3">
-                <h2 className="font-medium">Upload again to retry</h2>
+                <h2 className="font-medium">{t("retry")}</h2>
                 {uploadForm}
               </section>
             )}
@@ -305,7 +305,7 @@ export function UploadSessionPage({ initialSession }: UploadSessionPageProps) {
               <aside className="space-y-5 lg:sticky lg:top-20 lg:self-start">
                 <div className="space-y-2">
                   <div className="flex items-baseline justify-between gap-3 text-xs text-muted-foreground">
-                    <span>Processing</span>
+                    <span>{t("processing")}</span>
                     <span className="font-mono tabular">{state.progressPercent} %</span>
                   </div>
                   <Progress value={state.progressPercent} className="h-1.5" />
@@ -313,13 +313,13 @@ export function UploadSessionPage({ initialSession }: UploadSessionPageProps) {
                     {status === "Queued" && state.queuePosition != null && (
                       <span>
                         {state.queuePosition === 0
-                          ? "Next in line"
-                          : `${state.queuePosition} ahead in the queue`}
+                          ? t("nextInLine")
+                          : t("aheadInQueue", { count: state.queuePosition })}
                       </span>
                     )}
                     {elapsedSeconds != null && (
                       <span>
-                        Elapsed{" "}
+                        {t("elapsed")}{" "}
                         <span className="font-mono tabular">
                           {formatElapsedClock(elapsedSeconds)}
                         </span>
@@ -328,20 +328,17 @@ export function UploadSessionPage({ initialSession }: UploadSessionPageProps) {
                     {isProcessing && (
                       <span>
                         {etaSeconds == null
-                          ? "Estimating time left"
+                          ? t("estimating")
                           : etaSeconds > 0
-                            ? `${formatDurationShort(etaSeconds)} left`
-                            : "Finishing this step"}
+                            ? t("timeLeft", { time: fmt.durationShort(etaSeconds) })
+                            : t("finishingStep")}
                       </span>
                     )}
                   </div>
                 </div>
 
                 {status === "Failed" && (
-                  <ErrorBanner
-                    title="Processing failed"
-                    message={state.currentStep ?? "See the backend log."}
-                  />
+                  <ErrorBanner title={t("failed")} message={state.currentStep ?? t("seeLog")} />
                 )}
 
                 <PipelineTimeline session={state} />

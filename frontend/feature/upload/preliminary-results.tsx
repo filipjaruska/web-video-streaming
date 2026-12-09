@@ -1,22 +1,24 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { Link } from "@/i18n/navigation";
+import { useTranslations } from "next-intl";
 
+import { RICH } from "@/components/rich-text";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { DataCell, DataHead, DataRow, DataTable } from "@/components/ui/data-table";
 import { ContentCharacteristicsCard } from "@/feature/analysis/content-characteristics-card";
+import { useFormat, useLabels } from "@/hooks/useFormat";
 import { useVideoAnalysis } from "@/hooks/useVideoAnalysis";
 import { useVideoTranscodes } from "@/hooks/useVideoTranscodes";
-import { formatBitrate, ladderColor, ladderLabel } from "@/lib/analysisFormat";
+import { Link } from "@/i18n/navigation";
+import { ladderColor } from "@/lib/analysisFormat";
 import {
   collectVmafEntries,
   pickSourceTarget,
   pickStaticTranscode,
   pickTranscodeTargets,
 } from "@/lib/analysisTargets";
-import { signed } from "@/lib/results/format";
 import type { AnalysisTarget, DerivedLadderDocument } from "@/lib/videoAnalysisApi";
 
 const LADDERS = ["static", "dynamic", "animation"] as const;
@@ -41,12 +43,12 @@ function topRungVmaf(target: AnalysisTarget | undefined): number | null {
   return top?.data.summary.harmonicMean ?? null;
 }
 
-function rungSpan(ladder: DerivedLadderDocument | undefined): string | null {
+/** The rates a derived ladder spans, or null before it is derived. */
+function rungSpan(ladder: DerivedLadderDocument | undefined) {
   const rates = ladder?.variants.map((variant) => variant.bitrateBps) ?? [];
-  if (rates.length === 0) {
-    return null;
-  }
-  return `${rates.length} rungs, ${formatBitrate(Math.min(...rates))} to ${formatBitrate(Math.max(...rates))}`;
+  return rates.length === 0
+    ? null
+    : { count: rates.length, low: Math.min(...rates), high: Math.max(...rates) };
 }
 
 /**
@@ -62,6 +64,9 @@ export function PreliminaryResults({
   processing: boolean;
   thumbnailUrl: string | null;
 }) {
+  const t = useTranslations("Preliminary");
+  const fmt = useFormat();
+  const labels = useLabels();
   const { data } = useVideoAnalysis(routeId, { poll: processing });
   const { transcodes } = useVideoTranscodes(routeId, { poll: processing });
 
@@ -78,11 +83,7 @@ export function PreliminaryResults({
   const watchable = transcodes.some((item) => item.status === "succeeded");
 
   if (!thumbnailUrl && !hasContent && !anyLadder) {
-    return (
-      <p className="text-sm text-muted-foreground">
-        Results appear here as each step finishes, starting with the source analysis.
-      </p>
-    );
+    return <p className="text-sm text-muted-foreground">{t("waiting")}</p>;
   }
 
   return (
@@ -99,10 +100,10 @@ export function PreliminaryResults({
           {watchable && (
             <div className="flex flex-wrap gap-2">
               <Button asChild size="sm">
-                <Link href={`/${routeId}`}>Watch now</Link>
+                <Link href={`/${routeId}`}>{t("watchNow")}</Link>
               </Button>
               <Button asChild size="sm" variant="outline">
-                <Link href={`/${routeId}/results`}>All results</Link>
+                <Link href={`/${routeId}/results`}>{t("allResults")}</Link>
               </Button>
             </div>
           )}
@@ -110,7 +111,7 @@ export function PreliminaryResults({
       )}
 
       {hasContent && (
-        <Block title="Content">
+        <Block title={t("content")}>
           <ContentCharacteristicsCard
             series={source?.series}
             durationSec={source?.series.siti?.timeSec?.at(-1) ?? null}
@@ -119,14 +120,14 @@ export function PreliminaryResults({
       )}
 
       {anyLadder && (
-        <Block title="Ladders">
+        <Block title={t("ladders")}>
           <DataTable
             head={
               <tr className="border-b border-foreground/20">
-                <DataHead>Ladder</DataHead>
-                <DataHead>State</DataHead>
-                <DataHead>Rungs</DataHead>
-                <DataHead numeric>Top rung VMAF</DataHead>
+                <DataHead>{t("ladder")}</DataHead>
+                <DataHead>{t("state")}</DataHead>
+                <DataHead>{t("rungs")}</DataHead>
+                <DataHead numeric>{t("topRungVmaf")}</DataHead>
               </tr>
             }
           >
@@ -134,6 +135,7 @@ export function PreliminaryResults({
               const run = transcodes.find((item) => item.ladderKind === kind);
               const target = packaged.find((item) => item.ladderKind === kind);
               const vmaf = topRungVmaf(target);
+              const span = kind === "static" ? null : rungSpan(derived[kind]);
               return (
                 <DataRow key={kind}>
                   <DataCell mono={false} className="whitespace-nowrap">
@@ -142,18 +144,24 @@ export function PreliminaryResults({
                       className="mr-2 inline-block size-2 rounded-full"
                       style={{ backgroundColor: ladderColor(kind) }}
                     />
-                    {ladderLabel(kind)}
+                    {labels.ladder(kind)}
                   </DataCell>
                   <DataCell mono={false}>
                     <StatusBadge status={run?.status ?? "pending"} />
                   </DataCell>
                   <DataCell mono={false} className="text-muted-foreground">
                     {kind === "static"
-                      ? "fixed table"
-                      : (rungSpan(derived[kind]) ?? "not derived yet")}
+                      ? t("fixedTable")
+                      : span
+                        ? t("rungSpan", {
+                            count: span.count,
+                            low: fmt.bitrate(span.low),
+                            high: fmt.bitrate(span.high),
+                          })
+                        : t("notDerived")}
                   </DataCell>
                   <DataCell numeric last>
-                    {vmaf != null ? vmaf.toFixed(2) : "—"}
+                    {vmaf != null ? fmt.toFixed(vmaf, 2) : "—"}
                   </DataCell>
                 </DataRow>
               );
@@ -163,22 +171,25 @@ export function PreliminaryResults({
       )}
 
       {tuning && !tuning.error && (
-        <Block title="Codec tuning">
+        <Block title={t("tuning")}>
           <p className="text-sm">
-            <span className="font-mono tabular">{signed(tuning.meanVmafDelta, 3)}</span> VMAF and{" "}
-            <span className="font-mono tabular">{signed(tuning.bdRatePercent)} %</span> BD-rate with{" "}
-            <code className="font-mono text-xs">-tune {tuning.tune}</code>, over{" "}
-            {tuning.pairs.length} matched samples.
+            {t.rich("tuningSummary", {
+              vmaf: fmt.table.signed(tuning.meanVmafDelta, 3),
+              bdRate: fmt.table.signed(tuning.bdRatePercent),
+              tune: tuning.tune ?? "",
+              pairs: tuning.pairs.length,
+              ...RICH,
+            })}
           </p>
         </Block>
       )}
 
       {comparison && comparison.ladders.length > 0 && (
-        <Block title="Against the static ladder">
+        <Block title={t("againstStatic")}>
           <DataTable
             head={
               <tr className="border-b border-foreground/20">
-                <DataHead>Ladder</DataHead>
+                <DataHead>{t("ladder")}</DataHead>
                 <DataHead numeric>BD-rate (%)</DataHead>
                 <DataHead numeric>BD-VMAF</DataHead>
               </tr>
@@ -186,10 +197,12 @@ export function PreliminaryResults({
           >
             {comparison.ladders.map((entry) => (
               <DataRow key={entry.ladderKind}>
-                <DataCell mono={false}>{ladderLabel(entry.ladderKind)}</DataCell>
-                <DataCell numeric>{entry.error ? "—" : signed(entry.bdRatePercent)}</DataCell>
+                <DataCell mono={false}>{labels.ladder(entry.ladderKind)}</DataCell>
+                <DataCell numeric>
+                  {entry.error ? "—" : fmt.table.signed(entry.bdRatePercent)}
+                </DataCell>
                 <DataCell numeric last>
-                  {entry.error ? "—" : signed(entry.bdVmaf)}
+                  {entry.error ? "—" : fmt.table.signed(entry.bdVmaf)}
                 </DataCell>
               </DataRow>
             ))}

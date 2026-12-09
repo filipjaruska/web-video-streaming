@@ -1,9 +1,12 @@
 /**
  * Shared formatting for measurement values and ladder identity.
  *
- * Ladder kind in particular is named once here: inline two-branch ternaries would silently label
- * any third kind of ladder as "Static".
+ * Numbers take the page's language as their last argument, English when left out, so Czech pages
+ * write a decimal comma. Components get them bound to the language through `useFormat`.
  */
+
+import type { AppLocale } from "@/i18n/routing";
+import { toFixed } from "@/lib/numberFormat";
 
 /**
  * The packaging runs the pipeline produces. Mirrors `LadderKind` on the backend as emitted by
@@ -68,39 +71,51 @@ export function ladderColor(kind: string | null | undefined): string {
  * Keeps the sign on a delta. A bare `0.42` reads as an absolute score; `+0.42` reads as a change,
  * which is what every comparison in this app reports.
  */
-export function formatSigned(value: number | null | undefined, digits = 2): string {
+export function formatSigned(
+  value: number | null | undefined,
+  digits = 2,
+  locale: AppLocale = "en",
+): string {
   if (value == null || !Number.isFinite(value)) {
     return "—";
   }
 
-  return `${value > 0 ? "+" : ""}${value.toFixed(digits)}`;
+  return `${value > 0 ? "+" : ""}${toFixed(value, digits, locale)}`;
 }
 
 /** Bitrate in Mb/s, the one unit every rate in the app is given in. */
-export function formatBitrate(bps: number | null | undefined): string {
+export function formatBitrate(bps: number | null | undefined, locale: AppLocale = "en"): string {
   if (bps == null || !Number.isFinite(bps) || bps <= 0) {
     return "—";
   }
 
-  return `${(bps / 1_000_000).toFixed(2)} Mb/s`;
+  return `${toFixed(bps / 1_000_000, 2, locale)} Mb/s`;
 }
 
 /** Percentage with a fixed precision, or an em dash when the value was never measured. */
-export function formatPercent(value: number | null | undefined, digits = 1): string {
+export function formatPercent(
+  value: number | null | undefined,
+  digits = 1,
+  locale: AppLocale = "en",
+): string {
   if (value == null || !Number.isFinite(value)) {
     return "—";
   }
 
-  return `${(value * 100).toFixed(digits)} %`;
+  return `${toFixed(value * 100, digits, locale)} %`;
 }
 
 /** Plain number, or an em dash. Used wherever a metric may be absent. */
-export function formatNumber(value: number | null | undefined, digits = 2): string {
+export function formatNumber(
+  value: number | null | undefined,
+  digits = 2,
+  locale: AppLocale = "en",
+): string {
   if (value == null || !Number.isFinite(value)) {
     return "—";
   }
 
-  return value.toFixed(digits);
+  return toFixed(value, digits, locale);
 }
 
 /** Seconds as `m:ss`, for durations read off timestamps. */

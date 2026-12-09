@@ -1,3 +1,6 @@
+import type { AppLocale } from "@/i18n/routing";
+import { toFixed } from "@/lib/numberFormat";
+
 /** Round-number ticks for a log-scaled bitrate axis in Mb/s: 0.1, 0.2, 0.5, 1, 2, 5, 10 … */
 const STEPS = [1, 2, 5];
 
@@ -27,6 +30,6 @@ export function logTicks([low, high]: [number, number]): number[] {
   return ticks;
 }
 
-export function formatMbpsTick(value: number): string {
-  return value >= 1 ? String(value) : value.toFixed(value >= 0.1 ? 1 : 2);
+export function formatMbpsTick(value: number, locale: AppLocale = "en"): string {
+  return value >= 1 ? String(value) : toFixed(value, value >= 0.1 ? 1 : 2, locale);
 }

@@ -1,19 +1,8 @@
-import type { AnalysisTargetStatus } from "@/lib/videoAnalysisApi";
+import type { AppLocale } from "@/i18n/routing";
+import { toFixed } from "@/lib/numberFormat";
 
-export function formatTargetStatus(status: AnalysisTargetStatus): string {
-  switch (status) {
-    case "running":
-      return "Running";
-    case "completed":
-      return "Completed";
-    case "failed":
-      return "Failed";
-    default:
-      return "Pending";
-  }
-}
-
-export function formatSeconds(seconds: number): string {
+/** Seconds as `m:ss.s`, for a position on a video's timeline. */
+export function formatSeconds(seconds: number, locale: AppLocale = "en"): string {
   if (!Number.isFinite(seconds)) {
     return "—";
   }
@@ -21,5 +10,5 @@ export function formatSeconds(seconds: number): string {
   const total = Math.max(0, seconds);
   const minutes = Math.floor(total / 60);
   const secs = total % 60;
-  return `${minutes}:${secs.toFixed(1).padStart(4, "0")}`;
+  return `${minutes}:${toFixed(secs, 1, locale).padStart(4, "0")}`;
 }

@@ -1,0 +1,15 @@
+import type { ReactNode } from "react";
+
+/**
+ * How the tags inside rich messages render, shared so every component passes the same ones:
+ * `t.rich("key", { ...values, ...RICH })`. Defined once here, outside any component, so React sees
+ * the same functions on every render.
+ */
+export const RICH = {
+  /** A figure, in the tabular monospace the tables use. */
+  num: (chunks: ReactNode) => <span className="font-mono tabular">{chunks}</span>,
+  /** A command-line option or an identifier. */
+  code: (chunks: ReactNode) => <code className="font-mono text-xs">{chunks}</code>,
+  strong: (chunks: ReactNode) => <strong className="font-medium">{chunks}</strong>,
+  em: (chunks: ReactNode) => <em>{chunks}</em>,
+};

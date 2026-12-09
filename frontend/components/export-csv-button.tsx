@@ -1,6 +1,7 @@
 "use client";
 
 import { Download } from "lucide-react";
+import { useTranslations } from "next-intl";
 
 import { useActionAuth } from "@/components/action-auth-provider";
 import { Button } from "@/components/ui/button";
@@ -20,8 +21,9 @@ export function ExportCsvButton({
   headers,
   rows,
   disabled,
-  label = "Export CSV",
+  label,
 }: ExportCsvButtonProps) {
+  const t = useTranslations("Common");
   const { requireAuth } = useActionAuth();
   const empty = rows.length === 0;
 
@@ -40,7 +42,7 @@ export function ExportCsvButton({
       onClick={() => void download()}
     >
       <Download />
-      {label}
+      {label ?? t("exportCsv")}
     </Button>
   );
 }

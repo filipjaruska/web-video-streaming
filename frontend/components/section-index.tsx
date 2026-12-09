@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useTranslations } from "next-intl";
 
 import { cn } from "@/lib/utils";
 
@@ -17,6 +18,7 @@ export function SectionIndex({
 }: {
   sections: ReadonlyArray<{ id: string; title: string }>;
 }) {
+  const t = useTranslations("Common");
   const [active, setActive] = useState<string | undefined>(sections[0]?.id);
 
   useEffect(() => {
@@ -54,7 +56,7 @@ export function SectionIndex({
   }, [sections]);
 
   return (
-    <nav aria-label="Sections" className="hidden xl:block">
+    <nav aria-label={t("sections")} className="hidden xl:block">
       <ol className="sticky top-20 space-y-1 border-l text-sm">
         {sections.map((section) => {
           const current = section.id === active;

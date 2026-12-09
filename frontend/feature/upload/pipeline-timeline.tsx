@@ -1,6 +1,7 @@
 "use client";
 
 import { Check, X } from "lucide-react";
+import { useTranslations } from "next-intl";
 
 import { Progress } from "@/components/ui/progress";
 import { PIPELINE_PHASES, phaseStates, stepIndex, type PhaseState } from "@/lib/pipelineSteps";
@@ -28,6 +29,7 @@ function Marker({ state }: { state: PhaseState }) {
 
 /** The seven phases of processing, with the running step and its progress inside the current one. */
 export function PipelineTimeline({ session }: { session: UploadSessionState }) {
+  const t = useTranslations("Pipeline");
   const states = phaseStates(session.status, session.currentStepKey);
   const current = stepIndex(session.currentStepKey);
   const { currentStepDone: done, currentStepTotal: total } = session;
@@ -57,7 +59,7 @@ export function PipelineTimeline({ session }: { session: UploadSessionState }) {
                   state === "failed" && "text-destructive",
                 )}
               >
-                {phase.label}
+                {t(`phase.${phase.id}`)}
               </div>
               {(state === "current" || state === "failed") && (
                 <ul className="mt-2 space-y-1.5 animate-rise">
@@ -74,10 +76,10 @@ export function PipelineTimeline({ session }: { session: UploadSessionState }) {
                         )}
                       >
                         <div className="flex items-baseline justify-between gap-3">
-                          <span>{step.label}</span>
+                          <span>{t(`step.${step.key}`)}</span>
                           {running && total ? (
                             <span className="shrink-0 font-mono whitespace-nowrap tabular text-muted-foreground">
-                              {done ?? 0} of {total}
+                              {t("progress", { done: done ?? 0, total })}
                             </span>
                           ) : null}
                         </div>

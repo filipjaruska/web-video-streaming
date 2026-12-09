@@ -1,9 +1,12 @@
 "use client";
 
-import { useRouter } from "@/i18n/navigation";
 import { useCallback, useEffect, useState, useTransition } from "react";
+import { useTranslations } from "next-intl";
+
 import { useActionAuth } from "@/components/action-auth-provider";
 import { Button } from "@/components/ui/button";
+import { useFormat } from "@/hooks/useFormat";
+import { useRouter } from "@/i18n/navigation";
 import { getPublicApiUrl } from "@/lib/env";
 import {
   clearStoredUploadSessionId,
@@ -12,11 +15,15 @@ import {
   setStoredUploadSessionId,
   UPLOAD_SESSION_STORAGE_EVENT,
   uploadSessionButtonLabel,
+  type ProcessingStepLabel,
+  type UploadButtonLabel,
 } from "@/lib/uploadSessionStorage";
 import { createUploadSession, getUploadSession } from "@/lib/videoApi";
 import { useEtaCountdown } from "@/hooks/useEtaCountdown";
 
 export function UploadSessionLauncher() {
+  const t = useTranslations("UploadButton");
+  const fmt = useFormat();
   const router = useRouter();
   const { requireAuth } = useActionAuth();
   const [isLoading, setIsLoading] = useState(false);
@@ -143,11 +150,32 @@ export function UploadSessionLauncher() {
     sessionStatus === "Processing",
   );
 
-  const idleLabel = uploadSessionButtonLabel(sessionStatus, currentStep, remainingSeconds);
+  const stepText = (step: ProcessingStepLabel) => {
+    switch (step.key) {
+      case "grid":
+      case "encode":
+        return t(`step.${step.key}`, { done: step.done, total: step.total });
+      case "raw":
+        return step.text;
+      default:
+        return t(`step.${step.key}`);
+    }
+  };
+  const labelText = (label: UploadButtonLabel) => {
+    if (label.key !== "processing") {
+      return t(label.key);
+    }
+    const step = stepText(label.step);
+    return label.remainingSeconds === null
+      ? step
+      : t("withEta", { step, eta: fmt.durationShort(label.remainingSeconds) });
+  };
 
   return (
     <Button type="button" onClick={handleCreateSession} disabled={isLoading || isNavigating}>
-      {isLoading || isNavigating ? "Opening…" : idleLabel}
+      {isLoading || isNavigating
+        ? t("opening")
+        : labelText(uploadSessionButtonLabel(sessionStatus, currentStep, remainingSeconds))}
     </Button>
   );
 }

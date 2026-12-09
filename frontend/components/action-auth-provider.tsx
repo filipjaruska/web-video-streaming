@@ -10,6 +10,8 @@ import {
   type FormEvent,
   type ReactNode,
 } from "react";
+import { useTranslations } from "next-intl";
+
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -44,6 +46,7 @@ type PendingRequest = {
 };
 
 export function ActionAuthProvider({ children }: { children: ReactNode }) {
+  const t = useTranslations("ActionAuth");
   const [open, setOpen] = useState(false);
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -115,7 +118,7 @@ export function ActionAuthProvider({ children }: { children: ReactNode }) {
       setError(null);
       const result = await verifyActionPassword(password);
       if (!result.ok) {
-        setError("Incorrect password");
+        setError(t("incorrect"));
         setIsSubmitting(false);
         return;
       }
@@ -124,7 +127,7 @@ export function ActionAuthProvider({ children }: { children: ReactNode }) {
       setActionPassword(password);
       settle(true);
     } catch {
-      setError("Could not verify password. Try again.");
+      setError(t("verifyFailed"));
       setIsSubmitting(false);
     }
   }
@@ -144,14 +147,12 @@ export function ActionAuthProvider({ children }: { children: ReactNode }) {
         <DialogContent showCloseButton={false}>
           <form onSubmit={handleSubmit} className="grid gap-4">
             <DialogHeader>
-              <DialogTitle>Password required</DialogTitle>
-              <DialogDescription>
-                Enter the site password to continue with this action.
-              </DialogDescription>
+              <DialogTitle>{t("title")}</DialogTitle>
+              <DialogDescription>{t("description")}</DialogDescription>
             </DialogHeader>
 
             <div className="space-y-2">
-              <Label htmlFor="action-password">Password</Label>
+              <Label htmlFor="action-password">{t("password")}</Label>
               <Input
                 ref={inputRef}
                 id="action-password"
@@ -172,10 +173,10 @@ export function ActionAuthProvider({ children }: { children: ReactNode }) {
                 onClick={() => settle(false)}
                 disabled={isSubmitting}
               >
-                Cancel
+                {t("cancel")}
               </Button>
               <Button type="submit" disabled={isSubmitting || !password}>
-                {isSubmitting ? "Checking…" : "Continue"}
+                {isSubmitting ? t("checking") : t("continue")}
               </Button>
             </DialogFooter>
           </form>

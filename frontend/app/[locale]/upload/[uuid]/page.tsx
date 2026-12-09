@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { getTranslations } from "next-intl/server";
 import { notFound } from "next/navigation";
 
 import { UploadSessionPage } from "@/components/upload-session-page";
@@ -9,10 +10,10 @@ type UploadPageProps = {
   params: Promise<{ uuid: string }>;
 };
 
-export const metadata: Metadata = {
-  title: "Upload",
-  description: "Upload a video and follow its processing.",
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getTranslations("UploadPage");
+  return { title: t("eyebrow"), description: t("metaDescription") };
+}
 
 export default async function UploadPage({ params }: UploadPageProps) {
   const { uuid } = await params;

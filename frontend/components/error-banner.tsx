@@ -1,4 +1,6 @@
 import { AlertCircle } from "lucide-react";
+import { useTranslations } from "next-intl";
+
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 
 interface ErrorBannerProps {
@@ -6,11 +8,12 @@ interface ErrorBannerProps {
   message: string;
 }
 
-export function ErrorBanner({ title = "Something went wrong", message }: ErrorBannerProps) {
+export function ErrorBanner({ title, message }: ErrorBannerProps) {
+  const t = useTranslations("Common");
   return (
     <Alert variant="destructive" className="mb-6 rounded-md">
       <AlertCircle />
-      <AlertTitle>{title}</AlertTitle>
+      <AlertTitle>{title ?? t("somethingWentWrong")}</AlertTitle>
       <AlertDescription>{message}</AlertDescription>
     </Alert>
   );

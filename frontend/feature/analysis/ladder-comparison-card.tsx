@@ -188,7 +188,7 @@ export function LadderComparisonCard({ comparison }: { comparison?: LadderCompar
                 axisLine={false}
                 tickMargin={8}
                 fontSize={12}
-                tickFormatter={formatMbpsTick}
+                tickFormatter={(value: number) => formatMbpsTick(value)}
                 label={{
                   value: "Mb/s, log scale",
                   position: "insideBottom",

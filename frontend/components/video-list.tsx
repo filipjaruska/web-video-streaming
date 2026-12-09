@@ -1,13 +1,15 @@
 import { Suspense } from "react";
-import { Link } from "@/i18n/navigation";
 import { Check, Film, TriangleAlert } from "lucide-react";
+import { useTranslations } from "next-intl";
+import { getTranslations } from "next-intl/server";
 
 import { EmptyState } from "@/components/empty-state";
 import { StatusBadge } from "@/components/status-badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Hint } from "@/components/ui/tooltip";
+import { Link } from "@/i18n/navigation";
 import { getPublicApiUrl } from "@/lib/env";
-import { fixed, signed } from "@/lib/results/format";
+import { getFormat } from "@/lib/serverFormat";
 import { videoTitle, type VideoListItem } from "@/lib/videoApi";
 
 /** Headline figures for a card, from the cached results report. */
@@ -33,17 +35,18 @@ function Figure({ label, value }: { label: string; value: string }) {
  * status badge on the thumbnail instead.
  */
 function PipelineBadge({ video, issues }: { video: VideoListItem; issues: string[] }) {
+  const t = useTranslations("Catalogue");
   const problems = [
-    ...(video.hasHls ? [] : ["Not packaged for HLS."]),
-    ...(video.hasDash ? [] : ["Not packaged for DASH."]),
+    ...(video.hasHls ? [] : [t("noHls")]),
+    ...(video.hasDash ? [] : [t("noDash")]),
     ...issues,
   ];
   if (problems.length === 0) {
     return (
-      <Hint content="Analysed, packaged for HLS and DASH, and compared without errors.">
+      <Hint content={t("okHint")}>
         <span className="inline-flex items-center gap-1 rounded-sm border border-success/40 bg-success/10 px-1.5 py-0.5 text-[11px] font-medium text-success">
           <Check className="size-3" strokeWidth={3} />
-          OK
+          {t("ok")}
         </span>
       </Hint>
     );
@@ -52,7 +55,7 @@ function PipelineBadge({ video, issues }: { video: VideoListItem; issues: string
     <Hint content={problems.join(" ")}>
       <span className="inline-flex items-center gap-1 rounded-sm border border-warning/40 bg-warning/10 px-1.5 py-0.5 text-[11px] font-medium text-warning">
         <TriangleAlert className="size-3" />
-        Check
+        {t("check")}
       </span>
     </Hint>
   );
@@ -66,14 +69,18 @@ async function CardFigures({
   figures: Promise<Record<string, VideoFigures>>;
 }) {
   const figure = (await figures)[video.routeId];
+  const t = await getTranslations("Catalogue");
+  const fmt = await getFormat();
   return (
     <>
       {figure && (figure.tiMean != null || figure.animationBdRate != null) ? (
         <div className="flex gap-6">
-          <Figure label="Mean TI" value={fixed(figure.tiMean)} />
+          <Figure label={t("meanTi")} value={fmt.table.fixed(figure.tiMean)} />
           <Figure
-            label="Animation-optimised BD-rate"
-            value={figure.animationBdRate != null ? `${signed(figure.animationBdRate)} %` : "—"}
+            label={t("animationBdRate")}
+            value={
+              figure.animationBdRate != null ? `${fmt.table.signed(figure.animationBdRate)} %` : "—"
+            }
           />
         </div>
       ) : (
@@ -108,10 +115,9 @@ export function VideoList({
   videos: VideoListItem[];
   figures: Promise<Record<string, VideoFigures>>;
 }) {
+  const t = useTranslations("Catalogue");
   if (videos.length === 0) {
-    return (
-      <EmptyState title="No videos yet">Upload one with the button at the top right.</EmptyState>
-    );
+    return <EmptyState title={t("emptyTitle")}>{t("emptyBody")}</EmptyState>;
   }
 
   const apiUrl = getPublicApiUrl();
@@ -150,7 +156,7 @@ export function VideoList({
               </div>
               <div className="space-y-1">
                 <h2 className="truncate font-medium transition-colors group-hover:text-primary-ink">
-                  {videoTitle(video)}
+                  {videoTitle(video, t("untitled"))}
                 </h2>
                 {video.description && (
                   <p className="line-clamp-2 text-sm text-muted-foreground">{video.description}</p>

@@ -1,5 +1,3 @@
-import { formatDurationShort } from "@/lib/formatDuration";
-
 const STORAGE_KEY = "active-upload-session-id";
 export const UPLOAD_SESSION_STORAGE_EVENT = "upload-session-storage-changed";
 
@@ -9,85 +7,119 @@ export function isResumableUploadSession(status: string): boolean {
   return !TERMINAL_STATUSES.has(status);
 }
 
+/** A processing step, shortened for the header button; `raw` is the backend's text as it came. */
+export type ProcessingStepLabel =
+  | { key: "grid" | "encode"; done: number; total: number }
+  | {
+      key:
+        | "gridAny"
+        | "encodeAny"
+        | "audio"
+        | "package"
+        | "cambi"
+        | "siti"
+        | "subtitles"
+        | "mediaInfo"
+        | "thumbnail"
+        | "vmaf"
+        | "derive"
+        | "hls"
+        | "dash"
+        | "processing";
+    }
+  | { key: "raw"; text: string };
+
+/** What the header Upload button says while idle, as a message key and its values. */
+export type UploadButtonLabel =
+  | { key: "upload" | "resume" | "uploading" | "queued" }
+  | { key: "processing"; step: ProcessingStepLabel; remainingSeconds: number | null };
+
 /** Idle label for the header Upload button based on session status / step. */
 export function uploadSessionButtonLabel(
   status: string | null,
   currentStep?: string | null,
   estimatedRemainingSeconds?: number | null,
-): string {
+): UploadButtonLabel {
   switch (status) {
     case "AwaitingUpload":
     case "Failed":
-      return "Resume";
+      return { key: "resume" };
     case "Uploading":
-      return "Uploading";
+      return { key: "uploading" };
     case "Queued":
-      return "Queued";
-    case "Processing": {
-      const step = shortenProcessingStep(currentStep) ?? "Processing";
-      if (typeof estimatedRemainingSeconds === "number" && estimatedRemainingSeconds > 0) {
-        return `${step} · ${formatDurationShort(estimatedRemainingSeconds)}`;
-      }
-      return step;
-    }
+      return { key: "queued" };
+    case "Processing":
+      return {
+        key: "processing",
+        step: shortenProcessingStep(currentStep) ?? { key: "processing" },
+        remainingSeconds:
+          typeof estimatedRemainingSeconds === "number" && estimatedRemainingSeconds > 0
+            ? estimatedRemainingSeconds
+            : null,
+      };
     default:
-      return "Upload";
+      return { key: "upload" };
   }
 }
 
-function shortenProcessingStep(step: string | null | undefined): string | null {
+/** Reads the backend's step text, which stays English, into a short label of the frontend's own. */
+function shortenProcessingStep(step: string | null | undefined): ProcessingStepLabel | null {
   if (!step) {
     return null;
   }
 
   const normalized = step.toLowerCase();
-  if (normalized.includes("encode grid")) {
+  const count = () => {
     const match = step.match(/\((\d+)\s*\/\s*(\d+)\)/);
-    return match ? `Grid ${match[1]}/${match[2]}` : "Encode grid";
+    return match ? { done: Number(match[1]), total: Number(match[2]) } : null;
+  };
+  if (normalized.includes("encode grid")) {
+    const progress = count();
+    return progress ? { key: "grid", ...progress } : { key: "gridAny" };
   }
   if (normalized.startsWith("encoding audio")) {
-    return "Audio";
+    return { key: "audio" };
   }
   if (normalized.startsWith("encoding")) {
-    const match = step.match(/\((\d+)\s*\/\s*(\d+)\)/);
-    return match ? `Encode ${match[1]}/${match[2]}` : "Encode";
+    const progress = count();
+    return progress ? { key: "encode", ...progress } : { key: "encodeAny" };
   }
   // Before the HLS/DASH checks below: every packaging label names both formats.
   if (normalized.startsWith("packaging")) {
-    return "Package";
+    return { key: "package" };
   }
   if (normalized.includes("cambi")) {
-    return "CAMBI";
+    return { key: "cambi" };
   }
   if (normalized.includes("si/ti") || normalized.includes("siti")) {
-    return "SI/TI";
+    return { key: "siti" };
   }
   if (normalized.includes("subtitle")) {
-    return "Subtitles";
+    return { key: "subtitles" };
   }
   if (normalized.includes("media info") || normalized.includes("reading media")) {
-    return "Media info";
+    return { key: "mediaInfo" };
   }
   if (normalized.includes("thumbnail")) {
-    return "Thumbnail";
+    return { key: "thumbnail" };
   }
   if (normalized.includes("vmaf")) {
-    return "VMAF";
+    return { key: "vmaf" };
   }
   if (normalized.includes("deriving") || normalized.includes("crossover")) {
-    return "Derive";
+    return { key: "derive" };
   }
   if (normalized.includes("hls")) {
-    return "HLS";
+    return { key: "hls" };
   }
   if (normalized.includes("dash")) {
-    return "DASH";
+    return { key: "dash" };
   }
   if (normalized.includes("starting")) {
-    return "Processing";
+    return { key: "processing" };
   }
 
-  return step.length > 18 ? `${step.slice(0, 16)}…` : step;
+  return { key: "raw", text: step.length > 18 ? `${step.slice(0, 16)}…` : step };
 }
 
 function notifyStorageChanged(): void {

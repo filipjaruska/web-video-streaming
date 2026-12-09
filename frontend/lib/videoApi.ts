@@ -57,8 +57,9 @@ export interface VideoListItem {
 }
 
 /** The name a video is shown under: the title entered for it, never the uploaded file's name. */
-export function videoTitle(video: { title: string | null }): string {
-  return video.title?.trim() || "Untitled video";
+/** The video's title, or `untitled` (in the page's language where one is shown) when it has none. */
+export function videoTitle(video: { title: string | null }, untitled = "Untitled video"): string {
+  return video.title?.trim() || untitled;
 }
 
 export interface ListVideosResponse {
