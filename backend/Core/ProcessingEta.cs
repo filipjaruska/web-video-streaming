@@ -46,39 +46,40 @@ public static class ProcessingEta {
     internal const int ExpectedGridSamples = Analysis.EncodeGrid.MaxSamplesTotal;
 
     /// <summary>
-    /// Label and default wall time, in seconds on the development machine for the reference workload.
+    /// Label and default wall time, in seconds on the production server for the reference workload.
     /// Grid steps are per sample.
     /// </summary>
     /// <remarks>
-    /// The per-sample grid costs (34 s generic, 30 s animation) are measured from the first full
-    /// run, which took 72 min 37 s. The encode and analysis steps were restructured after that run,
-    /// so their figures are estimates; each run corrects them against its own pace within minutes,
-    /// and the next run starts from this one's measured timings instead.
+    /// Measured on the production server on 2026-12-09, on a 30 s 1080p clip that took 106 min in
+    /// all: 57 s per sample of the generic grid and 54 s of the animation one. Only the first run
+    /// after the database is emptied uses these; every later run starts from the last finished
+    /// run's measured timings. A faster development machine overestimates at first and corrects
+    /// itself within minutes.
     /// </remarks>
     private static readonly Dictionary<PipelineStep, (string Label, double Seconds)> Steps = new() {
         [PipelineStep.Starting] = ("Preparing source", 2),
-        [PipelineStep.Subtitles] = ("Extracting subtitles", 12),
-        [PipelineStep.MediaInfo] = ("Reading media info", 2),
-        [PipelineStep.SourceSiti] = ("SI/TI analysis", 25),
-        [PipelineStep.SourceCambi] = ("Source banding (CAMBI)", 45),
-        [PipelineStep.Thumbnail] = ("Generating thumbnail", 3),
-        [PipelineStep.AudioEncode] = ("Encoding audio", 3),
-        [PipelineStep.StaticEncode] = ("Encoding static ladder", 150),
-        [PipelineStep.StaticPackage] = ("Packaging static ladder (HLS + DASH)", 8),
-        [PipelineStep.StaticSiti] = ("Analyzing static ladder (SI/TI)", 45),
-        [PipelineStep.StaticVmaf] = ("Static ladder VMAF", 120),
-        [PipelineStep.EncodeGrid] = ("Encode grid", 34),
+        [PipelineStep.Subtitles] = ("Extracting subtitles", 3),
+        [PipelineStep.MediaInfo] = ("Reading media info", 1),
+        [PipelineStep.SourceSiti] = ("SI/TI analysis", 54),
+        [PipelineStep.SourceCambi] = ("Source banding (CAMBI)", 8),
+        [PipelineStep.Thumbnail] = ("Generating thumbnail", 1),
+        [PipelineStep.AudioEncode] = ("Encoding audio", 1),
+        [PipelineStep.StaticEncode] = ("Encoding static ladder", 62),
+        [PipelineStep.StaticPackage] = ("Packaging static ladder (HLS + DASH)", 1),
+        [PipelineStep.StaticSiti] = ("Analyzing static ladder (SI/TI)", 95),
+        [PipelineStep.StaticVmaf] = ("Static ladder VMAF", 61),
+        [PipelineStep.EncodeGrid] = ("Encode grid", 57),
         [PipelineStep.DeriveLadder] = ("Deriving VMAF crossover ladder", 1),
-        [PipelineStep.DynamicEncode] = ("Encoding dynamic ladder", 140),
-        [PipelineStep.DynamicPackage] = ("Packaging dynamic ladder (HLS + DASH)", 8),
-        [PipelineStep.DynamicSiti] = ("Analyzing dynamic ladder (SI/TI)", 40),
-        [PipelineStep.DynamicVmaf] = ("Dynamic ladder VMAF", 105),
-        [PipelineStep.AnimationGrid] = ("Encode grid — animation tuning", 30),
+        [PipelineStep.DynamicEncode] = ("Encoding dynamic ladder", 51),
+        [PipelineStep.DynamicPackage] = ("Packaging dynamic ladder (HLS + DASH)", 1),
+        [PipelineStep.DynamicSiti] = ("Analyzing dynamic ladder (SI/TI)", 92),
+        [PipelineStep.DynamicVmaf] = ("Dynamic ladder VMAF", 57),
+        [PipelineStep.AnimationGrid] = ("Encode grid — animation tuning", 54),
         [PipelineStep.AnimationDeriveLadder] = ("Deriving pooled animation ladder", 1),
-        [PipelineStep.AnimationEncode] = ("Encoding animation ladder", 140),
-        [PipelineStep.AnimationPackage] = ("Packaging animation ladder (HLS + DASH)", 8),
-        [PipelineStep.AnimationSiti] = ("Analyzing animation ladder (SI/TI)", 40),
-        [PipelineStep.AnimationVmaf] = ("Animation ladder VMAF", 105),
+        [PipelineStep.AnimationEncode] = ("Encoding animation ladder", 59),
+        [PipelineStep.AnimationPackage] = ("Packaging animation ladder (HLS + DASH)", 1),
+        [PipelineStep.AnimationSiti] = ("Analyzing animation ladder (SI/TI)", 94),
+        [PipelineStep.AnimationVmaf] = ("Animation ladder VMAF", 50),
         [PipelineStep.TuningComparison] = ("Comparing codec tuning", 1),
         [PipelineStep.LadderComparison] = ("Comparing ladders (BD-rate)", 1)
     };
@@ -206,9 +207,10 @@ public static class ProcessingEta {
 /// </para>
 /// <para>
 /// In-run corrections, in order of preference: a step whose analog on an earlier ladder has
-/// finished is predicted from that step's actual time; a grid refits its per-sample time once it has
-/// a few samples; everything else is scaled by how completed steps compared with their prior,
-/// weighted by how much evidence there is.
+/// finished is predicted from that step's actual time, and one whose analog is the grid still
+/// running from that grid's pace so far; a grid refits its per-sample time once it has a few
+/// samples; everything else is scaled by how completed steps compared with their prior, weighted by
+/// how much evidence there is.
 /// </para>
 /// </remarks>
 public sealed class ProcessingEtaTracker {
@@ -229,6 +231,9 @@ public sealed class ProcessingEtaTracker {
     private DateTime _currentStartedUtc;
     private int? _unitsDone;
     private int? _unitsTotal;
+
+    /// <summary>Time spent in the current step as of the estimate being computed.</summary>
+    private double _elapsedInCurrent;
 
     private sealed record CompletedStep(double Seconds, int? Units);
 
@@ -274,6 +279,7 @@ public sealed class ProcessingEtaTracker {
 
         var ratio = CalibrationRatio();
         var elapsed = Math.Max(0, (utcNow - _currentStartedUtc).TotalSeconds);
+        _elapsedInCurrent = elapsed;
         var remaining = RemainingInCurrent(current, elapsed, ratio);
 
         foreach (var step in ProcessingEta.Order) {
@@ -305,33 +311,49 @@ public sealed class ProcessingEtaTracker {
     }
 
     private double RemainingInCurrent(PipelineStep step, double elapsed, double ratio) {
-        var predicted = Predict(step, _unitsTotal, ratio);
-
-        if (ProcessingEta.IsGrid(step) &&
-            _unitsDone is { } done && done > 0 &&
-            _unitsTotal is { } total && total > 0) {
-            var predictedPerSample = predicted / total;
-            var perSample = (elapsed + GridShrinkSamples * predictedPerSample) / (done + GridShrinkSamples);
-            return Math.Max(0, total - done) * perSample;
+        if (RunningPerSample(elapsed, ratio) is { } perSample && _unitsTotal is { } total) {
+            return Math.Max(0, total - _unitsDone!.Value) * perSample;
         }
 
-        return Math.Max(0, predicted - elapsed);
+        return Math.Max(0, Predict(step, _unitsTotal, ratio) - elapsed);
+    }
+
+    /// <summary>
+    /// The current grid's time per sample so far, blended with its prediction while it has few
+    /// samples. Null when the current step is not a grid or has not finished a sample yet.
+    /// </summary>
+    private double? RunningPerSample(double elapsed, double ratio) {
+        if (_current is not { } step || !ProcessingEta.IsGrid(step) ||
+            _unitsDone is not { } done || done <= 0 ||
+            _unitsTotal is not { } total || total <= 0) {
+            return null;
+        }
+
+        // A step is never its own analog, so this cannot come back here.
+        var predictedPerSample = Predict(step, total, ratio) / total;
+        return (elapsed + GridShrinkSamples * predictedPerSample) / (done + GridShrinkSamples);
     }
 
     private double Predict(PipelineStep step, int? units, double ratio) {
         var prior = PriorSeconds(step, units);
 
         for (var analog = ProcessingEta.AnalogOf(step); analog is { } candidate; analog = ProcessingEta.AnalogOf(candidate)) {
-            if (!_completed.TryGetValue(candidate, out var finished)) {
-                continue;
+            if (_completed.TryGetValue(candidate, out var finished)) {
+                var analogPrior = PriorSeconds(candidate, finished.Units);
+                return analogPrior > 0 ? finished.Seconds * prior / analogPrior : prior * ratio;
             }
 
-            var analogPrior = PriorSeconds(candidate, finished.Units);
-            return analogPrior > 0 ? finished.Seconds * prior / analogPrior : prior * ratio;
+            // The animation grid runs the same samples as the grid still in progress, so that
+            // grid's pace so far predicts it far better than a default does.
+            if (candidate == _current && RunningPerSample(_elapsedInCurrent, ratio) is { } perSample) {
+                var analogPrior = PriorSeconds(candidate, _unitsTotal);
+                return analogPrior > 0 ? perSample * _unitsTotal!.Value * prior / analogPrior : prior * ratio;
+            }
         }
 
         return prior * ratio;
     }
+
 
     /// <summary>Actual over prior across finished steps, shrunk towards 1 while there is little evidence.</summary>
     private double CalibrationRatio() {
