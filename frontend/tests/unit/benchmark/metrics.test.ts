@@ -21,6 +21,7 @@ function sample(atMs: number, rungIndex: number, bitrateBps = 1_000_000): Benchm
     bandwidthBps: 5_000_000,
     bitrateBps,
     rungIndex,
+    height: 0,
     droppedFrames: 0,
     totalFrames: 100,
   };
@@ -168,8 +169,6 @@ describe("recovery", () => {
 describe("ladders that repeat a resolution", () => {
   // Two 720p rungs, told apart only by the bandwidth the player declares for them.
   const ladder: LadderQuality = {
-    topHeight: 720,
-    vmafByHeight: { 720: 94, 540: 80 },
     rungs: [
       { label: "720p", height: 720, declaredBps: 2_200_000, vmaf: 94, bitrateBps: 1_900_000 },
       { label: "720p-500k", height: 720, declaredBps: 800_000, vmaf: 88, bitrateBps: 500_000 },
@@ -202,7 +201,12 @@ describe("ladders that repeat a resolution", () => {
 });
 
 describe("steady state", () => {
-  const ladder: LadderQuality = { topHeight: 1080, vmafByHeight: { 360: 40, 1080: 95 } };
+  const ladder: LadderQuality = {
+    rungs: [
+      { label: "360p", height: 360, declaredBps: 500_000, vmaf: 40 },
+      { label: "1080p", height: 1080, declaredBps: 3_000_000, vmaf: 95 },
+    ],
+  };
   const at = (playbackSec: number, height: number): BenchmarkSample => ({
     ...sample(1000 + playbackSec * 1000, height === 1080 ? 1 : 0),
     playbackSec,
@@ -235,8 +239,6 @@ describe("quality read per segment", () => {
     { label: "1080p", height: 1080, declaredBps: 3_000_000, vmaf: 94, segmentVmaf: [93, 96, 93] },
   ];
   const ladder: LadderQuality = {
-    topHeight: 1080,
-    vmafByHeight: { 360: 60, 1080: 94 },
     rungs,
     segmentBoundaries: [0, 4, 8, 12],
   };

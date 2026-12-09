@@ -35,12 +35,10 @@ const HINTS: LadderHints = {
 };
 
 const QUALITY: LadderQuality = {
-  topHeight: 1080,
-  vmafByHeight: { 234: 8, 360: 43, 432: 79, 1080: 98 },
   rungs: HINTS.rungs.map((item) => ({
     label: item.label,
     height: item.height,
-    declaredBps: item.declaredBps ?? undefined,
+    declaredBps: item.declaredBps ?? 0,
     vmaf: item.vmaf ?? undefined,
     segmentVmaf: item.segments.map((segment) => segment.vmaf),
   })),

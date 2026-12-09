@@ -10,7 +10,7 @@ const normaliseId = (id: string | null | undefined) => id?.replace(/-/g, "").toL
  * per rung.
  */
 function withSegments(quality: LadderQuality, hints?: LadderHints | null): LadderQuality {
-  if (!hints || !quality.rungs) {
+  if (!hints) {
     return quality;
   }
 
@@ -44,41 +44,25 @@ function ladderQualityOf(target: AnalysisTarget): LadderQuality | null {
     ]),
   );
 
-  const vmafByHeight: Record<number, number> = {};
-  const bitrateByHeight: Record<number, number> = {};
   const rungs: LadderRung[] = [];
   for (const [label, series] of Object.entries(byRung)) {
     const height = series.summary.height ?? Number.parseInt(label, 10);
+    const declaredBps = declared.get(label);
     if (!Number.isFinite(height) || height <= 0) {
       continue;
     }
+    // A rung the players cannot be matched to would leave its played time unplaced.
+    if (declaredBps == null) {
+      return null;
+    }
 
     const vmaf = series.summary.harmonicMean > 0 ? series.summary.harmonicMean : undefined;
-    const declaredBps = series.summary.bitrateBps;
-    const bitrateBps = declaredBps != null && declaredBps > 0 ? declaredBps : undefined;
-
-    // By height for ladders with one rung per resolution; the highest-bitrate rung wins a height.
-    if (vmaf !== undefined && !(bitrateByHeight[height] > (bitrateBps ?? 0))) {
-      vmafByHeight[height] = vmaf;
-    }
-
-    if (bitrateBps !== undefined && !(bitrateByHeight[height] > bitrateBps)) {
-      bitrateByHeight[height] = bitrateBps;
-    }
-
-    rungs.push({ label, height, declaredBps: declared.get(label) ?? undefined, vmaf, bitrateBps });
+    const measuredBps = series.summary.bitrateBps;
+    const bitrateBps = measuredBps != null && measuredBps > 0 ? measuredBps : undefined;
+    rungs.push({ label, height, declaredBps, vmaf, bitrateBps });
   }
 
-  const heights = Object.keys(vmafByHeight).map(Number);
-  const rungsKnown = rungs.length > 0 && rungs.every((rung) => rung.declaredBps !== undefined);
-  return heights.length > 0
-    ? {
-        topHeight: Math.max(...heights),
-        vmafByHeight,
-        bitrateByHeight,
-        ...(rungsKnown ? { rungs } : {}),
-      }
-    : null;
+  return rungs.some((rung) => rung.vmaf !== undefined) ? { rungs } : null;
 }
 
 /**

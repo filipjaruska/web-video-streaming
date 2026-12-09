@@ -651,7 +651,7 @@ function openingRung(
   const quality = qualityOf(video, run.transcodeId);
   return {
     height: sample.height,
-    vmaf: rungOf(sample, quality)?.vmaf ?? quality?.vmafByHeight[sample.height] ?? null,
+    vmaf: rungOf(sample, quality)?.vmaf ?? null,
   };
 }
 

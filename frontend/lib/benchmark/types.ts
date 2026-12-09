@@ -149,26 +149,18 @@ export interface BenchmarkSample {
   bitrateBps: number;
   /** Ladder position, ascending by bitrate. -1 when unknown. */
   rungIndex: number;
-  /** Height of the rendition on screen, pixels; 0 when unknown. Absent from traces recorded before it existed. */
-  height?: number;
+  /** Height of the rendition on screen, pixels; 0 when unknown. */
+  height: number;
   droppedFrames: number;
   totalFrames: number;
 }
 
 /**
- * The ladder a run played: its top rung and, keyed by height, each rung's measured harmonic VMAF and
- * measured average video bitrate.
+ * The ladder a run played: each rung with its measured harmonic VMAF and measured average video
+ * bitrate. A ladder may repeat a resolution, so the metrics key on rungs rather than heights.
  */
 export interface LadderQuality {
-  topHeight: number;
-  vmafByHeight: Record<number, number>;
-  /** Absent for ladders analysed before the measured bitrate was stored. */
-  bitrateByHeight?: Record<number, number>;
-  /**
-   * Every rung on its own, for ladders that may repeat a resolution. When present the metrics key on
-   * rungs rather than heights; absent for ladders analysed before the declared bandwidth was stored.
-   */
-  rungs?: LadderRung[];
+  rungs: LadderRung[];
   /**
    * Start of every segment on the media timeline, seconds, plus the end of the last one, from the
    * ladder's hints. Present only together with each rung's `segmentVmaf`; then delivered quality is
@@ -185,7 +177,7 @@ export interface LadderRung {
    * BANDWIDTH as declared to the player — video peak plus audio peak, the same in the HLS master and,
    * summed, in the MPD. Players report this as the level's bitrate.
    */
-  declaredBps?: number;
+  declaredBps: number;
   vmaf?: number;
   /** Measured average video bitrate. */
   bitrateBps?: number;
