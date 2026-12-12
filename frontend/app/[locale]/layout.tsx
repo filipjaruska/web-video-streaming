@@ -8,6 +8,7 @@ import "../globals.css";
 import { ActionAuthProvider } from "@/components/action-auth-provider";
 import { ThemeProvider } from "@/components/theme-provider";
 import { Header } from "@/components/header";
+import { MobileTabBar } from "@/components/header-nav";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { routing } from "@/i18n/routing";
 
@@ -76,7 +77,13 @@ export default async function RootLayout({
             <TooltipProvider>
               <ActionAuthProvider>
                 <Header />
-                {children}
+                {/* Room under the content for the phone's tab bar, which is fixed to the bottom. */}
+                <div className="pb-[calc(3.5rem+env(safe-area-inset-bottom))] sm:pb-0">
+                  {children}
+                </div>
+                {/* Outside the header: its backdrop blur would make it the box a fixed bar is
+                    placed in, instead of the screen. */}
+                <MobileTabBar />
                 <Analytics />
                 <SpeedInsights />
               </ActionAuthProvider>

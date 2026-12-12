@@ -1,18 +1,16 @@
 "use client";
 
-import { Suspense, useState } from "react";
-import { Menu } from "lucide-react";
+import { Suspense } from "react";
+import { BookOpen, ChartColumn, Film } from "lucide-react";
 import { useTranslations } from "next-intl";
 
-import { Button } from "@/components/ui/button";
-import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
 import { Link, usePathname } from "@/i18n/navigation";
 import { cn } from "@/lib/utils";
 
 const NAV_ITEMS = [
-  { href: "/", label: "videos" },
-  { href: "/results", label: "results" },
-  { href: "/method", label: "method" },
+  { href: "/", label: "videos", icon: Film },
+  { href: "/results", label: "results", icon: ChartColumn },
+  { href: "/method", label: "method", icon: BookOpen },
 ] as const;
 
 /** Video pages live at the root ("/abc123/results"), so everything that isn't another section is Videos. */
@@ -53,41 +51,39 @@ function DesktopLinks({ pathname }: { pathname: string | null }) {
   );
 }
 
-function MobileMenu({ pathname }: { pathname: string | null }) {
+/**
+ * On a phone the sections sit in a bar along the bottom of the screen, within reach of the thumb,
+ * each an icon with its name under it.
+ */
+function TabBar({ pathname }: { pathname: string | null }) {
   const t = useTranslations("Header.nav");
-  const [open, setOpen] = useState(false);
   return (
-    <Sheet open={open} onOpenChange={setOpen}>
-      <SheetTrigger asChild>
-        <Button variant="ghost" size="icon" className="sm:hidden">
-          <Menu />
-          <span className="sr-only">{t("menu")}</span>
-        </Button>
-      </SheetTrigger>
-      <SheetContent title={t("menu")}>
-        <nav aria-label={t("main")} className="flex flex-col">
-          {NAV_ITEMS.map((item) => {
-            const active = isActive(item.href, pathname);
-            return (
+    <nav
+      aria-label={t("main")}
+      className="fixed inset-x-0 bottom-0 z-40 border-t bg-background/90 pb-[env(safe-area-inset-bottom)] backdrop-blur supports-backdrop-filter:bg-background/75 sm:hidden"
+    >
+      <ul className="grid grid-cols-3">
+        {NAV_ITEMS.map((item) => {
+          const active = isActive(item.href, pathname);
+          const Icon = item.icon;
+          return (
+            <li key={item.href}>
               <Link
-                key={item.href}
                 href={item.href}
-                onClick={() => setOpen(false)}
                 aria-current={active ? "page" : undefined}
                 className={cn(
-                  "border-l-2 px-3 py-2.5 text-base transition-colors",
-                  active
-                    ? "border-primary text-foreground"
-                    : "border-transparent text-muted-foreground hover:text-foreground",
+                  "flex h-14 flex-col items-center justify-center gap-1 text-[11px] font-medium transition-colors",
+                  active ? "text-primary-ink" : "text-muted-foreground hover:text-foreground",
                 )}
               >
+                <Icon className="size-5" strokeWidth={active ? 2.25 : 1.75} aria-hidden />
                 {t(item.label)}
               </Link>
-            );
-          })}
-        </nav>
-      </SheetContent>
-    </Sheet>
+            </li>
+          );
+        })}
+      </ul>
+    </nav>
   );
 }
 
@@ -95,8 +91,8 @@ function CurrentDesktopLinks() {
   return <DesktopLinks pathname={usePathname()} />;
 }
 
-function CurrentMobileMenu() {
-  return <MobileMenu pathname={usePathname()} />;
+function CurrentTabBar() {
+  return <TabBar pathname={usePathname()} />;
 }
 
 // A video page's path is not known while its shell is prerendered, so the links render without the
@@ -109,10 +105,10 @@ export function HeaderNav() {
   );
 }
 
-export function MobileNav() {
+export function MobileTabBar() {
   return (
-    <Suspense fallback={<MobileMenu pathname={null} />}>
-      <CurrentMobileMenu />
+    <Suspense fallback={<TabBar pathname={null} />}>
+      <CurrentTabBar />
     </Suspense>
   );
 }
