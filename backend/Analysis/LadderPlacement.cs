@@ -166,10 +166,10 @@ public static partial class LadderDerivation {
         warnings.Add(reach != null
             ? string.Create(
                 CultureInfo.InvariantCulture,
-                $"The top rung, {hull.Label}, is raised from {Mbps(start)} with VMAF {top.Prediction.RawQuality:0.##} to {Mbps(bitrate)} with {prediction.RawQuality:0.##}, {bitrate / start:0.##}× the rate, to reach the target of {target:0.#}.")
+                $"The top rung, {hull.Label}, is raised from {Mbps(start)} with VMAF {top.Prediction.RawQuality:0.00#} to {Mbps(bitrate)} with {prediction.RawQuality:0.00#}, {bitrate / start:0.##}× the rate, to reach the target of {target:0.#}.")
             : string.Create(
                 CultureInfo.InvariantCulture,
-                $"The top rung, {hull.Label}, is raised from {Mbps(start)} with VMAF {top.Prediction.RawQuality:0.##} to {Mbps(bitrate)} with {prediction.RawQuality:0.##}, as far as ×{rules.TopRungMaxCostFactor:0.#} and its samples allow; the target of {target:0.#} lies beyond."));
+                $"The top rung, {hull.Label}, is raised from {Mbps(start)} with VMAF {top.Prediction.RawQuality:0.00#} to {Mbps(bitrate)} with {prediction.RawQuality:0.00#}, as far as ×{rules.TopRungMaxCostFactor:0.#} and its samples allow. The target of {target:0.#} lies beyond."));
     }
 
     /// <summary>
@@ -356,8 +356,13 @@ public static partial class LadderDerivation {
         return lowBps;
     }
 
+    /// <summary>
+    /// A rate to three significant digits. Fixed decimals would print a floor of 0.1 Mb/s and a
+    /// crossover just under it both as "0.1", and a note that one lies above the other would then
+    /// read as nonsense.
+    /// </summary>
     private static string Mbps(double bps) =>
-        string.Create(CultureInfo.InvariantCulture, $"{bps / 1_000_000.0:0.###} Mb/s");
+        string.Create(CultureInfo.InvariantCulture, $"{bps / 1_000_000.0:G3} Mb/s");
 
     private static bool Exceeds(double bps, double bound) => bps > bound * (1 + RateTolerance);
 
