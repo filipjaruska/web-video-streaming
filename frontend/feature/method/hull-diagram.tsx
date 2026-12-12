@@ -7,16 +7,16 @@
 
 import { useTranslations } from "next-intl";
 
-const WIDTH = 460;
-const HEIGHT = 300;
-const PAD = { left: 48, right: 16, top: 20, bottom: 44 };
+const WIDTH = 560;
+const HEIGHT = 320;
+const PAD = { left: 40, right: 16, top: 16, bottom: 40 };
 
 const PLOT_W = WIDTH - PAD.left - PAD.right;
 const PLOT_H = HEIGHT - PAD.top - PAD.bottom;
 
-/** Log2-bitrate range the diagram spans, roughly 250 kb/s to 8 Mb/s. */
+/** Log2-bitrate range the diagram spans, roughly 250 kb/s to 12 Mb/s. */
 const X_MIN = 8;
-const X_MAX = 13;
+const X_MAX = 13.6;
 const Y_MIN = 55;
 const Y_MAX = 100;
 
@@ -34,12 +34,17 @@ interface Rung {
   rate: number;
 }
 
+/**
+ * The static ladder's six resolutions, coloured as in the grid charts. The shapes are chosen so
+ * every operating point lies on the upper envelope, inside the plot, as it does on a real grid.
+ */
 const RUNGS: Rung[] = [
-  { label: "1080p", color: "var(--chart-1)", ceiling: 99, offset: 9.4, rate: 0.55 },
-  { label: "720p", color: "var(--chart-2)", ceiling: 96, offset: 8.7, rate: 0.7 },
-  { label: "480p", color: "var(--chart-3)", ceiling: 92, offset: 8.1, rate: 0.9 },
-  { label: "360p", color: "var(--chart-4)", ceiling: 87, offset: 7.6, rate: 1.1 },
-  { label: "240p", color: "var(--chart-5)", ceiling: 81, offset: 7.2, rate: 1.35 },
+  { label: "1080p", color: "var(--chart-1)", ceiling: 100, offset: 9.5, rate: 0.62 },
+  { label: "720p", color: "var(--chart-2)", ceiling: 95, offset: 8.9, rate: 0.78 },
+  { label: "540p", color: "var(--chart-3)", ceiling: 91, offset: 8.4, rate: 0.92 },
+  { label: "432p", color: "var(--chart-4)", ceiling: 87.5, offset: 8.0, rate: 1.05 },
+  { label: "360p", color: "var(--chart-5)", ceiling: 84, offset: 7.6, rate: 1.2 },
+  { label: "234p", color: "var(--chart-6)", ceiling: 79, offset: 7.1, rate: 1.45 },
 ];
 
 /** Saturating rate–quality curve: quality rises fast, then flattens. */
@@ -112,12 +117,7 @@ export function HullDiagram() {
 
   return (
     <figure className="space-y-2">
-      <svg
-        viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
-        className="w-full max-w-lg"
-        role="img"
-        aria-label={t("label")}
-      >
+      <svg viewBox={`0 0 ${WIDTH} ${HEIGHT}`} className="w-full" role="img" aria-label={t("label")}>
         <line
           x1={PAD.left}
           y1={PAD.top + PLOT_H}
@@ -133,13 +133,16 @@ export function HullDiagram() {
           stroke="var(--border)"
         />
 
-        {/* The envelope, drawn under the curves so the coloured lines stay readable on top. */}
+        {/* The envelope runs exactly along the best curve, so it is drawn as a wide grey band
+            under the curves: a thin line there would be hidden by the coloured one on top. */}
         <path
           d={envelopePath()}
           fill="none"
           stroke="var(--foreground)"
-          strokeWidth={3}
-          strokeOpacity={0.28}
+          strokeWidth={9}
+          strokeOpacity={0.16}
+          strokeLinecap="round"
+          strokeLinejoin="round"
         />
 
         {RUNGS.map((rung) => (
@@ -177,12 +180,15 @@ export function HullDiagram() {
           <Star key={`star-${rung.label}`} x={toX(point.x)} y={toY(point.y)} />
         ))}
 
+        {/* Above and left of each star: the envelope is the highest curve there, so the space
+            above it is empty, while to the right the next curve up is already climbing. */}
         {operating.map(({ rung, point }) => (
           <text
             key={`label-${rung.label}`}
-            x={toX(point.x) + 9}
-            y={toY(point.y) + 4}
-            fontSize={10}
+            x={toX(point.x) - 6}
+            y={toY(point.y) - 9}
+            fontSize={11}
+            textAnchor="end"
             fill="var(--muted-foreground)"
           >
             {rung.label}

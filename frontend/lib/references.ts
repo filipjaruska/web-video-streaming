@@ -49,8 +49,8 @@ export const REFERENCES = [
   },
   {
     id: "x264",
-    text: "VIDEOLAN. x264 [online]. C. VideoLAN.",
-    textCs: "VIDEOLAN. x264 [online]. C. VideoLAN.",
+    text: "VIDEOLAN. x264 [online]. VideoLAN.",
+    textCs: "VIDEOLAN. x264 [online]. VideoLAN.",
     href: "https://code.videolan.org/videolan/x264",
   },
   {

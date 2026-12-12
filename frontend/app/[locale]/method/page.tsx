@@ -14,6 +14,7 @@ import { methodProseCs } from "@/feature/method/method-prose-cs";
 import { methodProseEn } from "@/feature/method/method-prose-en";
 import { METHOD_SECTIONS, type MethodSection } from "@/feature/method/method-sections";
 import { Link } from "@/i18n/navigation";
+import { bindWords } from "@/lib/typography";
 import { VARIABLE_NETWORK_SCHEDULE } from "@/lib/benchmark/types";
 import { getFormat, getLabels } from "@/lib/serverFormat";
 import { loadCatalogue, perRequest } from "@/lib/serverCache";
@@ -54,10 +55,13 @@ const ON_VIDEO: Partial<Record<MethodSection, string>> = {
   quality: "vmaf",
 };
 
-/** Running text, justified and hyphenated so every line of a paragraph has the same length. */
+/**
+ * Running text, justified and hyphenated so every line of a paragraph has the same length. On a
+ * phone's narrow column justification opens wide gaps between words, so there it stays ragged.
+ */
 function Prose({ children }: { children: ReactNode }) {
   return (
-    <div className="max-w-prose space-y-4 text-justify leading-7 hyphens-auto text-foreground/90">
+    <div className="space-y-4 leading-7 hyphens-auto text-foreground/90 sm:text-justify">
       {children}
     </div>
   );
@@ -169,7 +173,9 @@ export default async function MethodPage() {
       <div className="grid grid-cols-[minmax(0,1fr)] gap-10 xl:grid-cols-[15rem_minmax(0,1fr)]">
         <SectionIndex sections={sections} />
 
-        <div className="max-w-4xl">
+        {/* One measure for the whole column, so headings, rules, tables and figures line up
+            with the running text instead of reaching past it. */}
+        <div className="max-w-prose">
           {METHOD_SECTIONS.map((id) =>
             id === "references" ? (
               <Section key={id} id={id} title={t("section.references")}>
@@ -177,7 +183,7 @@ export default async function MethodPage() {
               </Section>
             ) : (
               <Section key={id} id={id} title={t(`section.${id}`)} actions={onVideo(id)}>
-                <Prose>{prose[id]}</Prose>
+                <Prose>{bindWords(prose[id], locale)}</Prose>
                 {figures[id]}
               </Section>
             ),

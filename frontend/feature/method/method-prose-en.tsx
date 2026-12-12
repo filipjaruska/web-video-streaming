@@ -28,7 +28,7 @@ export function methodProseEn({
         </p>
         <p>
           After the upload the source is rewritten into an MP4 file with its index at the front.
-          Nothing is re-encoded in this step, the picture and the sound stay bit for bit the same.
+          Nothing is re-encoded in this step. The picture and the sound stay bit for bit the same.
           The original can then be played back progressively as the non-adaptive reference, and
           every later step reads the same file. Subtitle tracks are taken out before this step and
           served as separate WebVTT files.
@@ -50,8 +50,8 @@ export function methodProseEn({
           Two more numbers matter for animation. The share of duplicate frames counts the frames
           whose TI is below 2, which are frames that repeat the one before, as when a drawing is
           held for two or three frames. The threshold sits just above the coding noise that a held
-          drawing still carries in a lossy master. The CAMBI score of the source records the banding
-          that is already there before any encoding, so the banding added by compression can be told
+          drawing still carries in a lossy master. The source's CAMBI score records the banding that
+          is already there before any encoding, so the banding added by compression can be told
           apart from the banding of the master.
         </p>
       </>
@@ -59,13 +59,13 @@ export function methodProseEn({
     static: (
       <>
         <p>
-          Every derived ladder is compared with the H.264 ladder for 16:9 video from the HLS
-          authoring specification of Apple <Cite ids={["apple-hls"]} />. Where the specification
-          offers two rungs at one resolution, which happens at 1080p, 720p and 432p, the higher one
-          is taken, so the static ladder has one rung per resolution. Apple calls these values
-          starting points for typical content that should be checked against the actual content.
-          Used unchanged, they stand for the general industry recommendation that a content-adaptive
-          ladder has to beat.
+          Every derived ladder is compared with the H.264 ladder for 16:9 video from Apple's HLS
+          authoring specification <Cite ids={["apple-hls"]} />. Where the specification offers two
+          rungs at one resolution, which happens at 1080p, 720p and 432p, the higher one is taken,
+          so the static ladder has one rung per resolution. Apple calls these values starting points
+          for typical content that should be checked against the actual content. Used unchanged,
+          they stand for the general industry recommendation that a content-adaptive ladder has to
+          beat.
         </p>
       </>
     ),
@@ -104,38 +104,38 @@ export function methodProseEn({
           envelope has a crossover.
         </p>
         <p>
-          Each rung is taken where the hull of its resolution has the same slope λ, measured in VMAF
-          per doubling of bitrate. One slope for every rung makes the ladder optimal, because no
-          rung then pays more for a point of quality than another rung <Cite ids={["ortega1998"]} />
-          . λ starts at 4 and moves only to keep the quality of the top rung between 88 and 95.
-          Below 88 the top rung would be poor where a better one is affordable. Above 95 it would
-          pay for differences that a viewer no longer sees.
+          Each rung is taken where its resolution's hull has the same slope λ, measured in VMAF per
+          doubling of bitrate. One slope for every rung makes the ladder optimal, because no rung
+          then pays more for a point of quality than another rung <Cite ids={["ortega1998"]} />. λ
+          starts at 4 and moves only to keep the top rung's quality between 88 and 95. Below 88 the
+          top rung would be poor where a better one is affordable. Above 95 it would pay for
+          differences that a viewer no longer sees.
         </p>
         <p>
           A point with the right slope can fall outside the range where its resolution is best, so
-          each rung is placed within an admissible interval. The interval starts at the window of
-          its resolution and at 100 kb/s, and it ends at the crossover to the next higher resolution
-          and at least 1.5 times below the rung above. Every ladder keeps 1080p. When 1080p never
-          wins on the envelope, it takes the place of the top rung at the lowest bitrate where it
-          matches the quality of that rung, so keeping the source resolution costs bitrate and not
-          quality. The top rung is then bought on quality rather than on slope. A viewer with
-          bandwidth to spare pays almost nothing for its extra bits, so it is raised along its own
-          curve toward a VMAF of 94, by at most 2.5 times its bitrate and never past the measured
-          samples. When two neighbouring rungs end up more than two times apart, a resolution that
-          the ladder does not have yet is added at their geometric mean. No resolution appears
-          twice. Every rung records the rule that placed it.
+          each rung is placed within an admissible interval. The interval starts at its resolution's
+          window and at 100 kb/s, and it ends at the crossover to the next higher resolution and at
+          least 1.5 times below the rung above. Every ladder keeps 1080p. When 1080p never wins on
+          the envelope, it takes the place of the top rung at the lowest bitrate where it matches
+          that rung's quality, so keeping the source resolution costs bitrate and not quality. The
+          top rung is then bought on quality rather than on slope. A viewer with bandwidth to spare
+          pays almost nothing for its extra bits, so it is raised along its own curve toward a VMAF
+          of 94, by at most 2.5 times its bitrate and never past the measured samples. When two
+          neighbouring rungs end up more than two times apart, a resolution that the ladder does not
+          have yet is added at their geometric mean. No resolution appears twice. Every rung records
+          the rule that placed it.
         </p>
       </>
     ),
     animation: (
       <>
         <p>
-          The static and the content-adaptive ladder use the default settings of x264. The third
-          ladder adds <code className="font-mono text-sm">-tune animation</code>, which makes
-          deblocking stronger, makes psychovisual optimisation and adaptive quantisation weaker, and
-          allows more B-frames and reference frames. These settings are meant for flat areas with
-          hard edges <Cite ids={["ffmpeg-h264"]} />. A second grid is measured with them over the
-          same CRF values.
+          The static and the content-adaptive ladder use x264's default settings. The third ladder
+          adds <code className="font-mono text-sm">-tune animation</code>, which makes deblocking
+          stronger, makes psychovisual optimisation and adaptive quantisation weaker, and allows
+          more B-frames and reference frames. These settings are meant for flat areas with hard
+          edges <Cite ids={["ffmpeg-h264"]} />. A second grid is measured with them over the same
+          CRF values.
         </p>
         <p>
           The ladder is then derived from both grids together, so every rung can take whichever
@@ -144,7 +144,7 @@ export function methodProseEn({
           registers it <Cite ids={["sole2022", "tandon2021"]} />. It enters as a penalty and not as
           a target, because it does not fall steadily with bitrate. It first grows as quantisation
           gets coarser and disappears once a gradient is gone altogether. The top rung is also held
-          below a predicted CAMBI of 5, which is around where the documentation of the metric places
+          below a predicted CAMBI of 5, which is around where the metric's documentation places
           banding that starts to be slightly annoying <Cite ids={["cambi-docs"]} />. Both settings
           put keyframes on the same frames, so a ladder that mixes them stays switchable.
         </p>
@@ -159,7 +159,7 @@ export function methodProseEn({
           quality, where the encoder spends more on hard scenes. The headroom lets a rung do the
           same, so its delivered quality matches the prediction. The preset, the filters and the
           keyframes are the same as in the grid. A keyframe is forced every 6 s, which is also the
-          segment length of both formats and the target duration that Apple recommends{" "}
+          segment length in both formats and the target duration that Apple recommends{" "}
           <Cite ids={["apple-hls"]} />. The audio is encoded once to AAC at 128 kb/s and is shared
           by every ladder and by both formats.
         </p>
@@ -180,12 +180,12 @@ export function methodProseEn({
         <p>
           Quality is measured with VMAF, a full-reference score from 0 to 100 that combines several
           simpler measures into an estimate of perceived quality <Cite ids={["li2016"]} />. Each
-          rung is scaled to the resolution of the source and compared with it frame by frame. Before
-          that, both are put on one timeline. Animation is often stored with a variable frame rate
-          and an encoded rung has a constant one, so without this step frames would be compared with
-          their neighbours. Two models run in the same pass. One is the standard vmaf_v0.6.1. The
-          other is its NEG variant, which gives no credit for sharpening or contrast that does not
-          restore detail from the source.
+          rung is scaled to the source resolution and compared with it frame by frame. Before that,
+          both are put on one timeline. Animation is often stored with a variable frame rate and an
+          encoded rung has a constant one, so without this step frames would be compared with their
+          neighbours. Two models run in the same pass. One is the standard vmaf_v0.6.1. The other is
+          its NEG variant, which gives no credit for sharpening or contrast that does not restore
+          detail from the source.
         </p>
         <p>
           Ladders are derived and compared on the harmonic mean over frames and not on the
@@ -213,15 +213,15 @@ export function methodProseEn({
           The effect of the animation settings is measured separately, on the two grids and not on
           the two ladders, because each ladder chooses its own bitrates. Samples with the same
           resolution and the same CRF are paired. Both grids encode the same source, so the two
-          samples of a pair differ only in the settings of the encoder.
+          samples of a pair differ only in the encoder settings.
         </p>
       </>
     ),
     playback: (
       <>
         <p>
-          The player plays HLS through hls.js, DASH through dash.js and the source through the video
-          element of the browser. Both libraries are configured the same way. The buffer target is
+          The player plays HLS through hls.js, DASH through dash.js and the source through the
+          browser's video element. Both libraries are configured the same way. The buffer target is
           30 s, or 8 s in the variable network described below, and the first throughput estimate is
           2 Mb/s. Every adaptive run starts on the same rung, the highest one whose declared bitrate
           fits in 90 % of that estimate, and stays on it until the first segment has arrived. The
@@ -229,10 +229,10 @@ export function methodProseEn({
         </p>
         <p>
           The adaptation rules are implemented once in this app and plugged into both players, where
-          they replace the rules of the players themselves. The rules of hls.js and dash.js decide
-          differently even when they share a name, and comparing them would blame the protocol for a
-          difference in the algorithm. The buffer rule is BOLA-BASIC <Cite ids={["spiteri2020"]} />.
-          Below 4 s of buffer the three adaptive rules drop to the lowest rung.
+          they replace the players' own rules. The rules of hls.js and dash.js decide differently
+          even when they share a name, and comparing them would blame the protocol for a difference
+          in the algorithm. The buffer rule is BOLA-BASIC <Cite ids={["spiteri2020"]} />. Below 4 s
+          of buffer the three adaptive rules drop to the lowest rung.
         </p>
         <p>
           The throughput and buffer rules are kept as published and see only the manifest. The
@@ -249,12 +249,12 @@ export function methodProseEn({
       <>
         <p>
           Network conditions are emulated by the server. Every request of a measured run carries the
-          token of the run and the name of its profile. Its response starts one round trip late and
-          is sent in blocks of 16 kB at the rate of the profile. All requests of one run share that
-          rate, so video and audio segments downloaded at the same time split the link as they would
-          on a real one. An idle link earns no credit that could later burst above the rate. A
-          server cannot drop TCP segments, so loss is emulated by its cost. A lost packet is sent
-          twice and holds back the data behind it by one round trip.
+          run's token and its profile's name. Its response starts one round trip late and is sent in
+          blocks of 16 kB at the profile's rate. All requests of one run share that rate, so video
+          and audio segments downloaded at the same time split the link as they would on a real one.
+          An idle link earns no credit that could later burst above the rate. A server cannot drop
+          TCP segments, so loss is emulated by its cost. A lost packet is sent twice and holds back
+          the data behind it by one round trip.
         </p>
         <p>
           The rates are set against the static ladder. 4G carries even its top rung with its peaks
@@ -275,9 +275,9 @@ export function methodProseEn({
           protocols, the four rules and the four network profiles, which is 32 cells per ladder,
           plus the progressive source in each profile. Each cell is played three times, which makes
           300 playbacks per video. Every run carries a unique token, so nothing is served from the
-          cache of the browser, and the player is mounted again for every run. A run that has not
-          started within 20 s is recorded as failed, and a run ends after three times the length of
-          the video, but not before 60 s.
+          browser's cache, and the player is mounted again for every run. A run that has not started
+          within 20 s is recorded as failed, and a run ends after three times the length of the
+          video, but not before 60 s.
         </p>
         <p>
           The player is sampled once a second and the session is summarised from that trace{" "}
