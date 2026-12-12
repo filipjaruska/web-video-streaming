@@ -781,6 +781,9 @@ public static class ProcessingPipeline {
             cambiLimit: pass.Options.CambiLimit,
             cancellationToken: cancellationToken);
 
+        // The edge error is measured on every sample for the comparison, not for the ladder.
+        run.Eta.AddMeasurementTime(pass.GridStep, grid.Points.Sum(point => point.EdgeErrorMs ?? 0));
+
         if (!grid.Success) {
             Log(run).LogWarning(
                 "{Ladder} encode grid failed for {RouteId}: {Error}",

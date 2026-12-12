@@ -541,8 +541,10 @@ public static class EncodeGrid {
             }
 
             // Soft: a failed edge pass leaves the field empty and the sample stands on its VMAF.
+            var edgeStarted = stopwatch.ElapsedMilliseconds;
             point.EdgeError = await EdgeErrorAnalyzer.AnalyzeAsync(
                 job.Media, sourcePath, outPath, reference.Width, reference.Height, cancellationToken);
+            point.EdgeErrorMs = stopwatch.ElapsedMilliseconds - edgeStarted;
 
             Log(job).LogInformation(
                 "Encode grid{Suffix} {Label} CRF{Crf}: bitrate={Bitrate} vmaf={Vmaf:0.##} hvmaf={Harmonic:0.##} cambi={Cambi:0.##}",

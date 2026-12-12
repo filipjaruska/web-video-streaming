@@ -469,6 +469,7 @@ export const analysisSeries = z.object({
         frames: z.number().nullish().transform(absent),
         pixels: z.number().nullish().transform(absent),
         count: z.number().nullish().transform(absent),
+        measurementMs: z.number().nullish().transform(absent),
       }),
     )
     .nullish()

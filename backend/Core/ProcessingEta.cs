@@ -225,6 +225,7 @@ public sealed class ProcessingEtaTracker {
 
     private readonly IReadOnlyDictionary<string, StageTiming>? _prior;
     private readonly Dictionary<PipelineStep, CompletedStep> _completed = [];
+    private readonly Dictionary<PipelineStep, long> _measurementMs = [];
     private long _frames = ProcessingEta.ReferenceFrames;
     private long _pixels = ProcessingEta.ReferencePixels;
     private PipelineStep? _current;
@@ -272,6 +273,16 @@ public sealed class ProcessingEtaTracker {
         _current = null;
     }
 
+    /// <summary>
+    /// Records time inside a step that served only the measurement, so the step's cost can leave it
+    /// out. The step's wall time, and the estimate built on it, stay whole.
+    /// </summary>
+    public void AddMeasurementTime(PipelineStep step, long milliseconds) {
+        if (milliseconds > 0) {
+            _measurementMs[step] = _measurementMs.GetValueOrDefault(step) + milliseconds;
+        }
+    }
+
     public int? EstimateRemainingSeconds(DateTime utcNow) {
         if (_current is not { } current) {
             return null;
@@ -299,7 +310,8 @@ public sealed class ProcessingEtaTracker {
                 DurationMs = (long)Math.Round(pair.Value.Seconds * 1000),
                 Frames = (int)_frames,
                 Pixels = _pixels,
-                Count = pair.Value.Units
+                Count = pair.Value.Units,
+                MeasurementMs = _measurementMs.TryGetValue(pair.Key, out var measurement) ? measurement : null
             });
 
     private void Close(DateTime utcNow) {

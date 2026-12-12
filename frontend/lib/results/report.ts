@@ -337,14 +337,19 @@ export interface OverheadRow {
 /**
  * Each phase as a multiple of encoding and packaging the static ladder of the same video.
  * The production path is both grids, the derivation and encoding plus packaging the
- * animation-optimised ladder; analysing the packaged rungs serves only the measurement.
+ * animation-optimised ladder. Analysis that serves only the measurement is left out, both the
+ * steps that analyse the packaged rungs and the time a step records as `measurementMs`, such as
+ * the grids' edge passes.
  */
 export function overheadRows(videos: VideoData[]): OverheadRow[] {
   return videos.map((video) => {
     const timings = video.analysis
       ? pickSourceTarget(video.analysis.targets)?.series.stageTimings
       : undefined;
-    const ms = (step: string) => timings?.[step]?.durationMs;
+    const ms = (step: string) => {
+      const timing = timings?.[step];
+      return timing && timing.durationMs - (timing.measurementMs ?? 0);
+    };
     const base = (ms("StaticEncode") ?? 0) + (ms("StaticPackage") ?? 0);
     const multiple = (...steps: string[]): Num => {
       if (!timings || base <= 0 || steps.some((step) => ms(step) === undefined)) {

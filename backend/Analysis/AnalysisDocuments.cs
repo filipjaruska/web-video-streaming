@@ -286,6 +286,14 @@ public sealed class EncodeGridPoint {
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public EdgeErrorSummary? EdgeError { get; set; }
 
+    /// <summary>
+    /// Wall time of the edge pass, part of <see cref="ElapsedMs"/>. The edge error serves only the
+    /// measurement, so the cost of the grid leaves this time out.
+    /// </summary>
+    [JsonPropertyName("edgeErrorMs")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public long? EdgeErrorMs { get; set; }
+
     /// <summary>True when this point survives onto the global convex hull across all resolutions.</summary>
     [JsonPropertyName("onHull")]
     public bool OnHull { get; set; }
@@ -865,6 +873,14 @@ public sealed class StageTiming {
     /// <summary>Units of work inside the stage, e.g. grid samples or rungs.</summary>
     [JsonPropertyName("count")]
     public int? Count { get; set; }
+
+    /// <summary>
+    /// The part of <see cref="DurationMs"/> spent on analysis that serves only the measurement, such
+    /// as a grid's edge passes. A ladder does not need it, so its cost leaves it out.
+    /// </summary>
+    [JsonPropertyName("measurementMs")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public long? MeasurementMs { get; set; }
 }
 
 /// <summary>

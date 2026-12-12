@@ -251,6 +251,8 @@ export interface StageTiming {
   frames?: number;
   pixels?: number;
   count?: number;
+  /** The part of `durationMs` spent on analysis only the measurement needs, such as a grid's edge passes. */
+  measurementMs?: number;
 }
 
 export interface PackagingIntegrityRung {

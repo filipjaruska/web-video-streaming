@@ -285,6 +285,29 @@ describe("computational overhead", () => {
     expect(row.productionPath).toBeCloseTo(49.75, 9);
   });
 
+  it("leaves out the time a step spent only on the measurement", () => {
+    const [row] = overheadRows([
+      video({
+        analysis: analysis([
+          source({
+            stageTimings: {
+              StaticEncode: timing(900),
+              StaticPackage: timing(100),
+              EncodeGrid: { durationMs: 40_000, count: 51, measurementMs: 15_000 },
+              AnimationGrid: { durationMs: 38_000, count: 51, measurementMs: 14_000 },
+              AnimationDeriveLadder: timing(0),
+              AnimationEncode: timing(700),
+              AnimationPackage: timing(80),
+            },
+          }),
+        ]),
+      }),
+    ]);
+    expect(row.defaultGrid).toBeCloseTo(25, 9);
+    expect(row.tunedGrid).toBeCloseTo(24, 9);
+    expect(row.productionPath).toBeCloseTo(49.78, 9);
+  });
+
   it("is empty without stage timings", () => {
     expect(
       overheadRows([video({ analysis: analysis([source({})]) })])[0].productionPath,
