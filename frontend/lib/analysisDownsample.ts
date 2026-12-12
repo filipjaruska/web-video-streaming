@@ -109,7 +109,15 @@ export function buildVmafPoints(
   durationSec?: number | null,
 ): VmafPoint[] {
   const count = data.scores.length;
-  const hasTimes = data.timeSec?.length === count;
+  const times = data.timeSec;
+  // Analyses stored before the backend stopped doing so hold frame numbers where libvmaf wrote no
+  // time, which would put a 30 s video on a twelve-minute axis.
+  const frameNumbers =
+    times != null &&
+    count > 2 &&
+    Math.abs(times[0]) < 1 &&
+    Math.abs(times[count - 1] - (count - 1)) <= Math.max(2, count * 0.01);
+  const hasTimes = times?.length === count && !frameNumbers;
   return data.scores.map((vmaf, index) => ({
     frame: index,
     timeSec: hasTimes

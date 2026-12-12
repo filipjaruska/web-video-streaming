@@ -5,6 +5,7 @@ import { useTranslations } from "next-intl";
 import { Area, AreaChart, CartesianGrid, XAxis, YAxis } from "recharts";
 import type { VmafSeriesData } from "@/lib/videoAnalysisApi";
 import { buildVmafPoints, downsampleVmafSeries } from "@/lib/analysisDownsample";
+import { timeTicks } from "@/lib/chartScale";
 import { slugFilename } from "@/lib/csvExport";
 import { ExportCsvButton } from "@/components/export-csv-button";
 import { Figure } from "@/components/figure";
@@ -102,6 +103,7 @@ export function VmafChart({ data, label, format, durationSec }: VmafChartProps) 
               dataKey={timed ? "timeSec" : "frame"}
               type="number"
               domain={["dataMin", "dataMax"]}
+              ticks={timed ? timeTicks(points[points.length - 1].timeSec ?? 0) : undefined}
               tickLine={false}
               axisLine={false}
               tickMargin={8}

@@ -248,17 +248,24 @@ public static class VmafAnalyzer {
         var primary = models[0].Name;
 
         if (root.TryGetProperty("frames", out var frames)) {
-            var index = 0;
+            // Times are kept only when every frame has one. A frame number is not a time, and the
+            // client spreads untimed frames over the video's duration instead.
+            var times = new List<double>();
+            var timed = true;
             foreach (var frame in frames.EnumerateArray()) {
                 if (!TryGetFrameScore(frame, primary, out var score)) {
                     continue;
                 }
 
                 series.Scores.Add(score);
-                series.TimeSec ??= [];
-                series.TimeSec.Add(ResolveFrameTime(frame, index));
-                index++;
+                if (ResolveFrameTime(frame) is { } time) {
+                    times.Add(time);
+                } else {
+                    timed = false;
+                }
             }
+
+            series.TimeSec = timed && times.Count > 0 ? times : null;
         }
 
         if (root.TryGetProperty("pooled_metrics", out var pooled)) {
@@ -305,18 +312,15 @@ public static class VmafAnalyzer {
     }
 
     /// <summary>Prefers an explicit timestamp, then the frame number, then the running index.</summary>
-    private static double ResolveFrameTime(JsonElement frame, int index) {
+    /// <summary>The frame's presentation time in seconds, when libvmaf wrote one.</summary>
+    private static double? ResolveFrameTime(JsonElement frame) {
         foreach (var name in (ReadOnlySpan<string>)["pts", "ptsTime", "time"]) {
             if (frame.TryGetProperty(name, out var element) && TryReadDouble(element, out var timeSec)) {
                 return timeSec;
             }
         }
 
-        if (frame.TryGetProperty("frameNum", out var frameNum) && frameNum.TryGetInt32(out var number)) {
-            return number;
-        }
-
-        return index;
+        return null;
     }
 
     private static void ApplyPooledMetrics(JsonElement vmaf, VmafSummary summary) {
