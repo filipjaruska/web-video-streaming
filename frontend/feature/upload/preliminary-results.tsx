@@ -43,12 +43,24 @@ function topRungVmaf(target: AnalysisTarget | undefined): number | null {
   return top?.data.summary.harmonicMean ?? null;
 }
 
-/** The rates a derived ladder spans, or null before it is derived. */
-function rungSpan(ladder: DerivedLadderDocument | undefined) {
-  const rates = ladder?.variants.map((variant) => variant.bitrateBps) ?? [];
+function spanOf(rates: number[]) {
   return rates.length === 0
     ? null
     : { count: rates.length, low: Math.min(...rates), high: Math.max(...rates) };
+}
+
+/** The rates a derived ladder spans, or null before it is derived. */
+function rungSpan(ladder: DerivedLadderDocument | undefined) {
+  return spanOf(ladder?.variants.map((variant) => variant.bitrateBps) ?? []);
+}
+
+/** The rates the packaged rungs measure at, or null before they are scored. */
+function packagedSpan(target: AnalysisTarget | undefined) {
+  return spanOf(
+    collectVmafEntries(target?.series.vmafByFormat)
+      .filter((entry) => entry.format === "hls")
+      .flatMap((entry) => (entry.data.summary.bitrateBps ? [entry.data.summary.bitrateBps] : [])),
+  );
 }
 
 /**
@@ -136,7 +148,11 @@ export function PreliminaryResults({
               const run = transcodes.find((item) => item.ladderKind === kind);
               const target = packaged.find((item) => item.ladderKind === kind);
               const vmaf = topRungVmaf(target);
-              const span = kind === "static" ? null : rungSpan(derived[kind]);
+              // Measured off the packaged rungs once they are scored, so all three ladders read
+              // alike. Before that a derived ladder shows its planned rates; the static one,
+              // a fixed table, has none to show.
+              const span =
+                packagedSpan(target) ?? (kind === "static" ? null : rungSpan(derived[kind]));
               return (
                 <DataRow key={kind}>
                   <DataCell mono={false} className="whitespace-nowrap">
@@ -151,14 +167,14 @@ export function PreliminaryResults({
                     <StatusBadge status={run?.status ?? "pending"} />
                   </DataCell>
                   <DataCell mono={false} className="text-muted-foreground">
-                    {kind === "static"
-                      ? t("fixedTable")
-                      : span
-                        ? t("rungSpan", {
-                            count: span.count,
-                            low: fmt.bitrate(span.low),
-                            high: fmt.bitrate(span.high),
-                          })
+                    {span
+                      ? t("rungSpan", {
+                          count: span.count,
+                          low: fmt.bitrate(span.low),
+                          high: fmt.bitrate(span.high),
+                        })
+                      : kind === "static"
+                        ? t("fixedTable")
                         : t("notDerived")}
                   </DataCell>
                   <DataCell numeric last>

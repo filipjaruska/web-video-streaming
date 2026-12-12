@@ -66,11 +66,11 @@ export function ContentCharacteristicsCard({
           title={t("duplicatesHint", { threshold: DUPLICATE_TI_THRESHOLD })}
         />
         <MetricTile
-          value={fmt.number(sourceCambi)}
+          value={fmt.table.small(sourceCambi)}
           label={common("sourceCambi")}
           title={
             series?.sourceCambiMax != null
-              ? t("sourceCambiWorst", { worst: fmt.number(series.sourceCambiMax) })
+              ? t("sourceCambiWorst", { worst: fmt.table.small(series.sourceCambiMax) })
               : t("sourceCambiHint")
           }
         />

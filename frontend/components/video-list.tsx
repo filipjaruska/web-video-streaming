@@ -1,5 +1,5 @@
 import { Suspense } from "react";
-import { Check, Film, TriangleAlert } from "lucide-react";
+import { Film, TriangleAlert } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { getTranslations } from "next-intl/server";
 
@@ -30,9 +30,9 @@ function Figure({ label, value }: { label: string; value: string }) {
 }
 
 /**
- * Whether a processed video went through the whole pipeline: packaged for HLS and DASH, all of
- * its data loadable, and both derived ladders compared. Processing and failed videos carry their
- * status badge on the thumbnail instead.
+ * Flags a processed video that did not go through the whole pipeline: not packaged for HLS or
+ * DASH, some of its data not loadable, or a derived ladder not compared. A video without problems
+ * gets no badge. Processing and failed videos carry their status badge on the thumbnail instead.
  */
 function PipelineBadge({ video, issues }: { video: VideoListItem; issues: string[] }) {
   const t = useTranslations("Catalogue");
@@ -42,14 +42,7 @@ function PipelineBadge({ video, issues }: { video: VideoListItem; issues: string
     ...issues,
   ];
   if (problems.length === 0) {
-    return (
-      <Hint content={t("okHint")}>
-        <span className="inline-flex items-center gap-1 rounded-sm border border-success/40 bg-success/10 px-1.5 py-0.5 text-[11px] font-medium text-success">
-          <Check className="size-3" strokeWidth={3} />
-          {t("ok")}
-        </span>
-      </Hint>
-    );
+    return null;
   }
   return (
     <Hint content={problems.join(" ")}>
@@ -80,7 +73,9 @@ async function CardFigures({
           <Figure
             label={t("animationBdRate")}
             value={
-              figure.animationBdRate != null ? `${fmt.table.signed(figure.animationBdRate)} %` : "—"
+              figure.animationBdRate != null
+                ? `${fmt.table.signed(figure.animationBdRate, 1)} %`
+                : "—"
             }
           />
         </div>

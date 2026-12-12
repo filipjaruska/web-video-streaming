@@ -10,7 +10,7 @@ import type {
 } from "@/lib/videoAnalysisApi";
 import { AnalysisTree } from "@/feature/analysis/analysis-tree";
 import { ChevronRight } from "lucide-react";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 
 import { StatusBadge } from "@/components/status-badge";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -165,15 +165,24 @@ export function TranscodeAnalysisCard({
   const t = useTranslations("TranscodeCard");
   const common = useTranslations("Common");
   const ladderNames = useLabels();
+  const locale = useLocale();
   const [open, setOpen] = useState(false);
   const isActive = target.label.includes("(active)");
   const hls = target.tree.children.find((child) => child.id === "hls");
   const dash = target.tree.children.find((child) => child.id === "dash");
 
-  const createdLabel = target.label
-    .replace(/^Transcode ·\s*/i, "")
-    .replace(/^Attempt ·\s*/i, "")
-    .replace(/\s*\(active\)\s*$/i, "");
+  // The backend's label is "<profile name> · <UTC time>". The ladder already has its name in the
+  // app's words, so only the time is kept, in the page's language and the viewer's time zone.
+  const stamp = /(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2}:\d{2})Z?/.exec(target.label);
+  const createdLabel = stamp
+    ? new Intl.DateTimeFormat(locale === "cs" ? "cs-CZ" : "en-GB", {
+        dateStyle: "medium",
+        timeStyle: "short",
+      }).format(new Date(`${stamp[1]}T${stamp[2]}Z`))
+    : target.label
+        .replace(/^Transcode ·\s*/i, "")
+        .replace(/^Attempt ·\s*/i, "")
+        .replace(/\s*\(active\)\s*$/i, "");
 
   const sitiByFormat = target.series.sitiByFormat;
   const boxes = [

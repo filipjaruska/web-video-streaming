@@ -89,6 +89,9 @@ export function PlaybackStats({
   const { current, average } = stats;
   const ladder = method === "source" ? undefined : current.ladder;
   const playing = ladder ? rungIndex(ladder, current.quality) : -1;
+  // Before the first sample every value would read as a measured zero, so each shows a dash.
+  const started = history.length > 0 || average.totalPlaybackTime > 0;
+  const measured = (value: ReactNode) => (started ? value : "—");
 
   const now: Array<[string, ReactNode]> = [
     [
@@ -112,24 +115,30 @@ export function PlaybackStats({
     ],
     [
       common("bufferAhead"),
-      <>
-        {fmt.toFixed(current.bufferLevel, 1)}
-        <Unit>s</Unit>
-      </>,
+      measured(
+        <>
+          {fmt.toFixed(current.bufferLevel, 1)}
+          <Unit>s</Unit>
+        </>,
+      ),
     ],
     [
       common("throughput"),
-      <>
-        {fmt.toFixed(current.bandwidth, 2)}
-        <Unit>Mb/s</Unit>
-      </>,
+      measured(
+        <>
+          {fmt.toFixed(current.bandwidth, 2)}
+          <Unit>Mb/s</Unit>
+        </>,
+      ),
     ],
     [
       t("droppedFrames"),
-      <>
-        {current.droppedFrames}
-        <Unit>{t("ofFrames", { total: current.totalFrames })}</Unit>
-      </>,
+      measured(
+        <>
+          {current.droppedFrames}
+          <Unit>{t("ofFrames", { total: current.totalFrames })}</Unit>
+        </>,
+      ),
     ],
   ];
 
@@ -137,33 +146,41 @@ export function PlaybackStats({
     [t("mostPlayed"), average.avgQuality?.label ?? "—"],
     [
       t("meanBuffer"),
-      <>
-        {fmt.toFixed(average.avgBufferLevel, 1)}
-        <Unit>s</Unit>
-      </>,
+      measured(
+        <>
+          {fmt.toFixed(average.avgBufferLevel, 1)}
+          <Unit>s</Unit>
+        </>,
+      ),
     ],
     [
       t("meanThroughput"),
-      <>
-        {fmt.toFixed(average.avgBandwidth, 2)}
-        <Unit>Mb/s</Unit>
-      </>,
+      measured(
+        <>
+          {fmt.toFixed(average.avgBandwidth, 2)}
+          <Unit>Mb/s</Unit>
+        </>,
+      ),
     ],
     [
       t("droppedFrames"),
-      <>
-        {fmt.toFixed(average.avgDroppedFramesRate, 2)}
-        <Unit>%</Unit>
-      </>,
+      measured(
+        <>
+          {fmt.toFixed(average.avgDroppedFramesRate, 2)}
+          <Unit>%</Unit>
+        </>,
+      ),
     ],
     [
       t("stalls"),
-      <>
-        {average.totalRebufferingEvents}
-        <Unit>{fmt.toFixed(average.totalRebufferingDuration, 1)} s</Unit>
-      </>,
+      measured(
+        t("stallsValue", {
+          count: average.totalRebufferingEvents,
+          seconds: fmt.toFixed(average.totalRebufferingDuration, 1),
+        }),
+      ),
     ],
-    [t("played"), formatTime(average.totalPlaybackTime)],
+    [t("played"), measured(formatTime(average.totalPlaybackTime))],
   ];
 
   return (

@@ -14,6 +14,7 @@ import type Hls from "hls.js";
 import {
   MediaPlayer,
   MediaProvider,
+  Poster,
   Track,
   isDASHProvider,
   isHLSProvider,
@@ -92,6 +93,11 @@ interface VideoPlayerProps {
   benchmarkRun?: boolean;
   /** The network profile a request made now travels under. Read per request: it can change mid-run. */
   networkProfile?: () => string | null;
+  /**
+   * The image shown until playback starts. Left out on the Benchmark tab, where an extra request
+   * could fall inside a measured run.
+   */
+  posterUrl?: string;
 }
 
 /** What a benchmark needs in order to drive playback rather than wait for a viewer. */
@@ -118,6 +124,7 @@ export const VideoPlayer = forwardRef<VideoPlayerHandle, VideoPlayerProps>(funct
     fastStart = false,
     benchmarkRun = false,
     networkProfile,
+    posterUrl,
   }: VideoPlayerProps,
   ref,
 ) {
@@ -426,6 +433,8 @@ export const VideoPlayer = forwardRef<VideoPlayerHandle, VideoPlayerProps>(funct
         crossOrigin
         playsInline
         load={loadStrategy}
+        // The poster loads on its own as soon as the player is on screen; the media still waits.
+        posterLoad="visible"
         preload="none"
         ref={playerRef}
         onProviderChange={onProviderChange}
@@ -439,6 +448,7 @@ export const VideoPlayer = forwardRef<VideoPlayerHandle, VideoPlayerProps>(funct
         }}
       >
         <MediaProvider>
+          {posterUrl && <Poster className="vds-poster" src={posterUrl} alt="" />}
           {subtitleTracks.map((track) => (
             <Track
               key={track.id}

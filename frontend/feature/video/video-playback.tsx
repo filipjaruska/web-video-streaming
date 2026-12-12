@@ -10,6 +10,9 @@ import { pair } from "@/lib/results/format";
 
 const RULES = ["throughput", "hybrid", "buffer"] as const;
 
+/** The variable network compares the hybrid rule with the two rules it is built from. */
+const VARIABLE_RULES = ["hybrid", "throughput", "buffer"] as const;
+
 /**
  * This video's saved playback runs, pivoted the way the results page presents all videos.
  * Expects a report built from this video alone.
@@ -43,7 +46,8 @@ export function VideoPlayback({ report, routeId }: { report: ResultsReport; rout
         })}
       </p>
 
-      <div className="grid gap-8 xl:grid-cols-2">
+      {/* The protocol table has a column per network, so it takes the wider share of the row. */}
+      <div className="grid gap-8 xl:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
         <Figure title={common("sourceOverProgressive")} note={t("progressiveNote")}>
           <DataTable headers={[common("network"), t("startup"), common("buffering")]}>
             {PROFILES.map((profile) => {
@@ -100,8 +104,8 @@ export function VideoPlayback({ report, routeId }: { report: ResultsReport; rout
               <tr>
                 <DataHead rowSpan={2}>{common("network")}</DataHead>
                 {RULES.map((rule) => (
-                  <DataHead key={rule} colSpan={3} className="border-b text-center capitalize">
-                    {rule}
+                  <DataHead key={rule} colSpan={3} className="border-b text-center">
+                    {labels.abr(rule)}
                   </DataHead>
                 ))}
               </tr>
@@ -149,16 +153,24 @@ export function VideoPlayback({ report, routeId }: { report: ResultsReport; rout
             <>
               <tr>
                 <DataHead rowSpan={2}>{common("ladder")}</DataHead>
-                <DataHead colSpan={3} className="border-b text-center">
-                  {common("throughputRule")}
-                </DataHead>
-                <DataHead className="border-b text-center">{common("bufferRule")}</DataHead>
+                {VARIABLE_RULES.map((rule) => (
+                  <DataHead key={rule} colSpan={3} className="border-b text-center">
+                    {labels.abr(rule)}
+                  </DataHead>
+                ))}
               </tr>
               <tr className="border-b border-foreground/20">
-                <DataHead numeric>{common("bufferingPercent")}</DataHead>
-                <DataHead numeric>{common("stalledSec")}</DataHead>
-                <DataHead numeric>VMAF</DataHead>
-                <DataHead numeric>VMAF</DataHead>
+                {VARIABLE_RULES.flatMap((rule) => [
+                  <DataHead key={`${rule}-buffering`} numeric>
+                    {common("bufferingPercent")}
+                  </DataHead>,
+                  <DataHead key={`${rule}-stall`} numeric>
+                    {common("stalledSec")}
+                  </DataHead>,
+                  <DataHead key={`${rule}-vmaf`} numeric>
+                    VMAF
+                  </DataHead>,
+                ])}
               </tr>
             </>
           }
@@ -168,24 +180,23 @@ export function VideoPlayback({ report, routeId }: { report: ResultsReport; rout
               <DataCell mono={false} className="whitespace-nowrap">
                 {labels.ladder(row.ladder)}
               </DataCell>
-              <DataCell numeric>
-                {pair(
-                  fmt.fixed(row.throughput.bufferingPercent.hls, 1),
-                  fmt.fixed(row.throughput.bufferingPercent.dash, 1),
-                )}
-              </DataCell>
-              <DataCell numeric>
-                {pair(
-                  fmt.fixed(row.throughput.stallSec.hls, 1),
-                  fmt.fixed(row.throughput.stallSec.dash, 1),
-                )}
-              </DataCell>
-              <DataCell numeric>
-                {pair(fmt.fixed(row.throughput.vmaf.hls), fmt.fixed(row.throughput.vmaf.dash))}
-              </DataCell>
-              <DataCell numeric last>
-                {pair(fmt.fixed(row.buffer.vmaf.hls), fmt.fixed(row.buffer.vmaf.dash))}
-              </DataCell>
+              {VARIABLE_RULES.flatMap((rule) => [
+                <DataCell key={`${rule}-buffering`} numeric>
+                  {pair(
+                    fmt.fixed(row[rule].bufferingPercent.hls, 1),
+                    fmt.fixed(row[rule].bufferingPercent.dash, 1),
+                  )}
+                </DataCell>,
+                <DataCell key={`${rule}-stall`} numeric>
+                  {pair(
+                    fmt.fixed(row[rule].stallSec.hls, 1),
+                    fmt.fixed(row[rule].stallSec.dash, 1),
+                  )}
+                </DataCell>,
+                <DataCell key={`${rule}-vmaf`} numeric>
+                  {pair(fmt.fixed(row[rule].vmaf.hls), fmt.fixed(row[rule].vmaf.dash))}
+                </DataCell>,
+              ])}
             </DataRow>
           ))}
         </DataTable>

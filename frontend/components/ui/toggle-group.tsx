@@ -5,7 +5,10 @@ import { ToggleGroup as ToggleGroupPrimitive } from "radix-ui";
 
 import { cn } from "@/lib/utils";
 
-/** The one segmented control: a row of mutually exclusive options. */
+/**
+ * The one segmented control: a row of mutually exclusive options. On a narrow screen the options
+ * wrap onto a second line rather than run past the edge.
+ */
 function ToggleGroup({
   className,
   ...props
@@ -14,7 +17,7 @@ function ToggleGroup({
     <ToggleGroupPrimitive.Root
       data-slot="toggle-group"
       className={cn(
-        "inline-flex w-fit items-center rounded-md border bg-muted/50 p-0.5",
+        "inline-flex w-fit max-w-full flex-wrap items-center rounded-md border bg-muted/50 p-0.5",
         className,
       )}
       {...props}

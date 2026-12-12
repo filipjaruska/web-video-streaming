@@ -68,12 +68,25 @@ function pivotRungRows(rows: AnalysisTreeNode[]) {
   return { table: { rungs, measures, cells }, rest };
 }
 
+/** A value that reads as a sentence rather than a figure, a path or an identifier. */
+function isSentence(value: string): boolean {
+  return value.length > 40 && value.trim().split(/\s+/).length >= 6;
+}
+
 function LeafRow({ node }: { node: AnalysisTreeNode }) {
+  const value = formatValue(node.value ?? "");
   return (
     <div className="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] gap-4 px-2 py-1.5 text-sm odd:bg-muted/40">
       <span className="text-foreground/75">{node.label}</span>
-      <span className="font-mono text-xs leading-5 break-all text-foreground tabular">
-        {formatValue(node.value ?? "")}
+      {/* Long paths and hashes may break anywhere to fit; words break only between words. */}
+      <span
+        className={
+          isSentence(value)
+            ? "text-sm leading-5 text-foreground"
+            : "font-mono text-xs leading-5 [overflow-wrap:anywhere] text-foreground tabular"
+        }
+      >
+        {value}
       </span>
     </div>
   );

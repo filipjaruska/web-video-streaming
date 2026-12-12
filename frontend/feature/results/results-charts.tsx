@@ -23,6 +23,7 @@ import { ChartTooltipBox } from "@/components/chart-tooltip-box";
 import { ChartContainer, ChartTooltip, type ChartConfig } from "@/components/ui/chart";
 import { useFormat, useLabels } from "@/hooks/useFormat";
 import { ladderColor } from "@/lib/analysisFormat";
+import { niceTicks } from "@/lib/chartScale";
 import type {
   ContentRow,
   SavingPoint,
@@ -36,6 +37,71 @@ export function videoColor(index: number): string {
 }
 
 const AXIS = { tickLine: false, axisLine: false, tickMargin: 8, fontSize: 12 } as const;
+
+/** Where a point's name goes: beside it on one side, and nudged up or down off a neighbour's. */
+interface LabelPlacement {
+  side: "left" | "right";
+  dy: number;
+}
+
+/**
+ * Places the names of a few scattered points. A name goes on the side with room, away from the
+ * plot's right edge, and two names on the same side whose points are close in height are pushed
+ * apart vertically, so no name runs over another.
+ */
+function placeLabels(
+  points: Array<{ x: number; y: number }>,
+  xMax: number,
+  yRange: number,
+): LabelPlacement[] {
+  const placements: LabelPlacement[] = points.map((point) => ({
+    side: point.x > xMax * 0.6 ? "left" : "right",
+    dy: 0,
+  }));
+  points.forEach((point, index) => {
+    points.forEach((other, otherIndex) => {
+      const close =
+        otherIndex !== index &&
+        placements[otherIndex].side === placements[index].side &&
+        Math.abs(other.x - point.x) < xMax * 0.35 &&
+        Math.abs(other.y - point.y) < yRange * 0.08;
+      if (close) {
+        placements[index].dy = point.y >= other.y ? -7 : 9;
+      }
+    });
+  });
+  return placements;
+}
+
+/**
+ * A point's name as one line of text, never wrapped. Recharts' own label wraps to the width of
+ * the dot it belongs to, which breaks a title over three or four lines.
+ */
+function pointLabel(placement: LabelPlacement) {
+  return function PointLabel(props: {
+    x?: number | string;
+    y?: number | string;
+    width?: number | string;
+    height?: number | string;
+    value?: unknown;
+  }) {
+    const x = Number(props.x ?? 0) + Number(props.width ?? 0) / 2;
+    const y = Number(props.y ?? 0) + Number(props.height ?? 0) / 2;
+    const left = placement.side === "left";
+    return (
+      <text
+        x={left ? x - 9 : x + 9}
+        y={y + placement.dy}
+        dy={4}
+        textAnchor={left ? "end" : "start"}
+        fontSize={11}
+        fill="var(--foreground)"
+      >
+        {typeof props.value === "string" || typeof props.value === "number" ? props.value : ""}
+      </text>
+    );
+  };
+}
 
 // Tooltips are mounted by Recharts as components of their own, so they may use hooks.
 function NamedPointTooltip({ active, payload }: TooltipContentProps) {
@@ -97,6 +163,11 @@ export function SiTiPlaneChart({ rows }: { rows: ContentRow[] }) {
       : [],
   );
   const config: ChartConfig = { si: { label: "SI" }, ti: { label: "TI" } };
+  const placements = placeLabels(
+    points.map((point) => ({ x: point.si, y: point.ti })),
+    120,
+    60,
+  );
   return (
     <ChartContainer config={config} className="aspect-auto h-80 w-full">
       <ScatterChart margin={{ top: 12, right: 16, bottom: 20, left: 4 }}>
@@ -136,7 +207,7 @@ export function SiTiPlaneChart({ rows }: { rows: ContentRow[] }) {
         />
         <ZAxis range={[90, 90]} />
         <ChartTooltip content={NamedPointTooltip} />
-        {points.map((point) => (
+        {points.map((point, index) => (
           <Scatter
             key={point.title}
             name={point.title}
@@ -144,7 +215,7 @@ export function SiTiPlaneChart({ rows }: { rows: ContentRow[] }) {
             fill={videoColor(point.index)}
             isAnimationActive={false}
           >
-            <LabelList dataKey="title" position="right" fontSize={11} fill="var(--foreground)" />
+            <LabelList dataKey="title" content={pointLabel(placements[index])} />
           </Scatter>
         ))}
       </ScatterChart>
@@ -172,6 +243,18 @@ export function SavingsChart({ points }: { points: SavingPoint[] }) {
       { label: labels.ladder(ladder), color: ladderColor(ladder) },
     ]),
   );
+  // Each video is named once, beside its animation-optimised point, the higher of its two.
+  const named = series.find(({ ladder }) => ladder === "animation")?.data ?? [];
+  const tiMax = Math.max(1, ...points.map((point) => point.tiMean ?? 0));
+  const savingAxis = niceTicks(
+    Math.min(0, ...series.flatMap(({ data }) => data.map((point) => point.saving))),
+    Math.max(0, ...series.flatMap(({ data }) => data.map((point) => point.saving))),
+  );
+  const placements = placeLabels(
+    named.map((point) => ({ x: point.ti, y: point.saving })),
+    tiMax,
+    savingAxis.domain[1] - savingAxis.domain[0],
+  );
   return (
     <ChartContainer config={config} className="aspect-auto h-80 w-full">
       <ScatterChart margin={{ top: 12, right: 24, bottom: 20, left: 4 }}>
@@ -183,7 +266,16 @@ export function SavingsChart({ points }: { points: SavingPoint[] }) {
           {...AXIS}
           label={{ value: common("meanTi"), position: "insideBottom", offset: -12, fontSize: 12 }}
         />
-        <YAxis type="number" dataKey="saving" name={t("saving")} unit=" %" width={52} {...AXIS} />
+        <YAxis
+          type="number"
+          dataKey="saving"
+          name={t("saving")}
+          unit=" %"
+          width={52}
+          domain={savingAxis.domain}
+          ticks={savingAxis.ticks}
+          {...AXIS}
+        />
         <ZAxis range={[80, 80]} />
         <ChartTooltip content={NamedPointTooltip} />
         <Legend verticalAlign="top" height={28} iconType="circle" wrapperStyle={{ fontSize: 12 }} />
@@ -198,9 +290,9 @@ export function SavingsChart({ points }: { points: SavingPoint[] }) {
             {ladder === "animation" && (
               <LabelList
                 dataKey="title"
-                position="top"
-                fontSize={11}
-                fill="var(--muted-foreground)"
+                content={(
+                  props: { index?: number } & Parameters<ReturnType<typeof pointLabel>>[0],
+                ) => pointLabel(placements[props.index ?? 0] ?? { side: "right", dy: 0 })(props)}
               />
             )}
           </Scatter>
@@ -234,6 +326,11 @@ export function TuningByCrfChart({
   const config: ChartConfig = Object.fromEntries(
     series.map((item, index) => [item.routeId, { label: item.title, color: videoColor(index) }]),
   );
+  const values = series.flatMap((item) =>
+    item.points.map((point) => point[metric]).filter((value): value is number => value != null),
+  );
+  const axis = niceTicks(Math.min(0, ...values), Math.max(0, ...values));
+  const digits = axis.ticks.every((tick) => Number.isInteger(tick)) ? 0 : 1;
   return (
     <ChartContainer config={config} className="aspect-auto h-72 w-full">
       <LineChart data={data} margin={{ top: 12, right: 16, bottom: 20, left: 4 }}>
@@ -243,7 +340,13 @@ export function TuningByCrfChart({
           {...AXIS}
           label={{ value: "CRF", position: "insideBottom", offset: -12, fontSize: 12 }}
         />
-        <YAxis width={44} {...AXIS} tickFormatter={(value: number) => fmt.signed(value, 1)} />
+        <YAxis
+          width={44}
+          domain={axis.domain}
+          ticks={axis.ticks}
+          {...AXIS}
+          tickFormatter={(value: number) => fmt.signed(value, digits)}
+        />
         <ReferenceLine y={0} stroke="var(--border)" />
         <ChartTooltip content={CrfTooltip} />
         {series.length > 1 && (

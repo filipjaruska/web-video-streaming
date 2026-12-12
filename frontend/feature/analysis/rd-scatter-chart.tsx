@@ -42,6 +42,9 @@ const chartConfig = {
   h234: { label: "234p", color: "var(--chart-6)" },
 } satisfies ChartConfig;
 
+/** The other setting's samples on a pooled ladder's chart, set back behind the grid's own. */
+const POOLED = "var(--muted-foreground)";
+
 function heightKey(height: number): HeightKey {
   const match = HEIGHT_KEYS.find((h) => h === height);
   return match ? `h${match}` : "h540";
@@ -49,6 +52,24 @@ function heightKey(height: number): HeightKey {
 
 function toMbps(bps: number) {
   return bps / 1_000_000;
+}
+
+const WIDE = "(min-width: 640px)";
+
+/**
+ * Whether the chart has room to name its crossovers. On a phone their labels run into each other,
+ * so only the dashed lines stay; the crossovers are also listed under the ladder's table.
+ */
+function useWide(): boolean {
+  return React.useSyncExternalStore(
+    (onChange) => {
+      const query = window.matchMedia(WIDE);
+      query.addEventListener("change", onChange);
+      return () => query.removeEventListener("change", onChange);
+    },
+    () => window.matchMedia(WIDE).matches,
+    () => true,
+  );
 }
 
 type QualityMetric = "harmonic" | "mean";
@@ -122,12 +143,15 @@ function RdLegend({
   heights,
   showDerived,
   showHull,
+  showPooled,
 }: {
   heights: number[];
   showDerived: boolean;
   showHull: boolean;
+  showPooled: boolean;
 }) {
   const t = useTranslations("RdChart");
+  const common = useTranslations("Common");
   const ordered = HEIGHT_KEYS.filter((h) => heights.includes(h));
 
   return (
@@ -160,6 +184,12 @@ function RdLegend({
             />
           </svg>
           <span>{t("rung")}</span>
+        </div>
+      )}
+      {showPooled && (
+        <div className="flex items-center gap-1.5">
+          <div className="h-2.5 w-2.5 shrink-0 rounded-[2px]" style={{ backgroundColor: POOLED }} />
+          <span>{common("defaultGrid")}</span>
         </div>
       )}
       {ordered.map((height) => {
@@ -207,6 +237,11 @@ function PointTooltip({ active, payload }: TooltipContentProps) {
 interface RdScatterChartProps {
   encodeGrid: EncodeGridPoint[];
   derivedLadder?: DerivedLadderDocument | null;
+  /**
+   * Samples of the other setting that a pooled ladder may also take its rungs from, drawn in grey
+   * behind the grid's own. Without them a rung placed on one of these floats off every dot.
+   */
+  pooledGrid?: EncodeGridPoint[];
   /** Bitrates where the hull hands over between resolutions, keyed `"1080p>720p"`. */
   crossoverBps?: Record<string, number> | null;
   title?: string;
@@ -215,6 +250,7 @@ interface RdScatterChartProps {
 
 export function RdScatterChart({
   encodeGrid,
+  pooledGrid,
   derivedLadder,
   crossoverBps,
   title,
@@ -224,10 +260,16 @@ export function RdScatterChart({
   const common = useTranslations("Common");
   const fmt = useFormat();
   const [metric, setMetric] = React.useState<QualityMetric>("harmonic");
+  const wide = useWide();
 
   const okPoints = React.useMemo(
     () => encodeGrid.filter((p) => !p.error && p.bitrateBps > 0),
     [encodeGrid],
+  );
+
+  const pooledPoints = React.useMemo(
+    () => (pooledGrid ?? []).filter((p) => !p.error && p.bitrateBps > 0),
+    [pooledGrid],
   );
 
   const hullPoints = React.useMemo(
@@ -353,12 +395,13 @@ export function RdScatterChart({
     return <EmptyState title={common("noGrid")}>{t("emptyBody")}</EmptyState>;
   }
 
+  const plotted = [...okPoints, ...pooledPoints];
   const yMin = Math.max(
     0,
-    Math.floor((Math.min(...okPoints.map((p) => qualityOf(p, metric))) - 5) / 10) * 10,
+    Math.floor((Math.min(...plotted.map((p) => qualityOf(p, metric))) - 5) / 10) * 10,
   );
   const presentHeights = byHeight.map(([h]) => h);
-  const xDomain = logDomain(okPoints.map((p) => toMbps(p.bitrateBps)));
+  const xDomain = logDomain(plotted.map((p) => toMbps(p.bitrateBps)));
   const showDerived = derivedByHeight.size > 0;
 
   return (
@@ -445,15 +488,37 @@ export function RdScatterChart({
                 stroke="var(--muted-foreground)"
                 strokeOpacity={0.6}
                 strokeDasharray="4 4"
-                label={{
-                  value: key.replace(">", "→"),
-                  position: index % 2 === 0 ? "insideTopLeft" : "insideBottomRight",
-                  fontSize: 10,
-                  fill: "var(--muted-foreground)",
-                }}
+                label={
+                  wide
+                    ? {
+                        value: key.replace(">", "→"),
+                        position: index % 2 === 0 ? "insideTopLeft" : "insideBottomRight",
+                        fontSize: 10,
+                        fill: "var(--muted-foreground)",
+                      }
+                    : undefined
+                }
               />
             ))}
           <ChartTooltip cursor={false} content={PointTooltip} />
+          {pooledPoints.length > 0 && (
+            <Scatter
+              key="pooled"
+              name="pooled"
+              legendType="none"
+              data={pooledPoints.map((p) => ({
+                mbps: toMbps(p.bitrateBps),
+                vmaf: qualityOf(p, metric),
+                label: `${p.label} · ${common("defaultGrid")}`,
+                crf: p.crf,
+                height: p.height,
+                derived: false,
+              }))}
+              fill={POOLED}
+              fillOpacity={0.5}
+              isAnimationActive={false}
+            />
+          )}
           {/* Drawn first so the markers sit on top of it. */}
           {hullPoints.length > 1 && (
             <Scatter
@@ -509,6 +574,7 @@ export function RdScatterChart({
         heights={presentHeights}
         showDerived={showDerived}
         showHull={hullPoints.length > 1}
+        showPooled={pooledPoints.length > 0}
       />
     </Figure>
   );

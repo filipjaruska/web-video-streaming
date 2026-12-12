@@ -9,10 +9,11 @@ import { cn } from "@/lib/utils";
  */
 export type MetricTone = "neutral" | "good" | "bad";
 
+/** The same green and red the result tables colour a difference with. */
 const TONE_CLASS: Record<MetricTone, string> = {
   neutral: "",
   good: "text-success",
-  bad: "text-warning",
+  bad: "text-destructive",
 };
 
 export function MetricTile({

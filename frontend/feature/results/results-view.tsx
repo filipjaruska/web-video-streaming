@@ -82,6 +82,24 @@ export function ResultsView({ report }: { report: ResultsReport }) {
   );
 }
 
+/**
+ * The ladders whose value is the best in a row, compared at the precision shown. None when all of
+ * them read the same, since then no ladder is better.
+ */
+function bestLadders(
+  values: Record<(typeof LADDERS)[number], number | null>,
+  better: "higher" | "lower",
+  shown: (value: number | null) => string,
+): Set<string> {
+  const present = LADDERS.filter((ladder) => values[ladder] != null);
+  if (new Set(present.map((ladder) => shown(values[ladder]))).size < 2) {
+    return new Set();
+  }
+  const pick = better === "higher" ? Math.max : Math.min;
+  const best = pick(...present.map((ladder) => values[ladder] as number));
+  return new Set(present.filter((ladder) => shown(values[ladder]) === shown(best)));
+}
+
 /** How each scorecard metric is written; its name is the `Results.metric` message. */
 function formatScore(metric: ScoreMetric, value: number | null, fmt: Format["table"]): string {
   switch (metric) {
@@ -142,34 +160,40 @@ function SummarySection({ report }: { report: ResultsReport }) {
                 </tr>
               }
             >
-              {card.rows.map((row, index) => (
-                <Fragment key={`${row.group}-${row.metric}`}>
-                  {row.group !== card.rows[index - 1]?.group && (
-                    <tr>
-                      <th
-                        colSpan={LADDERS.length + 1}
-                        scope="colgroup"
-                        className="pt-3 pb-1 text-left text-xs font-medium"
-                      >
-                        {t(`group.${row.group}`)}
-                      </th>
-                    </tr>
-                  )}
-                  <DataRow>
-                    <DataCell mono={false} className="text-xs">
-                      {t(`metric.${row.metric}`)}
-                      <span className="block text-[11px] leading-3 text-muted-foreground">
-                        {row.better === "higher" ? t("higherBetter") : t("lowerBetter")}
-                      </span>
-                    </DataCell>
-                    {LADDERS.map((ladder) => (
-                      <DataCell key={ladder} numeric>
-                        {formatScore(row.metric, row.values[ladder], fmt)}
+              {card.rows.map((row, index) => {
+                const best = bestLadders(row.values, row.better, (value) =>
+                  formatScore(row.metric, value, fmt),
+                );
+                return (
+                  <Fragment key={`${row.group}-${row.metric}`}>
+                    {row.group !== card.rows[index - 1]?.group && (
+                      <tr>
+                        <th
+                          colSpan={LADDERS.length + 1}
+                          scope="colgroup"
+                          className="pt-3 pb-1 text-left text-xs font-medium"
+                        >
+                          {t(`group.${row.group}`)}
+                        </th>
+                      </tr>
+                    )}
+                    <DataRow>
+                      <DataCell mono={false} className="text-xs">
+                        {t(`metric.${row.metric}`)}
                       </DataCell>
-                    ))}
-                  </DataRow>
-                </Fragment>
-              ))}
+                      {LADDERS.map((ladder) => (
+                        <DataCell
+                          key={ladder}
+                          numeric
+                          className={best.has(ladder) ? "font-semibold text-success" : undefined}
+                        >
+                          {formatScore(row.metric, row.values[ladder], fmt)}
+                        </DataCell>
+                      ))}
+                    </DataRow>
+                  </Fragment>
+                );
+              })}
             </DataTable>
           </Figure>
         ))}

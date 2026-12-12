@@ -476,15 +476,15 @@ function steadyVmaf(
 export interface ProtocolRow {
   routeId: string;
   title: string;
-  ladder: "static" | "animation";
+  ladder: Ladder;
   /** HLS − DASH time-weighted VMAF per profile, for throughput and hybrid. */
   byProfile: Record<NetworkProfile, { throughput: Num; hybrid: Num }>;
 }
 
-/** HLS against DASH for the same ladder, rule and network, per video. */
+/** HLS against DASH for the same ladder, rule and network, per video and ladder. */
 export function protocolRows(videos: VideoData[]): ProtocolRow[] {
   return videos.flatMap((video) =>
-    (["static", "animation"] as const).map((ladder) => ({
+    LADDERS.map((ladder) => ({
       routeId: video.routeId,
       title: video.title,
       ladder,

@@ -157,6 +157,10 @@ export function VideoResults({
               {tunedSamples.length > 0 && (
                 <RdScatterChart
                   encodeGrid={tunedSamples}
+                  pooledGrid={[
+                    ...encodeGrid,
+                    ...animationGrid.filter((point) => point.setting === "default"),
+                  ]}
                   derivedLadder={series?.animationLadder}
                   crossoverBps={series?.animationLadder?.crossoverBps}
                   title={t("animationGridTitle")}

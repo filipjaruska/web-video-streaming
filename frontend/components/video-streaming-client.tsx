@@ -324,6 +324,7 @@ export function VideoStreamingClient({ routeId, mode, poll = false }: VideoStrea
           onPlaybackEvent={onPlaybackEvent}
           runNonce={runNonce}
           onFatalError={handleFatalError}
+          posterUrl={mode === "benchmark" ? undefined : `${apiUrl}/api/videos/${routeId}/thumbnail`}
         />
       ) : (
         <Skeleton className="aspect-video w-full" />

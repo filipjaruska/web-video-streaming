@@ -131,6 +131,19 @@ function rungFlags(variant: DerivedLadderVariant, t: T, fmt: Format): RungFlag[]
   return flags;
 }
 
+/**
+ * A setting of the derivation, such as the base slope or the quality band, written as it is set:
+ * 4 and 88, not 4.00 and 88.00, which would suggest a measured value.
+ */
+function setting(value: number | null | undefined, fmt: Format): string {
+  return value == null
+    ? "—"
+    : value.toLocaleString(fmt.locale === "cs" ? "cs-CZ" : "en-US", {
+        maximumFractionDigits: 2,
+        useGrouping: false,
+      });
+}
+
 /** Which top-rung bound, if any, moved λ off its base slope. */
 function describeLambdaRule(ladder: DerivedLadderDocument, t: T, fmt: Format): string | null {
   if (!ladder.lambdaRule || ladder.lambdaBase == null) {
@@ -138,9 +151,9 @@ function describeLambdaRule(ladder: DerivedLadderDocument, t: T, fmt: Format): s
   }
 
   const values = {
-    base: fmt.number(ladder.lambdaBase),
-    floor: fmt.number(ladder.topRungFloor),
-    ceiling: fmt.number(ladder.topRungCeiling),
+    base: setting(ladder.lambdaBase, fmt),
+    floor: setting(ladder.topRungFloor, fmt),
+    ceiling: setting(ladder.topRungCeiling, fmt),
   };
 
   switch (ladder.lambdaRule) {
@@ -232,15 +245,15 @@ export function DerivedLadderTable({
     }
   }
   if (ladder.qualityFloor != null) {
-    notes.push(t("note.qualityFloor", { floor: fmt.number(ladder.qualityFloor) }));
+    notes.push(t("note.qualityFloor", { floor: setting(ladder.qualityFloor, fmt) }));
   }
   if (ladder.cambiPenaltyWeight) {
-    notes.push(t("note.cambiWeight", { weight: fmt.number(ladder.cambiPenaltyWeight) }));
+    notes.push(t("note.cambiWeight", { weight: setting(ladder.cambiPenaltyWeight, fmt) }));
   }
   if (ladder.cambiLimit) {
     notes.push(
       t(ladder.cambiLimit === "TopRung" ? "note.cambiLimitTop" : "note.cambiLimit720", {
-        limit: fmt.number(ladder.maxPredictedCambi),
+        limit: setting(ladder.maxPredictedCambi, fmt),
       }),
     );
   }
@@ -378,12 +391,15 @@ export function DerivedLadderTable({
           <span className="font-medium text-foreground">{t("crossovers")} </span>
           {crossovers.map(({ key, bps, extrapolated }, index) => {
             const [from, to] = splitCrossoverKey(key);
+            // The separator stays outside the unbreakable span, so the line can wrap at it.
             return (
-              <span key={key} className="whitespace-nowrap">
+              <React.Fragment key={key}>
                 {index > 0 && " · "}
-                {t("crossoverAt", { from, to, rate: fmt.bitrate(bps) })}
-                {extrapolated ? ` ${t("extrapolated")}` : ""}
-              </span>
+                <span className="whitespace-nowrap">
+                  {t("crossoverAt", { from, to, rate: fmt.bitrate(bps) })}
+                  {extrapolated ? ` ${t("extrapolated")}` : ""}
+                </span>
+              </React.Fragment>
             );
           })}
           . {t("crossoversNote")}

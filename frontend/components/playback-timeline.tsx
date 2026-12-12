@@ -11,6 +11,7 @@ import {
   type ChartConfig,
 } from "@/components/ui/chart";
 import { useFormat } from "@/hooks/useFormat";
+import { niceTicks } from "@/lib/chartScale";
 import type { StallInterval, StatsSnapshot, VideoQuality } from "@/types/streaming";
 
 /** How much of the session the timeline keeps in view, seconds. */
@@ -20,6 +21,11 @@ const MIN_SPAN_SEC = 30;
 
 const ACCENT = "var(--chart-1)";
 const NEUTRAL = "var(--muted-foreground)";
+
+/** The rung chart's plot height in pixels (`h-36` less its top margin). */
+const RUNG_CHART_HEIGHT = 138;
+/** The least vertical room, in pixels, between two rung labels on the bitrate axis. */
+const RUNG_LABEL_GAP = 13;
 
 /** Index of the playing rung in the ladder, or -1 when it cannot be matched. */
 export function rungIndex(ladder: readonly VideoQuality[], quality: VideoQuality | null): number {
@@ -186,7 +192,23 @@ export function PlaybackTimeline({
   const offTop = points.some(
     (point) => point.throughput != null && point.throughput > bitrateDomain[1],
   );
-  const bufferTop = Math.max(targetBufferSec * 1.15, ...points.map((point) => point.buffer));
+  const bufferAxis = niceTicks(
+    0,
+    Math.max(targetBufferSec * 1.15, ...points.map((point) => point.buffer)),
+    3,
+  );
+  // On a log axis the low rungs crowd together. A rung is named only where its label clears the
+  // one above by a line's height; its gridline stays either way.
+  const span = Math.log(bitrateDomain[1]) - Math.log(bitrateDomain[0]);
+  const named = new Set<number>();
+  let lastY = -Infinity;
+  for (const mbps of rungsMbps.toReversed()) {
+    const y = ((Math.log(bitrateDomain[1]) - Math.log(mbps)) / span) * RUNG_CHART_HEIGHT;
+    if (y - lastY >= RUNG_LABEL_GAP) {
+      named.add(mbps);
+      lastY = y;
+    }
+  }
 
   const stallAreas = shaded.map((stall) => (
     <ReferenceArea
@@ -234,9 +256,12 @@ export function PlaybackTimeline({
               ticks={rungsMbps.length > 0 || points.length === 0 ? rungsMbps : undefined}
               tickFormatter={(value: number) => {
                 const index = rungsMbps.indexOf(value);
-                return index >= 0 && ladder
-                  ? `${ladder[index].label} ${fmt.toPrecision(value, 3)}`
-                  : fmt.toPrecision(value, 2);
+                if (index >= 0 && ladder) {
+                  return named.has(value)
+                    ? `${ladder[index].label} ${fmt.toPrecision(value, 3)}`
+                    : "";
+                }
+                return fmt.toPrecision(value, 2);
               }}
               interval={0}
               tickLine={false}
@@ -303,12 +328,12 @@ export function PlaybackTimeline({
             {stallAreas}
             {xAxis(true)}
             <YAxis
-              domain={[0, Math.ceil(bufferTop)]}
+              domain={bufferAxis.domain}
+              ticks={bufferAxis.ticks}
               tickLine={false}
               axisLine={false}
               width={76}
               fontSize={11}
-              tickCount={3}
               tickFormatter={(value: number) => `${value} s`}
             />
             <ReferenceLine
