@@ -1,4 +1,4 @@
-import { Fragment } from "react";
+import { Fragment, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
 
 import { EmptyState } from "@/components/empty-state";
@@ -8,24 +8,38 @@ import { Figure } from "@/components/figure";
 import { Section } from "@/components/section";
 import { DataCell, DataHead, DataRow, DataTable } from "@/components/ui/data-table";
 import { useFormat, useLabels } from "@/hooks/useFormat";
-import { NETWORK_PROFILE_CSV_IDS } from "@/lib/benchmark/types";
+import { NETWORK_PROFILE_CSV_IDS, type NetworkProfile } from "@/lib/benchmark/types";
 import type { Format } from "@/lib/localeFormat";
 import {
   HEIGHTS,
+  HYBRID_PROFILES,
   LADDERS,
   PROFILES,
-  type ResultsReport,
+  SESSION_RULES,
+  SETUP_PROFILES,
+  type Delivered,
+  type DirectFigures,
   type FirstSegment,
   type LadderFigures,
   type PerProtocol,
+  type ResultsReport,
   type Rule,
   type ScoreMetric,
+  type ScoreRow,
+  type Versus,
+  type WithMean,
 } from "@/lib/results/report";
 import { pair } from "@/lib/results/format";
+import { cn } from "@/lib/utils";
 
 import { LadderDeliveryFigure } from "./ladder-delivery-figure";
 import { Delta, VideoLink } from "./results-cells";
-import { SavingsChart, SiTiPlaneChart, SteadyStateChart, TuningByCrfChart } from "./results-charts";
+import {
+  RateQualityPanels,
+  SavingsChart,
+  SiTiPlaneChart,
+  TuningByCrfChart,
+} from "./results-charts";
 
 /** The page's sections in order; their titles are the `Results.section` messages. */
 export const RESULT_SECTION_IDS = [
@@ -36,6 +50,7 @@ export const RESULT_SECTION_IDS = [
   "overhead",
   "playback",
   "variable",
+  "setup",
 ] as const;
 
 function csv(label: string, headers: string[], rows: Array<Array<string | number | null>>) {
@@ -78,6 +93,7 @@ export function ResultsView({ report }: { report: ResultsReport }) {
       <OverheadSection report={report} />
       <PlaybackSection report={report} />
       <VariableSection report={report} />
+      <SetupSection report={report} />
     </div>
   );
 }
@@ -104,6 +120,7 @@ function bestLadders(
 function formatScore(metric: ScoreMetric, value: number | null, fmt: Format["table"]): string {
   switch (metric) {
     case "bdRate":
+    case "bdRateVsDynamic":
       return fmt.signed(value);
     case "bitrate":
       return fmt.mbps(value);
@@ -114,6 +131,37 @@ function formatScore(metric: ScoreMetric, value: number | null, fmt: Format["tab
     default:
       return fmt.fixed(value);
   }
+}
+
+/** A change in percent without decimals, as "−33 %". */
+function percentText(value: number | null, fmt: Format["table"]): string {
+  return value == null ? fmt.signed(value) : `${fmt.signed(value, 0)} %`;
+}
+
+/** The second figure of a summary cell, beside or under its value; nothing where it has none. */
+function ScoreSecondaryText({
+  secondary,
+  ladder,
+}: {
+  secondary: ScoreRow["secondary"];
+  ladder: (typeof LADDERS)[number];
+}) {
+  const t = useTranslations("Results");
+  const fmt = useFormat().table;
+  const value = secondary?.values[ladder];
+  if (!secondary || value == null) {
+    return null;
+  }
+  return secondary.kind === "dataVsStatic" ? (
+    <span className="text-muted-foreground">
+      {" · "}
+      {t("summary.dataVsStatic", { value: percentText(value, fmt) })}
+    </span>
+  ) : (
+    <span className="block whitespace-normal text-muted-foreground">
+      {t("summary.withoutDefaultGrid", { value: fmt.multiple(value) })}
+    </span>
+  );
 }
 
 function SummarySection({ report }: { report: ResultsReport }) {
@@ -127,7 +175,19 @@ function SummarySection({ report }: { report: ResultsReport }) {
       description={t("summary.description")}
       actions={csv(
         "summary",
-        ["video", "group", "metric", "better", "static", "content_adaptive", "animation_optimised"],
+        [
+          "video",
+          "group",
+          "metric",
+          "better",
+          "static",
+          "content_adaptive",
+          "animation_optimised",
+          "secondary",
+          "secondary_static",
+          "secondary_content_adaptive",
+          "secondary_animation_optimised",
+        ],
         report.scorecards.flatMap((card) =>
           card.rows.map((row) => [
             card.title,
@@ -137,6 +197,10 @@ function SummarySection({ report }: { report: ResultsReport }) {
             row.values.static,
             row.values.dynamic,
             row.values.animation,
+            row.secondary?.kind ?? null,
+            row.secondary?.values.static ?? null,
+            row.secondary?.values.dynamic ?? null,
+            row.secondary?.values.animation ?? null,
           ]),
         ),
       )}
@@ -161,9 +225,11 @@ function SummarySection({ report }: { report: ResultsReport }) {
               }
             >
               {card.rows.map((row, index) => {
-                const best = bestLadders(row.values, row.better, (value) =>
-                  formatScore(row.metric, value, fmt),
-                );
+                const best = row.better
+                  ? bestLadders(row.values, row.better, (value) =>
+                      formatScore(row.metric, value, fmt),
+                    )
+                  : new Set<string>();
                 return (
                   <Fragment key={`${row.group}-${row.metric}`}>
                     {row.group !== card.rows[index - 1]?.group && (
@@ -182,12 +248,13 @@ function SummarySection({ report }: { report: ResultsReport }) {
                         {t(`metric.${row.metric}`)}
                       </DataCell>
                       {LADDERS.map((ladder) => (
-                        <DataCell
-                          key={ladder}
-                          numeric
-                          className={best.has(ladder) ? "font-semibold text-success" : undefined}
-                        >
-                          {formatScore(row.metric, row.values[ladder], fmt)}
+                        <DataCell key={ladder} numeric>
+                          <span
+                            className={best.has(ladder) ? "font-semibold text-success" : undefined}
+                          >
+                            {formatScore(row.metric, row.values[ladder], fmt)}
+                          </span>
+                          <ScoreSecondaryText secondary={row.secondary} ladder={ladder} />
                         </DataCell>
                       ))}
                     </DataRow>
@@ -321,10 +388,10 @@ function ContentSection({ report }: { report: ResultsReport }) {
   );
 }
 
-function ladderCells(figures: LadderFigures | null) {
+function ladderCells(figures: LadderFigures | null, columns = 3) {
   if (figures?.error) {
     return (
-      <DataCell colSpan={3} className="text-muted-foreground">
+      <DataCell colSpan={columns} className="text-muted-foreground">
         {figures.error}
       </DataCell>
     );
@@ -344,9 +411,26 @@ function ladderCells(figures: LadderFigures | null) {
   );
 }
 
+/** The direct comparison's figures, then the VMAF range both ladders cover, which it is taken over. */
+function directCells(figures: DirectFigures | null, fmt: Format["table"]) {
+  return (
+    <>
+      {ladderCells(figures, 4)}
+      {!figures?.error && (
+        <DataCell numeric>
+          {figures?.overlapLowVmaf == null || figures.overlapHighVmaf == null
+            ? "—"
+            : `${fmt.fixed(figures.overlapLowVmaf, 1)}–${fmt.fixed(figures.overlapHighVmaf, 1)}`}
+        </DataCell>
+      )}
+    </>
+  );
+}
+
 function LadderSection({ report }: { report: ResultsReport }) {
   const t = useTranslations("Results");
   const common = useTranslations("Common");
+  const fmt = useFormat().table;
   const labels = useLabels();
   return (
     <Section id="ladders" title={t("section.ladders")}>
@@ -367,6 +451,11 @@ function LadderSection({ report }: { report: ResultsReport }) {
             "ao_bd_rate",
             "ao_bd_rate_vmaf60",
             "ao_bd_vmaf",
+            "ao_vs_ca_bd_rate",
+            "ao_vs_ca_bd_rate_vmaf60",
+            "ao_vs_ca_bd_vmaf",
+            "ao_vs_ca_overlap_low_vmaf",
+            "ao_vs_ca_overlap_high_vmaf",
           ],
           report.ladders.map((row) => [
             row.title,
@@ -379,10 +468,16 @@ function LadderSection({ report }: { report: ResultsReport }) {
             row.ladders.animation?.bdRate ?? null,
             row.ladders.animation?.bdRateHighBand ?? null,
             row.ladders.animation?.bdVmaf ?? null,
+            row.animationVsDynamic?.bdRate ?? null,
+            row.animationVsDynamic?.bdRateHighBand ?? null,
+            row.animationVsDynamic?.bdVmaf ?? null,
+            row.animationVsDynamic?.overlapLowVmaf ?? null,
+            row.animationVsDynamic?.overlapHighVmaf ?? null,
           ]),
         )}
       >
         <DataTable
+          className={TIGHT}
           head={
             <>
               <tr>
@@ -396,19 +491,25 @@ function LadderSection({ report }: { report: ResultsReport }) {
                 <DataHead colSpan={3} className="border-b text-center">
                   {t("ladders.minusStatic", { ladder: labels.ladder("animation") })}
                 </DataHead>
+                <DataHead colSpan={4} className="border-b text-center">
+                  {t("ladders.minusDynamic", { ladder: labels.ladder("animation") })}
+                </DataHead>
               </tr>
               <tr className="border-b border-foreground/20">
-                {["dynamic", "animation"].flatMap((ladder) => [
-                  <DataHead key={`${ladder}-full`} numeric className="whitespace-normal">
+                {["dynamic", "animation", "direct"].flatMap((group) => [
+                  <DataHead key={`${group}-full`} numeric className="whitespace-normal">
                     {t("ladders.bdRate")}
                   </DataHead>,
-                  <DataHead key={`${ladder}-60`} numeric className="whitespace-normal">
+                  <DataHead key={`${group}-60`} numeric className="whitespace-normal">
                     {t("ladders.bdRate60")}
                   </DataHead>,
-                  <DataHead key={`${ladder}-vmaf`} numeric className="whitespace-normal">
+                  <DataHead key={`${group}-vmaf`} numeric className="whitespace-normal">
                     {t("ladders.bdVmaf")}
                   </DataHead>,
                 ])}
+                <DataHead numeric className="whitespace-normal">
+                  {t("ladders.overlap")}
+                </DataHead>
               </tr>
             </>
           }
@@ -425,6 +526,7 @@ function LadderSection({ report }: { report: ResultsReport }) {
               </DataCell>
               {ladderCells(row.ladders.dynamic)}
               {ladderCells(row.ladders.animation)}
+              {directCells(row.animationVsDynamic, fmt)}
             </DataRow>
           ))}
         </DataTable>
@@ -564,6 +666,9 @@ function OverheadSection({ report }: { report: ResultsReport }) {
             "tuned_grid_x",
             "ladder_encode_package_x",
             "production_path_x",
+            "without_default_grid_estimate_x",
+            "animation_rungs_tuned",
+            "animation_rungs",
           ],
           report.overhead.map((row) => [
             row.title,
@@ -573,6 +678,9 @@ function OverheadSection({ report }: { report: ResultsReport }) {
             row.tunedGrid,
             row.ladderEncode,
             row.productionPath,
+            row.withoutDefaultGrid,
+            row.tunedRungs?.tuned ?? null,
+            row.tunedRungs?.total ?? null,
           ]),
         )}
       >
@@ -585,6 +693,12 @@ function OverheadSection({ report }: { report: ResultsReport }) {
               <DataHead numeric>{common("tunedGrid")}</DataHead>
               <DataHead numeric>{common("ladderEncode")}</DataHead>
               <DataHead numeric>{common("productionPath")}</DataHead>
+              <DataHead numeric className="whitespace-normal">
+                {t("overhead.withoutDefaultGrid")}
+              </DataHead>
+              <DataHead numeric className="whitespace-normal">
+                {t("overhead.tunedRungs")}
+              </DataHead>
             </tr>
           }
         >
@@ -601,6 +715,12 @@ function OverheadSection({ report }: { report: ResultsReport }) {
               <DataCell numeric>{fmt.multiple(row.ladderEncode)}</DataCell>
               <DataCell numeric className="font-semibold">
                 {fmt.multiple(row.productionPath)}
+              </DataCell>
+              <DataCell numeric>{fmt.multiple(row.withoutDefaultGrid)}</DataCell>
+              <DataCell numeric>
+                {row.tunedRungs
+                  ? common("of", { done: row.tunedRungs.tuned, total: row.tunedRungs.total })
+                  : "—"}
               </DataCell>
             </DataRow>
           ))}
@@ -769,11 +889,41 @@ function PlaybackSection({ report }: { report: ResultsReport }) {
       </Figure>
 
       <Figure
-        title={t("playback.steadyTitle")}
-        description={t("playback.steadyDescription")}
-        note={t("playback.steadyNote")}
+        title={t("playback.rateTitle")}
+        description={t("playback.rateDescription")}
+        note={t("playback.rateNote")}
+        actions={csv(
+          "rate-quality",
+          ["video", "ladder", "point", "network", "abr_rule", "bitrate_bps", "vmaf_harmonic"],
+          report.rateQuality.flatMap((panel) => [
+            ...LADDERS.flatMap((ladder) =>
+              panel.curves[ladder].map((point) => [
+                panel.title,
+                ladder,
+                point.label,
+                null,
+                null,
+                point.bitrateBps,
+                point.vmaf,
+              ]),
+            ),
+            ...SETUP_PROFILES.flatMap((profile) =>
+              SESSION_RULES.flatMap((rule) =>
+                LADDERS.map((ladder) => [
+                  panel.title,
+                  ladder,
+                  "session",
+                  NETWORK_PROFILE_CSV_IDS[profile],
+                  rule,
+                  panel.sessions[profile][rule][ladder].bitrateBps,
+                  panel.sessions[profile][rule][ladder].vmaf,
+                ]),
+              ),
+            ),
+          ]),
+        )}
       >
-        <SteadyStateChart points={report.steadyState} />
+        <RateQualityPanels panels={report.rateQuality} />
       </Figure>
     </Section>
   );
@@ -841,7 +991,7 @@ function VariableSection({ report }: { report: ResultsReport }) {
         )}
       >
         <DataTable
-          className="[&_td]:px-2 [&_td:first-child]:pl-0 [&_td:last-child]:pr-0 [&_th]:px-2 [&_th:first-child]:pl-0 [&_th:last-child]:pr-0"
+          className={TIGHT}
           head={
             <>
               <tr>
@@ -890,6 +1040,339 @@ function VariableSection({ report }: { report: ResultsReport }) {
               ])}
             </DataRow>
           ))}
+        </DataTable>
+      </Figure>
+    </Section>
+  );
+}
+
+// —— From ladder to setup ———————————————————————————————————————————————————
+
+/** Narrower cell padding, for the wide tables with three groups of columns. */
+const TIGHT =
+  "[&_td]:px-2 [&_td:first-child]:pl-0 [&_td:last-child]:pr-0 [&_th]:px-2 [&_th:first-child]:pl-0 [&_th:last-child]:pr-0";
+
+/** "VMAF @ Mb/s", and the stalled seconds after it where the table shows them. */
+function deliveredText(cell: Delivered, fmt: Format["table"], withStall: boolean): string {
+  const text = `${fmt.fixed(cell.vmaf, 1)} @ ${fmt.mbps(cell.bitrateBps)}`;
+  return withStall ? `${text} · ${fmt.fixed(cell.stallSec, 1)} s` : text;
+}
+
+/** VMAF points and the change in data, as "+1.2 / −7 %". */
+function VersusText({ value }: { value: Versus }) {
+  const fmt = useFormat().table;
+  return (
+    <>
+      <Delta value={value.vmaf} better="higher" digits={1} /> /{" "}
+      {percentText(value.dataPercent, fmt)}
+    </>
+  );
+}
+
+/** A setup table's body: a row per video, then the mean over them when there is more than one. */
+function RowsWithMean<T>({
+  data,
+  cells,
+}: {
+  data: WithMean<T>;
+  cells: (figures: T) => ReactNode[];
+}) {
+  const common = useTranslations("Common");
+  return (
+    <>
+      {data.rows.map((row) => (
+        <DataRow key={row.routeId}>
+          <DataCell mono={false}>
+            <VideoLink routeId={row.routeId} title={row.title} />
+          </DataCell>
+          {cells(row.figures)}
+        </DataRow>
+      ))}
+      {data.mean && data.rows.length > 1 && (
+        <DataRow className="border-t border-t-foreground/20 font-semibold">
+          <DataCell mono={false}>{common("mean")}</DataCell>
+          {cells(data.mean)}
+        </DataRow>
+      )}
+    </>
+  );
+}
+
+/**
+ * A setup table's body grouped by network: each video, then the mean over them when there is more
+ * than one, with a rule between the networks.
+ */
+function NetworkRows<T, P extends NetworkProfile>({
+  data,
+  profiles,
+  cells,
+}: {
+  data: WithMean<Record<P, T>>;
+  profiles: readonly P[];
+  cells: (figures: T, profile: P) => ReactNode[];
+}) {
+  const common = useTranslations("Common");
+  const labels = useLabels();
+  return profiles.flatMap((profile, group) => {
+    const rows = [
+      ...data.rows.map((row) => ({
+        key: row.routeId,
+        name: <VideoLink routeId={row.routeId} title={row.title} />,
+        figures: row.figures[profile],
+        mean: false,
+      })),
+      ...(data.mean && data.rows.length > 1
+        ? [{ key: "mean", name: common("mean"), figures: data.mean[profile], mean: true }]
+        : []),
+    ];
+    return rows.map((row, index) => (
+      <DataRow
+        key={`${profile}-${row.key}`}
+        className={cn(
+          row.mean && "border-t border-t-foreground/20 font-semibold",
+          index === rows.length - 1 && group < profiles.length - 1 && "border-b-foreground/20",
+        )}
+      >
+        <DataCell mono={false} className="font-medium">
+          {index === 0 ? labels.profile(profile) : ""}
+        </DataCell>
+        <DataCell mono={false}>{row.name}</DataCell>
+        {cells(row.figures, profile)}
+      </DataRow>
+    ));
+  });
+}
+
+/** The columns of the recommended-setup table; their names are `Results.setup.column` messages. */
+const SETUP_COLUMNS = [
+  "staticThroughput",
+  "dynamicThroughput",
+  "animationHybrid",
+  "vsStatic",
+  "vsDynamic",
+] as const;
+
+/** CSV rows for a setup table: each video, then the mean, one line per network. */
+function csvWithMean<T, P extends NetworkProfile>(
+  data: WithMean<Record<P, T>>,
+  profiles: readonly P[],
+  values: (figures: T) => Array<number | null>,
+): Array<Array<string | number | null>> {
+  const rows = [
+    ...data.rows.map((row) => ({ title: row.title, figures: row.figures })),
+    ...(data.mean ? [{ title: "mean", figures: data.mean }] : []),
+  ];
+  return rows.flatMap((row) =>
+    profiles.map((profile) => [
+      row.title,
+      NETWORK_PROFILE_CSV_IDS[profile],
+      ...values(row.figures[profile]),
+    ]),
+  );
+}
+
+function deliveredCsv(cell: Delivered): Array<number | null> {
+  return [cell.vmaf, cell.bitrateBps, cell.stallSec];
+}
+
+function versusCsv(value: Versus): Array<number | null> {
+  return [value.vmaf, value.dataPercent];
+}
+
+function SetupSection({ report }: { report: ResultsReport }) {
+  const t = useTranslations("Results");
+  const common = useTranslations("Common");
+  const fmt = useFormat().table;
+  const labels = useLabels();
+  return (
+    <Section id="setup" title={t("section.setup")} description={t("setup.description")}>
+      <Figure
+        title={t("setup.ordinaryTitle")}
+        description={t("setup.ordinaryDescription")}
+        note={t("setup.ordinaryNote")}
+        actions={csv(
+          "ordinary-player",
+          [
+            "video",
+            "network",
+            ...LADDERS.flatMap((ladder) => [
+              `${ladder}_vmaf`,
+              `${ladder}_bitrate_bps`,
+              `${ladder}_stall_s`,
+            ]),
+            "ao_minus_ca_vmaf",
+            "ao_vs_ca_data_percent",
+            "ao_minus_static_vmaf",
+            "ao_vs_static_data_percent",
+          ],
+          csvWithMean(report.ordinaryPlayer, SETUP_PROFILES, (figures) => [
+            ...LADDERS.flatMap((ladder) => deliveredCsv(figures.ladders[ladder])),
+            ...versusCsv(figures.animationVsDynamic),
+            ...versusCsv(figures.animationVsStatic),
+          ]),
+        )}
+      >
+        <DataTable
+          head={
+            <tr className="border-b border-foreground/20">
+              <DataHead>{common("network")}</DataHead>
+              <DataHead>{common("video")}</DataHead>
+              {LADDERS.map((ladder) => (
+                <DataHead key={ladder} numeric className="whitespace-normal">
+                  {labels.ladder(ladder)}
+                </DataHead>
+              ))}
+              <DataHead numeric className="whitespace-normal">
+                {t("setup.againstDynamic")}
+              </DataHead>
+              <DataHead numeric className="whitespace-normal">
+                {t("setup.againstStatic")}
+              </DataHead>
+            </tr>
+          }
+        >
+          <NetworkRows
+            data={report.ordinaryPlayer}
+            profiles={SETUP_PROFILES}
+            cells={(figures, profile) => [
+              ...LADDERS.map((ladder) => (
+                <DataCell key={ladder} numeric>
+                  {deliveredText(figures.ladders[ladder], fmt, profile === "variable")}
+                </DataCell>
+              )),
+              <DataCell key="vs-dynamic" numeric>
+                <VersusText value={figures.animationVsDynamic} />
+              </DataCell>,
+              <DataCell key="vs-static" numeric>
+                <VersusText value={figures.animationVsStatic} />
+              </DataCell>,
+            ]}
+          />
+        </DataTable>
+      </Figure>
+
+      <Figure
+        title={t("setup.hybridTitle")}
+        description={t("setup.hybridDescription")}
+        note={t("setup.hybridNote")}
+        actions={csv(
+          "hybrid-effect",
+          [
+            "video",
+            "network",
+            ...LADDERS.flatMap((ladder) => [
+              `${ladder}_hybrid_minus_throughput_vmaf`,
+              `${ladder}_hybrid_vs_throughput_data_percent`,
+            ]),
+          ],
+          csvWithMean(report.hybridEffect, HYBRID_PROFILES, (figures) =>
+            LADDERS.flatMap((ladder) => versusCsv(figures[ladder])),
+          ),
+        )}
+      >
+        <DataTable
+          className={TIGHT}
+          head={
+            <>
+              <tr>
+                <DataHead rowSpan={2}>{common("video")}</DataHead>
+                {HYBRID_PROFILES.map((profile) => (
+                  <DataHead key={profile} colSpan={LADDERS.length} className="border-b text-center">
+                    {labels.profile(profile)}
+                  </DataHead>
+                ))}
+              </tr>
+              <tr className="border-b border-foreground/20">
+                {HYBRID_PROFILES.flatMap((profile) =>
+                  LADDERS.map((ladder) => (
+                    <DataHead key={`${profile}-${ladder}`} numeric className="whitespace-normal">
+                      {labels.ladder(ladder)}
+                    </DataHead>
+                  )),
+                )}
+              </tr>
+            </>
+          }
+        >
+          <RowsWithMean
+            data={report.hybridEffect}
+            cells={(figures) =>
+              HYBRID_PROFILES.flatMap((profile) =>
+                LADDERS.map((ladder) => (
+                  <DataCell key={`${profile}-${ladder}`} numeric>
+                    <VersusText value={figures[profile][ladder]} />
+                  </DataCell>
+                )),
+              )
+            }
+          />
+        </DataTable>
+      </Figure>
+
+      <Figure
+        title={t("setup.recommendedTitle")}
+        description={t("setup.recommendedDescription")}
+        note={t("setup.recommendedNote")}
+        actions={csv(
+          "recommended-setup",
+          [
+            "video",
+            "network",
+            "static_throughput_vmaf",
+            "static_throughput_bitrate_bps",
+            "static_throughput_stall_s",
+            "ca_throughput_vmaf",
+            "ca_throughput_bitrate_bps",
+            "ca_throughput_stall_s",
+            "ao_hybrid_vmaf",
+            "ao_hybrid_bitrate_bps",
+            "ao_hybrid_stall_s",
+            "vs_static_throughput_vmaf",
+            "vs_static_throughput_data_percent",
+            "vs_ca_throughput_vmaf",
+            "vs_ca_throughput_data_percent",
+          ],
+          csvWithMean(report.recommendedSetup, SETUP_PROFILES, (figures) => [
+            ...deliveredCsv(figures.staticThroughput),
+            ...deliveredCsv(figures.dynamicThroughput),
+            ...deliveredCsv(figures.animationHybrid),
+            ...versusCsv(figures.vsStatic),
+            ...versusCsv(figures.vsDynamic),
+          ]),
+        )}
+      >
+        <DataTable
+          head={
+            <tr className="border-b border-foreground/20">
+              <DataHead>{common("network")}</DataHead>
+              <DataHead>{common("video")}</DataHead>
+              {SETUP_COLUMNS.map((column) => (
+                <DataHead key={column} numeric className="whitespace-normal">
+                  {t(`setup.column.${column}`)}
+                </DataHead>
+              ))}
+            </tr>
+          }
+        >
+          <NetworkRows
+            data={report.recommendedSetup}
+            profiles={SETUP_PROFILES}
+            cells={(figures) => [
+              ...(["staticThroughput", "dynamicThroughput", "animationHybrid"] as const).map(
+                (setup) => (
+                  <DataCell key={setup} numeric>
+                    {deliveredText(figures[setup], fmt, true)}
+                  </DataCell>
+                ),
+              ),
+              <DataCell key="vs-static" numeric>
+                <VersusText value={figures.vsStatic} />
+              </DataCell>,
+              <DataCell key="vs-dynamic" numeric>
+                <VersusText value={figures.vsDynamic} />
+              </DataCell>,
+            ]}
+          />
         </DataTable>
       </Figure>
     </Section>

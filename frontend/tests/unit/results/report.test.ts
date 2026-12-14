@@ -5,15 +5,18 @@ import {
   buildResultsReport,
   contentRows,
   firstSegmentRows,
+  hybridEffectRows,
   ladderDeliveryRows,
   ladderPlaybackRows,
   ladderRows,
+  ordinaryPlayerRows,
   overheadRows,
   populationStdDev,
   progressiveRows,
   protocolRows,
+  rateQualityPanels,
+  recommendedSetupRows,
   scorecards,
-  steadyStatePoints,
   tuningByCrf,
   variableRows,
   type ScoreGroup,
@@ -217,6 +220,39 @@ describe("ladder comparison", () => {
       bdVmaf: null,
       error: "no overlap",
     });
+    expect(row.animationVsDynamic).toBeNull();
+  });
+
+  it("reads the animation-optimised ladder against the content-adaptive one with its overlap", () => {
+    const [row] = ladderRows([
+      video({
+        analysis: analysis([
+          transcode("static", {
+            ladderComparison: {
+              ...comparison,
+              animationAgainstDynamic: {
+                ladderKind: "animation",
+                label: "a",
+                bdRatePercent: -50.9,
+                bdRateHighBandPercent: -50.9,
+                bdVmaf: 1.77,
+                overlapLowVmaf: 86.9,
+                overlapHighVmaf: 91.3,
+                points: [point],
+              },
+            },
+          }),
+        ]),
+      }),
+    ]);
+    expect(row.animationVsDynamic).toEqual({
+      bdRate: -50.9,
+      bdRateHighBand: -50.9,
+      bdVmaf: 1.77,
+      overlapLowVmaf: 86.9,
+      overlapHighVmaf: 91.3,
+      error: null,
+    });
   });
 });
 
@@ -283,6 +319,32 @@ describe("computational overhead", () => {
     });
     expect(row.ladderEncode).toBeCloseTo(0.78, 9);
     expect(row.productionPath).toBeCloseTo(49.75, 9);
+    // The production path less the default grid.
+    expect(row.withoutDefaultGrid).toBeCloseTo(25.07, 9);
+    expect(row.tunedRungs).toBeNull();
+  });
+
+  it("counts the animation-optimised rungs that came from the tuned grid", () => {
+    const variant = (setting: "default" | "tuned") => ({
+      label: "x",
+      resolution: "1920x1080",
+      bitrate: "1M",
+      bitrateBps: 1,
+      setting,
+    });
+    const [row] = overheadRows([
+      video({
+        analysis: analysis([
+          transcode("static", {
+            animationLadder: {
+              name: "a",
+              variants: [variant("tuned"), variant("default"), variant("tuned")],
+            },
+          }),
+        ]),
+      }),
+    ]);
+    expect(row.tunedRungs).toEqual({ tuned: 2, total: 3 });
   });
 
   it("leaves out the time a step spent only on the measurement", () => {
@@ -316,16 +378,30 @@ describe("computational overhead", () => {
 });
 
 describe("protocols and ladders in playback", () => {
-  // Two rungs, so the delivered quality follows which one was on screen.
-  const vmafByFormat = (low: number, high: number) => ({
+  // Two rungs, so the delivered quality and bitrate follow which one was on screen.
+  const vmafByFormat = (low: number, high: number, lowRate: number, highRate: number) => ({
     hls: {
       "360p": {
         scores: [],
-        summary: { mean: low, harmonicMean: low, min: low, max: low, height: 360 },
+        summary: {
+          mean: low,
+          harmonicMean: low,
+          min: low,
+          max: low,
+          height: 360,
+          bitrateBps: lowRate,
+        },
       },
       "1080p": {
         scores: [],
-        summary: { mean: high, harmonicMean: high, min: high, max: high, height: 1080 },
+        summary: {
+          mean: high,
+          harmonicMean: high,
+          min: high,
+          max: high,
+          height: 1080,
+          bitrateBps: highRate,
+        },
       },
     },
   });
@@ -349,6 +425,7 @@ describe("protocols and ladders in playback", () => {
     protocol: string,
     upAt = 6,
     networkProfile = "FourG",
+    stall?: { fromMs: number; toMs: number },
   ): BenchmarkTraceDto => ({
     id: `${ladder}-${protocol}-${networkProfile}`,
     transcodeId: `${ladder}-id`,
@@ -360,16 +437,24 @@ describe("protocols and ladders in playback", () => {
     failed: false,
     trace: {
       samples: [0, 2, 4, 6, 8, 10].map((s) => sample(s, s < upAt ? 360 : 1080)),
-      events: [{ kind: "startup", atMs: 1000 }],
+      events: [
+        { kind: "startup", atMs: 1000 },
+        ...(stall
+          ? [
+              { kind: "rebufferStart" as const, atMs: stall.fromMs },
+              { kind: "rebufferEnd" as const, atMs: stall.toMs },
+            ]
+          : []),
+      ],
       durationMs: 13_000,
     },
   });
 
   const data = video({
     analysis: analysis([
-      transcode("static", { vmafByFormat: vmafByFormat(40, 96) }),
-      transcode("dynamic", { vmafByFormat: vmafByFormat(50, 90) }),
-      transcode("animation", { vmafByFormat: vmafByFormat(60, 94) }),
+      transcode("static", { vmafByFormat: vmafByFormat(40, 96, 1e6, 4e6) }),
+      transcode("dynamic", { vmafByFormat: vmafByFormat(50, 90, 0.5e6, 2e6) }),
+      transcode("animation", { vmafByFormat: vmafByFormat(60, 94, 0.5e6, 1e6) }),
     ]),
     benchmarks: benchmarks([
       aggregate({
@@ -402,8 +487,9 @@ describe("protocols and ladders in playback", () => {
         networkProfile: "Variable",
         ladderKind: "dynamic",
         protocol: "dash",
-        rebufferMsMean: 8800,
-        bufferingRatioMean: 0.223,
+        // The trace of this cell is what counts; these stored means are left over from before.
+        rebufferMsMean: 62_000,
+        bufferingRatioMean: 0.9,
       }),
     ]),
     traces: {
@@ -415,7 +501,7 @@ describe("protocols and ladders in playback", () => {
         trace("static", "dash", 8),
         trace("animation", "hls"),
         trace("animation", "dash"),
-        trace("dynamic", "dash", 6, "Variable"),
+        trace("dynamic", "dash", 6, "Variable", { fromMs: 4000, toMs: 12_800 }),
       ],
     },
   });
@@ -431,15 +517,18 @@ describe("protocols and ladders in playback", () => {
     const row = ladderPlaybackRows([data]).find((item) => item.profile === "fourG");
     // Animation (3·60 + 3·94) / 6 = 77 on both; static (68 + 58⅔) / 2.
     expect(row?.byRule.throughput.wholeDelta).toBeCloseTo(77 - (68 + 176 / 3) / 2, 9);
-    expect(row?.byRule.throughput.saving).toBeCloseTo(75, 9);
+    // Bitrate from the traces at each rung's measured rate: static HLS (3·1 + 3·4) / 6 = 2.5 and
+    // DASH (4·1 + 2·4) / 6 = 2 Mb/s, animation (3·0.5 + 3·1) / 6 = 0.75 on both.
+    expect(row?.byRule.throughput.saving).toBeCloseTo((1 - 0.75 / 2.25) * 100, 9);
     // From 6 s: animation 94 on both; static 96 on HLS and (40 + 96 + 96) / 3 on DASH.
     expect(row?.byRule.throughput.steadyDelta).toBeCloseTo(94 - (96 + 232 / 3) / 2, 9);
   });
 
-  it("reports the variable network per protocol: stalls in seconds, quality from the traces", () => {
+  it("reports the variable network per protocol: stalls in seconds, all from the traces", () => {
     const row = variableRows([data]).find((item) => item.ladder === "dynamic");
     expect(row?.throughput.stallSec).toEqual({ hls: null, dash: 8.8 });
-    expect(row?.throughput.bufferingPercent.dash).toBeCloseTo(22.3, 9);
+    // 8.8 s stalled of the 12 s after the first frame.
+    expect(row?.throughput.bufferingPercent.dash).toBeCloseTo((8.8 / 12) * 100, 9);
     // (3·50 + 3·90) / 6.
     expect(row?.throughput.vmaf).toEqual({ hls: null, dash: 70 });
   });
@@ -496,6 +585,7 @@ describe("which ladder wins where", () => {
     opening: number,
     networkProfile = "FourG",
     abrAlgorithm = "throughput",
+    stallMs = 0,
   ): BenchmarkTraceDto => ({
     id: `${ladder}-${protocol}-${networkProfile}`,
     transcodeId: `${ladder}-id`,
@@ -507,7 +597,15 @@ describe("which ladder wins where", () => {
     failed: false,
     trace: {
       samples: [firstSegment(opening), steadySegment(6), steadySegment(12), steadySegment(18)],
-      events: [{ kind: "startup", atMs: 1000 }],
+      events: [
+        { kind: "startup", atMs: 1000 },
+        ...(stallMs > 0
+          ? [
+              { kind: "rebufferStart" as const, atMs: 13_500 },
+              { kind: "rebufferEnd" as const, atMs: 13_500 + stallMs },
+            ]
+          : []),
+      ],
       durationMs: 25_000,
     },
   });
@@ -578,26 +676,10 @@ describe("which ladder wins where", () => {
         timeWeightedVmafMean: 86,
         timeWeightedBitrateBpsMean: 2e6,
       }),
-      ...both({
-        networkProfile: "Variable",
-        abrAlgorithm: "hybrid",
-        rebufferMsMean: 8000,
-        timeWeightedVmafMean: 70,
-      }),
-      ...both({
-        networkProfile: "Variable",
-        abrAlgorithm: "hybrid",
-        ladderKind: "dynamic",
-        rebufferMsMean: 1000,
-        timeWeightedVmafMean: 80,
-      }),
-      ...both({
-        networkProfile: "Variable",
-        abrAlgorithm: "hybrid",
-        ladderKind: "animation",
-        rebufferMsMean: 500,
-        timeWeightedVmafMean: 79.8,
-      }),
+      // Stored means the traces override: a long stall at the end that the trace shows was not one.
+      ...(["static", "dynamic", "animation"] as const).flatMap((ladderKind) =>
+        both({ networkProfile: "Variable", ladderKind, rebufferMsMean: 60_000 }),
+      ),
     ]),
     traces: {
       routeId: "r",
@@ -609,9 +691,15 @@ describe("which ladder wins where", () => {
         run("dynamic", "dash", 1080),
         run("animation", "hls", 1080),
         run("animation", "dash", 1080),
-        ...(["static", "dynamic", "animation"] as const).flatMap((ladder) => [
-          run(ladder, "hls", 432, "Variable", "hybrid"),
-          run(ladder, "dash", 1080, "Variable", "hybrid"),
+        ...(
+          [
+            ["static", 8000],
+            ["dynamic", 1000],
+            ["animation", 500],
+          ] as const
+        ).flatMap(([ladder, stallMs]) => [
+          run(ladder, "hls", 432, "Variable", "throughput", stallMs),
+          run(ladder, "dash", 1080, "Variable", "throughput", stallMs),
         ]),
       ],
     },
@@ -640,12 +728,43 @@ describe("which ladder wins where", () => {
       expect(row("topRung", "cambi")?.values.static).toBe(4);
     });
 
-    it("measures 4G after the first segment, with the bitrate of the whole session", () => {
+    it("reads 4G over the whole session under the throughput rule, from the traces", () => {
       expect(row("fourG", "vmaf")?.values).toEqual({ static: 96, dynamic: 94, animation: 92 });
-      expect(row("fourG", "bitrate")?.values.dynamic).toBe(3.9e6);
+      // Content-adaptive HLS holds 432p (0.4 Mb/s) for 6 s of 24 and 1080p (4 Mb/s) after, DASH
+      // opens on 1080p: ((0.4·6 + 4·18) / 24 + 4) / 2.
+      expect(row("fourG", "bitrate")?.values.dynamic).toBeCloseTo(3.55e6, 3);
     });
 
-    it("reads the variable network from the hybrid rule, both protocols averaged", () => {
+    it("puts beside each derived ladder's quality the data it took against static", () => {
+      const vmaf = row("fourG", "vmaf");
+      const rates = row("fourG", "bitrate")?.values;
+      expect(vmaf?.secondary?.kind).toBe("dataVsStatic");
+      expect(vmaf?.secondary?.values.static).toBeNull();
+      expect(vmaf?.secondary?.values.dynamic).toBeCloseTo(
+        ((rates?.dynamic ?? 0) / (rates?.static ?? 1) - 1) * 100,
+        9,
+      );
+    });
+
+    it("marks a best value only on rows where one direction is better", () => {
+      expect(row("equalQuality", "bdRate")?.better).toBe("lower");
+      expect(row("topRung", "cambi")?.better).toBe("lower");
+      expect(row("variable", "stall")?.better).toBe("lower");
+      expect(row("cost", "cost")?.better).toBe("lower");
+      expect(row("topRung", "vmaf")?.better).toBeNull();
+      expect(row("fourG", "vmaf")?.better).toBeNull();
+      expect(row("fourG", "bitrate")?.better).toBeNull();
+    });
+
+    it("gives the production path an estimate without the default grid", () => {
+      // Both grids 40× plus the animation encode 1×, less the default grid's 20×.
+      expect(row("cost", "cost")?.secondary).toEqual({
+        kind: "withoutDefaultGrid",
+        values: { static: null, dynamic: null, animation: 21 },
+      });
+    });
+
+    it("reads the variable network under the throughput rule, stalls from the traces", () => {
       expect(row("variable", "stall")?.values).toEqual({ static: 8, dynamic: 1, animation: 0.5 });
       // From the traces: the opening sample is 6 s from the next, credited as a seek, so each ladder
       // delivers its top rung.
@@ -720,9 +839,227 @@ describe("which ladder wins where", () => {
     expect(staticRow?.hybrid.stallSec).toEqual({ hls: 3, dash: 3 });
     expect(staticRow?.hybrid.bufferingPercent.hls).toBeCloseTo(3, 9);
   });
-  it("charts both derived ladders against static", () => {
-    const [point] = steadyStatePoints([measured]);
-    expect(point).toMatchObject({ whole: -4, steady: -4, dynamicWhole: -2, dynamicSteady: -2 });
+});
+
+describe("from ladder to setup", () => {
+  // Two rungs per ladder, and every cell holds one of them throughout, so each setup delivers that
+  // rung's quality at that rung's rate.
+  const rungs = (low: [number, number], high: [number, number]) => ({
+    hls: Object.fromEntries(
+      (
+        [
+          ["360p", 360, low],
+          ["1080p", 1080, high],
+        ] as const
+      ).map(([label, height, [vmaf, rate]]) => [
+        label,
+        {
+          scores: [],
+          summary: {
+            mean: vmaf,
+            harmonicMean: vmaf,
+            min: vmaf,
+            max: vmaf,
+            height,
+            bitrateBps: rate,
+          },
+        },
+      ]),
+    ),
+  });
+
+  const held = (
+    ladder: string,
+    protocol: string,
+    networkProfile: string,
+    abrAlgorithm: string,
+    height: number,
+    stallMs = 0,
+  ): BenchmarkTraceDto => ({
+    id: `${ladder}-${protocol}-${networkProfile}-${abrAlgorithm}`,
+    transcodeId: `${ladder}-id`,
+    networkProfile,
+    ladderKind: ladder,
+    protocol,
+    abrAlgorithm,
+    repetition: 1,
+    failed: false,
+    trace: {
+      samples: [0, 2, 4].map((playbackSec) => ({
+        atMs: 1000 + playbackSec * 1000,
+        playbackSec,
+        bufferSec: 6,
+        bandwidthBps: 1,
+        bitrateBps: 1,
+        rungIndex: height === 1080 ? 1 : 0,
+        height,
+        droppedFrames: 0,
+        totalFrames: 1,
+      })),
+      events: [
+        { kind: "startup", atMs: 1000 },
+        ...(stallMs > 0
+          ? [
+              { kind: "rebufferStart" as const, atMs: 2000 },
+              { kind: "rebufferEnd" as const, atMs: 2000 + stallMs },
+            ]
+          : []),
+      ],
+      durationMs: 7000,
+    },
+  });
+
+  /**
+   * The throughput rule holds 1080p on 4G and 360p on 3G and the variable network; the hybrid rule
+   * holds 1080p everywhere. Static stalls 1.5 s on the variable network under the throughput rule.
+   */
+  const setupVideo = (routeId: string, title: string, animationTop: number) =>
+    video({
+      routeId,
+      title,
+      analysis: analysis([
+        transcode("static", {
+          vmafByFormat: rungs([40, 1e6], [90, 8e6]),
+          ladderComparison: {
+            staticPoints: [
+              { label: "1080p", bitrateBps: 8e6, vmafHarmonicMean: 90, vmafMean: 90 },
+              { label: "360p", bitrateBps: 1e6, vmafHarmonicMean: 40, vmafMean: 40 },
+            ],
+            ladders: [
+              {
+                ladderKind: "animation",
+                label: "a",
+                bdRatePercent: -60,
+                overlapLowVmaf: 60,
+                overlapHighVmaf: 90,
+                points: [{ label: "1080p", bitrateBps: 2e6, vmafHarmonicMean: 94, vmafMean: 94 }],
+              },
+            ],
+          },
+        }),
+        transcode("dynamic", { vmafByFormat: rungs([50, 0.8e6], [92, 4e6]) }),
+        transcode("animation", { vmafByFormat: rungs([60, 0.5e6], [animationTop, 2e6]) }),
+      ]),
+      traces: {
+        routeId,
+        schemaVersion: 1,
+        runs: (["static", "dynamic", "animation"] as const).flatMap((ladder) =>
+          (["hls", "dash"] as const).flatMap((protocol) => [
+            held(ladder, protocol, "FourG", "throughput", 1080),
+            held(ladder, protocol, "ThreeG", "throughput", 360),
+            held(ladder, protocol, "Variable", "throughput", 360, ladder === "static" ? 1500 : 0),
+            ...["FourG", "ThreeG", "Variable"].map((profile) =>
+              held(ladder, protocol, profile, "hybrid", 1080),
+            ),
+          ]),
+        ),
+      },
+    });
+
+  const videos = [setupVideo("a", "Frieren", 94), setupVideo("b", "Violet", 90)];
+
+  it("sets every ladder under the throughput rule, the animation-optimised one against each", () => {
+    const { rows, mean } = ordinaryPlayerRows(videos);
+    const fourG = rows[0].figures.fourG;
+    expect(fourG.ladders.static).toEqual({ vmaf: 90, bitrateBps: 8e6, stallSec: 0 });
+    expect(fourG.animationVsDynamic.vmaf).toBeCloseTo(2, 9);
+    expect(fourG.animationVsDynamic.dataPercent).toBeCloseTo(-50, 9);
+    expect(fourG.animationVsStatic.dataPercent).toBeCloseTo(-75, 9);
+    expect(rows[0].figures.threeG.animationVsDynamic.vmaf).toBeCloseTo(10, 9);
+    expect(rows[0].figures.variable.ladders.static.stallSec).toBeCloseTo(1.5, 9);
+    // The mean row averages each difference over the videos: +2 on one and −2 on the other.
+    expect(mean?.fourG.animationVsDynamic.vmaf).toBeCloseTo(0, 9);
+    expect(mean?.fourG.ladders.animation.vmaf).toBeCloseTo(92, 9);
+  });
+
+  it("shows what the hybrid rule adds to each ladder on 3G and the variable network", () => {
+    const { rows, mean } = hybridEffectRows(videos);
+    expect(Object.keys(rows[0].figures)).toEqual(["threeG", "variable"]);
+    expect(rows[0].figures.threeG.static.vmaf).toBeCloseTo(50, 9);
+    expect(rows[0].figures.threeG.static.dataPercent).toBeCloseTo(700, 9);
+    expect(rows[0].figures.variable.animation.dataPercent).toBeCloseTo(300, 9);
+    expect(mean?.threeG.animation.vmaf).toBeCloseTo((34 + 30) / 2, 9);
+  });
+
+  it("sets the recommended setup against the two usually run", () => {
+    const { rows, mean } = recommendedSetupRows(videos);
+    const variable = rows[0].figures.variable;
+    expect(variable.animationHybrid).toEqual({ vmaf: 94, bitrateBps: 2e6, stallSec: 0 });
+    expect(variable.staticThroughput.stallSec).toBeCloseTo(1.5, 9);
+    expect(variable.vsStatic.vmaf).toBeCloseTo(54, 9);
+    expect(variable.vsStatic.dataPercent).toBeCloseTo(100, 9);
+    expect(variable.vsDynamic.vmaf).toBeCloseTo(44, 9);
+    expect(variable.vsDynamic.dataPercent).toBeCloseTo(150, 9);
+    expect(mean?.variable.vsStatic.vmaf).toBeCloseTo(52, 9);
+  });
+
+  it("has no mean without videos", () => {
+    expect(recommendedSetupRows([]).mean).toBeNull();
+  });
+
+  it("draws each ladder's rungs by bitrate, with the session it delivered", () => {
+    const [panel] = rateQualityPanels(videos);
+    expect(panel.curves.static.map((point) => point.label)).toEqual(["360p", "1080p"]);
+    expect(panel.curves.animation).toEqual([{ label: "1080p", bitrateBps: 2e6, vmaf: 94 }]);
+    expect(panel.curves.dynamic).toEqual([]);
+    expect(panel.sessions.variable.hybrid.animation).toEqual({ bitrateBps: 2e6, vmaf: 94 });
+    expect(panel.sessions.threeG.throughput.static).toEqual({ bitrateBps: 1e6, vmaf: 40 });
+  });
+});
+
+describe("a run that waits at the end of the video", () => {
+  // The source lasts 20 s: 20 frames a second apart, the last shown until 20 s.
+  const sourceTarget = source({
+    siti: { si: [], ti: [], timeSec: Array.from({ length: 20 }, (_, index) => index) },
+  });
+
+  // Played to 18 s with 1.5 s buffered, then "waiting" until the runner gave up at 94 s.
+  const waitingRun: BenchmarkTraceDto = {
+    id: "w",
+    transcodeId: "static-id",
+    networkProfile: "Variable",
+    ladderKind: "static",
+    protocol: "dash",
+    abrAlgorithm: "throughput",
+    repetition: 1,
+    failed: false,
+    trace: {
+      samples: [0, 6, 12, 18].map((playbackSec) => ({
+        atMs: 1000 + playbackSec * 1000,
+        playbackSec,
+        bufferSec: 1.5,
+        bandwidthBps: 1,
+        bitrateBps: 1,
+        rungIndex: 0,
+        height: 1080,
+        droppedFrames: 0,
+        totalFrames: 1,
+      })),
+      events: [
+        { kind: "startup", atMs: 1000 },
+        { kind: "rebufferStart", atMs: 20_500 },
+      ],
+      durationMs: 94_000,
+    },
+  };
+
+  const stalled = (targets: AnalysisTarget[]) =>
+    variableRows([
+      video({
+        analysis: analysis(targets),
+        benchmarks: benchmarks([
+          aggregate({ networkProfile: "Variable", protocol: "dash", rebufferMsMean: 73_500 }),
+        ]),
+        traces: { routeId: "r", schemaVersion: 1, runs: [waitingRun] },
+      }),
+    ]).find((row) => row.ladder === "static")?.throughput.stallSec.dash;
+
+  it("ends the run where the wait began, with no stall", () => {
+    expect(stalled([sourceTarget, transcode("static", {})])).toBe(0);
+  });
+
+  it("keeps the stall when the video's length is unknown", () => {
+    expect(stalled([transcode("static", {})])).toBeCloseTo(73.5, 9);
   });
 });
 

@@ -644,13 +644,8 @@
   "ResultsCharts": {
     "liveAction": "Hraný obsah (P.910)",
     "saving": "Úspora datového toku (%)",
-    "deltaAxis": "ΔVMAF proti statickému",
-    "bar": {
-      "dynamicWhole": "Obsahově adaptivní, celá relace",
-      "dynamicSteady": "Obsahově adaptivní, ustálený stav",
-      "whole": "Animačně optimalizovaný, celá relace",
-      "steady": "Animačně optimalizovaný, ustálený stav"
-    }
+    "rung": "Zabalená příčka",
+    "session": "Doručená relace"
   },
   "Results": {
     "section": {
@@ -660,15 +655,16 @@
       "tuning": "Ladění kodeku pro animaci",
       "overhead": "Výpočetní náklad",
       "playback": "Protokoly a ABR",
-      "variable": "Proměnná síť"
+      "variable": "Proměnná síť",
+      "setup": "Od žebříčku k nasazení"
     },
     "emptyBody": "Nahrajte video a jeho výsledky se objeví tady.",
     "group": {
       "equalQuality": "Datový tok při stejné kvalitě",
       "topRung": "Nejvyšší příčka po zabalení",
-      "fourG": "4G, pravidlo throughput, ustálený stav",
+      "fourG": "4G, pravidlo throughput, celá relace",
       "threeG": "3G, pravidlo throughput, celá relace",
-      "variable": "Proměnná síť, pravidlo hybrid",
+      "variable": "Proměnná síť, pravidlo throughput",
       "cost": "Náklad zpracování"
     },
     "metric": {
@@ -677,11 +673,14 @@
       "vmaf": "VMAF",
       "cambi": "CAMBI",
       "stall": "Zastavení (s)",
-      "cost": "Násobek kódování a balení statického žebříčku"
+      "cost": "Násobek kódování a balení statického žebříčku",
+      "bdRateVsDynamic": "BD-rate proti obsahově adaptivnímu (%)"
     },
     "summary": {
-      "description": "Tři žebříčky každého videa vedle sebe. Náklad při stejné kvalitě, nejvyšší příčka, co divák dostane na omezené a proměnné síti a náklad výroby. Nejlepší hodnota v každém řádku je zeleně.",
-      "note": "Nejvyšší příčky jsou měřeny po zabalení. Datové toky pro 4G a 3G jsou časově vážené přes relaci a VMAF v ustáleném stavu vynechává první šestisekundový segment. Náklad obsahově adaptivního žebříčku je jeho vlastní grid a kódování, u animačně optimalizovaného produkční cesta. Průměr obou protokolů a všech opakování. Pomlčka znamená, že hodnota nebyla změřena."
+      "description": "Tři žebříčky každého videa vedle sebe. Náklad při stejné kvalitě, nejvyšší příčka, co divák dostane na omezené a proměnné síti s běžným přehrávačem a náklad výroby. Zeleně je nejlepší hodnota v řádcích, kde je jeden směr jednoznačně lepší, jako BD-rate, zastavení a náklad. Kvalita a objem dat na síti jdou proti sobě, a proto je u každé kvality uvedeno, kolik dat stála proti statickému žebříčku.",
+      "note": "Nejvyšší příčky jsou měřeny po zabalení. Řádky přehrávání používají pravidlo throughput a VMAF i datový tok jsou časově vážené přes celou relaci. Běh, který čeká na samém konci videa, když je už celé přehrané nebo v zásobníku, tam končí a zastavení se nepočítá. Náklad obsahově adaptivního žebříčku je jeho vlastní grid a kódování, u animačně optimalizovaného produkční cesta a pod ní odhad bez výchozího gridu. Průměr obou protokolů a všech opakování. Pomlčka znamená, že hodnota nebyla změřena.",
+      "dataVsStatic": "{value} dat",
+      "withoutDefaultGrid": "{value} bez výchozího gridu, odhad"
     },
     "content": {
       "title": "Obsah testovacích videí",
@@ -698,12 +697,14 @@
       "note": "Spuštění (ms) / podíl bufferování, průměr přes opakování."
     },
     "ladders": {
-      "description": "Kolik každý odvozený žebříček ušetří proti statickému. BD-rate je průměrný rozdíl datového toku při stejné kvalitě v rozsahu, který pokrývají oba žebříčky, ve druhém sloupci od VMAF 60 výše. BD-VMAF je průměrný rozdíl kvality při stejném datovém toku.",
-      "note": "Příčky ve tvaru statický / obsahově adaptivní / animačně optimalizovaný. Interpolace Akima, PCHIP tam, kde Akima není monotónní.",
+      "description": "Kolik každý odvozený žebříček ušetří proti statickému. BD-rate je průměrný rozdíl datového toku při stejné kvalitě v rozsahu, který pokrývají oba žebříčky, ve druhém sloupci od VMAF 60 výše. BD-VMAF je průměrný rozdíl kvality při stejném datovém toku. Poslední skupina srovnává animačně optimalizovaný žebříček s obsahově adaptivním přímo. Dvě BD-rate proti statickému pokrývají každé svůj rozsah, a jejich rozdíl proto tomuto číslu neodpovídá.",
+      "note": "Příčky ve tvaru statický / obsahově adaptivní / animačně optimalizovaný. Interpolace Akima, PCHIP tam, kde Akima není monotónní. Přímé srovnání pokrývá jen rozsah VMAF, kterého dosahují oba žebříčky, uvedený v jeho posledním sloupci.",
       "minusStatic": "{ladder} − statický",
       "bdRate": "BD-rate (%)",
       "bdRate60": "BD-rate, VMAF ≥ 60",
-      "bdVmaf": "BD-VMAF"
+      "bdVmaf": "BD-VMAF",
+      "minusDynamic": "{ladder} − obsahově adaptivní",
+      "overlap": "Překryv, VMAF"
     },
     "savings": {
       "title": "Úspora datového toku odvozených žebříčků podle časové složitosti",
@@ -727,8 +728,10 @@
     "overhead": {
       "title": "Relativní náklad fází zpracování",
       "description": "Každá fáze jako násobek kódování a balení statického žebříčku. Produkční cesta je to, co by služba spouštěla, aby dodala animačně optimalizovaný žebříček.",
-      "note": "Produkční cesta jsou oba gridy, odvození a kódování a balení animačně optimalizovaného žebříčku. Analýza provedená jen kvůli těmto měřením není započtena.",
-      "samples": "Vzorky gridu (výchozí / laděný)"
+      "note": "Produkční cesta jsou oba gridy, odvození a kódování a balení animačně optimalizovaného žebříčku. Analýza provedená jen kvůli těmto měřením není započtena. Odhad odečítá z produkční cesty podíl výchozího gridu. Platí, když všechny příčky animačně optimalizovaného žebříčku pocházejí z laděného gridu, což počítá poslední sloupec.",
+      "samples": "Vzorky gridu (výchozí / laděný)",
+      "withoutDefaultGrid": "Bez výchozího gridu (odhad)",
+      "tunedRungs": "Laděné příčky, animačně optimalizovaný"
     },
     "playback": {
       "runs": "{total, plural, one {# běh přehrávání} few {# běhy přehrávání} other {# běhů přehrávání}} přes všechna videa{failed, plural, =0 {} one {. # se nespustil a není započten do průměrů} few {. # se nespustily a nejsou započteny do průměrů} other {. # se nespustilo a nejsou započteny do průměrů}}.",
@@ -739,9 +742,9 @@
       "firstTitle": "První segment podle žebříčku",
       "firstDescription": "Příčka, na které každý žebříček začíná, a její naměřená kvalita, na 4G s pravidlem throughput.",
       "firstNote": "Výška / harmonické VMAF úvodní příčky, průměr obou protokolů. Dvě výšky znamenají, že běhy začaly na různých příčkách. Přehrávač vychází z odhadu 2 Mb/s a vezme nejvyšší příčku, která deklaruje nejvýše 90 % z něj, takže žebříček s vysokými špičkami nízkých příček začíná níže.",
-      "steadyTitle": "Odvozené žebříčky proti statickému, celá relace a ustálený stav",
-      "steadyDescription": "Každý odvozený žebříček minus statický na 4G s pravidlem throughput. Rozdíl mezi dvěma sloupci žebříčku pochází z prvního segmentu.",
-      "steadyNote": "Body časově váženého harmonického VMAF. Ustálený stav vynechává první šestisekundový segment."
+      "rateTitle": "Datový tok a kvalita každého žebříčku a relace, které doručil",
+      "rateDescription": "Zabalené příčky každého žebříčku jako křivka harmonického VMAF podle datového toku a větší značkou relace, kterou žebříček doručil na zvolené síti se zvoleným pravidlem.",
+      "rateNote": "Relace, která přepíná, leží kousek pod svou křivkou, protože harmonické VMAF váží nižší příčku víc. Hodnoty relací jsou časově vážené, průměr obou protokolů a všech opakování."
     },
     "variable": {
       "title": "Hybrid proti throughput a buffer na 4G, 3G a zpět na 4G",
@@ -751,6 +754,27 @@
         "hybrid": "Pravidlo hybrid",
         "throughput": "Pravidlo throughput",
         "buffer": "Pravidlo buffer"
+      }
+    },
+    "setup": {
+      "description": "Animačně optimalizovaný žebříček od samotného žebříčku po celé nasazení. Nejprve co žebříček udělá s běžným přehrávačem, pak co ke každému žebříčku přidá pravidlo hybrid a nakonec doporučené nasazení proti nasazením, která se běžně používají.",
+      "ordinaryTitle": "Žebříčky s běžným přehrávačem",
+      "ordinaryDescription": "Každý žebříček s pravidlem throughput, jednoduchým pravidlem běžného přehrávače, a animačně optimalizovaný žebříček proti oběma ostatním. Rozdíl tu dělá jen žebříček.",
+      "ordinaryNote": "Buňky jsou harmonické VMAF @ Mb/s, obojí časově vážené přes celou relaci, a na proměnné síti za nimi sekundy zastavení. Rozdíly jsou body VMAF / změna přenesených dat. Průměr obou protokolů a všech opakování, řádek průměru přes videa.",
+      "againstDynamic": "Proti obsahově adaptivnímu",
+      "againstStatic": "Proti statickému",
+      "hybridTitle": "Co přidává pravidlo hybrid",
+      "hybridDescription": "Pravidlo hybrid proti pravidlu throughput na stejném žebříčku, na dvou sítích, kde má pravidlo prostor jednat. Pravidlo čte jen velikosti segmentů a změřenou průměrnou propustnost, takže funguje s jakýmkoli žebříčkem.",
+      "hybridNote": "Body VMAF / změna přenesených dat, časově vážené přes celou relaci. Průměr obou protokolů a všech opakování, řádek průměru přes videa.",
+      "recommendedTitle": "Doporučené nasazení proti běžným",
+      "recommendedDescription": "Animačně optimalizovaný žebříček s pravidlem hybrid proti statickému a obsahově adaptivnímu žebříčku, oba s pravidlem throughput běžného přehrávače.",
+      "recommendedNote": "Buňky jsou harmonické VMAF @ Mb/s, obojí časově vážené přes celou relaci, a za nimi sekundy zastavení. Rozdíly jsou body VMAF / změna přenesených dat. Průměr obou protokolů a všech opakování, řádek průměru přes videa.",
+      "column": {
+        "staticThroughput": "Statický, throughput",
+        "dynamicThroughput": "Obsahově adaptivní, throughput",
+        "animationHybrid": "Animačně optimalizovaný, hybrid",
+        "vsStatic": "Proti statickému s throughput",
+        "vsDynamic": "Proti obsahově adaptivnímu s throughput"
       }
     }
   },

@@ -1,9 +1,8 @@
 "use client";
 
+import { useState } from "react";
 import { useTranslations } from "next-intl";
 import {
-  Bar,
-  BarChart,
   CartesianGrid,
   LabelList,
   Legend,
@@ -21,15 +20,27 @@ import {
 
 import { ChartTooltipBox } from "@/components/chart-tooltip-box";
 import { ChartContainer, ChartTooltip, type ChartConfig } from "@/components/ui/chart";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useFormat, useLabels } from "@/hooks/useFormat";
 import { ladderColor } from "@/lib/analysisFormat";
-import { niceTicks } from "@/lib/chartScale";
+import { logDomain, logTicks, niceTicks } from "@/lib/chartScale";
 import type {
   ContentRow,
+  Ladder,
+  RateQualityPanel,
   SavingPoint,
-  SteadyStatePoint,
+  SessionPoint,
+  SessionRule,
+  SetupProfile,
   TuningCrfSeries,
 } from "@/lib/results/report";
+
+import { VideoLink } from "./results-cells";
+
+// Kept here rather than imported, so the report module stays out of the browser bundle.
+const LADDERS: Ladder[] = ["static", "dynamic", "animation"];
+const SETUP_PROFILES: SetupProfile[] = ["fourG", "threeG", "variable"];
+const SESSION_RULES: SessionRule[] = ["throughput", "hybrid"];
 
 /** The colour of a video, by its position in the (title-ordered) list, the same in every graph. */
 export function videoColor(index: number): string {
@@ -131,22 +142,6 @@ function CrfTooltip({ active, payload, label }: TooltipContentProps) {
       {payload.map((item) => (
         <div key={String(item.dataKey)}>
           {item.name}: {fmt.signed(item.value as number, 3)}
-        </div>
-      ))}
-    </ChartTooltipBox>
-  );
-}
-
-function DeltaTooltip({ active, payload, label }: TooltipContentProps) {
-  const fmt = useFormat().table;
-  if (!active || !payload?.length) {
-    return null;
-  }
-  return (
-    <ChartTooltipBox title={label}>
-      {payload.map((item) => (
-        <div key={String(item.dataKey)}>
-          {item.name}: {fmt.signed(item.value as number)} VMAF
         </div>
       ))}
     </ChartTooltipBox>
@@ -374,69 +369,222 @@ export function TuningByCrfChart({
   );
 }
 
-/** Legend text in the page's colour: a pale bar's own colour is hard to read on the background. */
-function legendText(value: string) {
-  return <span className="text-foreground">{value}</span>;
+/** One point of a rate–quality panel: a packaged rung, or a delivered session when `rung` is null. */
+interface RatePlotPoint {
+  ladder: Ladder;
+  rung: string | null;
+  mbps: number;
+  vmaf: number;
 }
 
-/** A ladder's whole-session bar: its colour, paler than the steady-state bar beside it. */
-function wholeSessionColor(ladder: "dynamic" | "animation"): string {
-  return `color-mix(in oklab, ${ladderColor(ladder)} 50%, transparent)`;
-}
-
-/** The bars in order; their names are the `ResultsCharts.bar` messages. */
-const STEADY_STATE_BARS = [
-  { key: "dynamicWhole", fill: wholeSessionColor("dynamic") },
-  { key: "dynamicSteady", fill: ladderColor("dynamic") },
-  { key: "whole", fill: wholeSessionColor("animation") },
-  { key: "steady", fill: ladderColor("animation") },
-] as const;
-
-/** Each derived ladder minus static, whole session against steady state. */
-export function SteadyStateChart({ points }: { points: SteadyStatePoint[] }) {
+function RateTooltip({ active, payload }: TooltipContentProps) {
   const t = useTranslations("ResultsCharts");
   const fmt = useFormat().table;
+  const labels = useLabels();
+  const point = payload?.[0]?.payload as RatePlotPoint | undefined;
+  if (!active || !point) {
+    return null;
+  }
+  return (
+    <ChartTooltipBox title={labels.ladder(point.ladder)}>
+      <div>{point.rung ?? t("session")}</div>
+      <div>
+        {fmt.fixed(point.mbps)} Mb/s · VMAF {fmt.fixed(point.vmaf)}
+      </div>
+    </ChartTooltipBox>
+  );
+}
+
+/** A delivered session: larger than a rung's dot, with a ring of the page's colour around it. */
+function SessionMarker({ cx, cy, fill }: { cx?: number; cy?: number; fill?: unknown }) {
+  return cx == null || cy == null ? null : (
+    <circle
+      cx={cx}
+      cy={cy}
+      r={7}
+      fill={typeof fill === "string" ? fill : undefined}
+      stroke="var(--background)"
+      strokeWidth={2}
+    />
+  );
+}
+
+/** A delivered session as a plot point, or none where it was not measured. */
+function sessionPoint(ladder: Ladder, session: SessionPoint): RatePlotPoint[] {
+  return session.bitrateBps == null || session.vmaf == null
+    ? []
+    : [{ ladder, rung: null, mbps: session.bitrateBps / 1_000_000, vmaf: session.vmaf }];
+}
+
+function RatePanel({
+  panel,
+  profile,
+  rule,
+  config,
+}: {
+  panel: RateQualityPanel;
+  profile: SetupProfile;
+  rule: SessionRule;
+  config: ChartConfig;
+}) {
+  const common = useTranslations("Common");
+  const fmt = useFormat();
+  const labels = useLabels();
+  const curves = LADDERS.map((ladder) => ({
+    ladder,
+    data: panel.curves[ladder].map((point): RatePlotPoint => ({
+      ladder,
+      rung: point.label,
+      mbps: point.bitrateBps / 1_000_000,
+      vmaf: point.vmaf,
+    })),
+  }));
+  // The axes cover every session of the panel, so they hold still while the toggles change.
+  const everySession = SETUP_PROFILES.flatMap((item) =>
+    SESSION_RULES.flatMap((itemRule) =>
+      LADDERS.flatMap((ladder) => sessionPoint(ladder, panel.sessions[item][itemRule][ladder])),
+    ),
+  );
+  const all = [...curves.flatMap(({ data }) => data), ...everySession];
+  const xDomain = logDomain(all.map((point) => point.mbps));
+  const yMin =
+    all.length > 0
+      ? Math.max(0, Math.floor(Math.min(...all.map((point) => point.vmaf)) / 10) * 10)
+      : 0;
+  return (
+    <div className="min-w-0 space-y-1">
+      <p className="text-xs">
+        <VideoLink routeId={panel.routeId} title={panel.title} />
+      </p>
+      <ChartContainer config={config} className="aspect-auto h-60 w-full">
+        <ScatterChart margin={{ top: 8, right: 12, bottom: 20, left: 4 }}>
+          <CartesianGrid strokeDasharray="3 3" />
+          <XAxis
+            type="number"
+            dataKey="mbps"
+            name={common("bitrate")}
+            scale="log"
+            domain={xDomain}
+            ticks={logTicks(xDomain)}
+            allowDataOverflow
+            {...AXIS}
+            tickFormatter={(value: number) => fmt.mbpsTick(value)}
+            label={{
+              value: common("logScale"),
+              position: "insideBottom",
+              offset: -12,
+              fontSize: 12,
+            }}
+          />
+          <YAxis
+            type="number"
+            dataKey="vmaf"
+            name={common("harmonicVmaf")}
+            domain={[yMin, 100]}
+            allowDecimals={false}
+            width={36}
+            {...AXIS}
+          />
+          <ZAxis range={[36, 36]} />
+          <ChartTooltip cursor={false} content={RateTooltip} />
+          {curves.map(({ ladder, data }) => (
+            <Scatter
+              key={ladder}
+              name={labels.ladder(ladder)}
+              data={data}
+              fill={ladderColor(ladder)}
+              line={{ stroke: ladderColor(ladder), strokeWidth: 2 }}
+              lineType="joint"
+              isAnimationActive={false}
+            />
+          ))}
+          {LADDERS.map((ladder) => (
+            <Scatter
+              key={`${ladder}-session`}
+              data={sessionPoint(ladder, panel.sessions[profile][rule][ladder])}
+              fill={ladderColor(ladder)}
+              shape={SessionMarker}
+              isAnimationActive={false}
+            />
+          ))}
+        </ScatterChart>
+      </ChartContainer>
+    </div>
+  );
+}
+
+/**
+ * Per video, each ladder's packaged rungs as a rate–quality curve, and the session it delivered on
+ * the chosen network under the chosen rule as a larger marker.
+ */
+export function RateQualityPanels({ panels }: { panels: RateQualityPanel[] }) {
+  const t = useTranslations("ResultsCharts");
+  const common = useTranslations("Common");
+  const labels = useLabels();
+  const [profile, setProfile] = useState<SetupProfile>("variable");
+  const [rule, setRule] = useState<SessionRule>("throughput");
   const config: ChartConfig = Object.fromEntries(
-    STEADY_STATE_BARS.map((bar) => [bar.key, { label: t(`bar.${bar.key}`), color: bar.fill }]),
+    LADDERS.map((ladder) => [ladder, { label: labels.ladder(ladder), color: ladderColor(ladder) }]),
   );
   return (
-    <ChartContainer config={config} className="aspect-auto h-80 w-full">
-      <BarChart data={points} margin={{ top: 12, right: 16, bottom: 8, left: 12 }}>
-        <CartesianGrid strokeDasharray="3 3" vertical={false} />
-        <XAxis dataKey="title" {...AXIS} />
-        <YAxis
-          width={52}
-          {...AXIS}
-          tickFormatter={(value: number) => fmt.signed(value, 0)}
-          label={{
-            value: t("deltaAxis"),
-            angle: -90,
-            position: "insideLeft",
-            offset: 0,
-            fontSize: 12,
-            style: { textAnchor: "middle" },
-          }}
-        />
-        <ReferenceLine y={0} stroke="var(--foreground)" strokeOpacity={0.4} />
-        <ChartTooltip cursor={{ fill: "var(--muted)", fillOpacity: 0.4 }} content={DeltaTooltip} />
-        <Legend
-          verticalAlign="top"
-          iconType="square"
-          itemSorter={null}
-          wrapperStyle={{ fontSize: 12 }}
-          formatter={legendText}
-        />
-        {STEADY_STATE_BARS.map((bar) => (
-          <Bar
-            key={bar.key}
-            dataKey={bar.key}
-            name={t(`bar.${bar.key}`)}
-            fill={bar.fill}
-            radius={[2, 2, 0, 0]}
-            isAnimationActive={false}
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
+        <ToggleGroup
+          type="single"
+          value={profile}
+          onValueChange={(value) => value && setProfile(value as SetupProfile)}
+          aria-label={common("network")}
+        >
+          {SETUP_PROFILES.map((item) => (
+            <ToggleGroupItem key={item} value={item}>
+              {labels.profile(item)}
+            </ToggleGroupItem>
+          ))}
+        </ToggleGroup>
+        <ToggleGroup
+          type="single"
+          value={rule}
+          onValueChange={(value) => value && setRule(value as SessionRule)}
+          aria-label={common("abrRule")}
+        >
+          {SESSION_RULES.map((item) => (
+            <ToggleGroupItem key={item} value={item}>
+              {labels.abr(item)}
+            </ToggleGroupItem>
+          ))}
+        </ToggleGroup>
+      </div>
+      <ul className="flex flex-wrap gap-x-4 gap-y-1 text-xs">
+        {LADDERS.map((ladder) => (
+          <li key={ladder} className="flex items-center gap-1.5">
+            <span
+              aria-hidden
+              className="size-2.5 rounded-full"
+              style={{ background: ladderColor(ladder) }}
+            />
+            {labels.ladder(ladder)}
+          </li>
+        ))}
+        <li className="flex items-center gap-1.5 text-muted-foreground">
+          <span aria-hidden className="size-1.5 rounded-full bg-muted-foreground" />
+          {t("rung")}
+        </li>
+        <li className="flex items-center gap-1.5 text-muted-foreground">
+          <span aria-hidden className="size-3 rounded-full bg-muted-foreground" />
+          {t("session")}
+        </li>
+      </ul>
+      <div className="grid gap-x-8 gap-y-4 sm:grid-cols-2">
+        {panels.map((panel) => (
+          <RatePanel
+            key={panel.routeId}
+            panel={panel}
+            profile={profile}
+            rule={rule}
+            config={config}
           />
         ))}
-      </BarChart>
-    </ChartContainer>
+      </div>
+    </div>
   );
 }
