@@ -644,8 +644,17 @@
   "ResultsCharts": {
     "liveAction": "Hraný obsah (P.910)",
     "saving": "Úspora datového toku (%)",
-    "rung": "Zabalená příčka",
-    "session": "Doručená relace"
+    "span": "Část relace",
+    "spans": {
+      "whole": "Celá relace",
+      "steady": "Ustálený stav"
+    },
+    "vmafAgainstStatic": "VMAF proti statickému (body)",
+    "dataSavedAgainstStatic": "Ušetřená data proti statickému",
+    "derivedNote": {
+      "whole": "Body časově váženého harmonického VMAF za celou relaci, data jako časově vážený datový tok. Průměr obou protokolů a všech opakování.",
+      "steady": "Body časově váženého harmonického VMAF v ustáleném stavu bez prvního šestisekundového segmentu, data jako časově vážený datový tok za celou relaci. Průměr obou protokolů a všech opakování."
+    }
   },
   "Results": {
     "section": {
@@ -742,9 +751,8 @@
       "firstTitle": "První segment podle žebříčku",
       "firstDescription": "Příčka, na které každý žebříček začíná, a její naměřená kvalita, na 4G s pravidlem throughput.",
       "firstNote": "Výška / harmonické VMAF úvodní příčky, průměr obou protokolů. Dvě výšky znamenají, že běhy začaly na různých příčkách. Přehrávač vychází z odhadu 2 Mb/s a vezme nejvyšší příčku, která deklaruje nejvýše 90 % z něj, takže žebříček s vysokými špičkami nízkých příček začíná níže.",
-      "rateTitle": "Datový tok a kvalita každého žebříčku a relace, které doručil",
-      "rateDescription": "Zabalené příčky každého žebříčku jako křivka harmonického VMAF podle datového toku a větší značkou relace, kterou žebříček doručil na zvolené síti se zvoleným pravidlem.",
-      "rateNote": "Relace, která přepíná, leží kousek pod svou křivkou, protože harmonické VMAF váží nižší příčku víc. Hodnoty relací jsou časově vážené, průměr obou protokolů a všech opakování."
+      "derivedTitle": "Odvozené žebříčky proti statickému, kvalita a data",
+      "derivedDescription": "Každý odvozený žebříček proti statickému na stejné síti se stejným pravidlem, kolik kvality ztratí nebo získá a o kolik méně dat k tomu přenese."
     },
     "variable": {
       "title": "Hybrid proti throughput a buffer na 4G, 3G a zpět na 4G",

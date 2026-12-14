@@ -4,6 +4,7 @@ import type { BenchmarkSample } from "@/lib/benchmark/types";
 import {
   buildResultsReport,
   contentRows,
+  derivedAgainstStatic,
   firstSegmentRows,
   hybridEffectRows,
   ladderDeliveryRows,
@@ -14,7 +15,6 @@ import {
   populationStdDev,
   progressiveRows,
   protocolRows,
-  rateQualityPanels,
   recommendedSetupRows,
   scorecards,
   tuningByCrf,
@@ -787,6 +787,21 @@ describe("which ladder wins where", () => {
     });
   });
 
+  it("sets the derived ladders against static in steady state as well", () => {
+    const [derived] = derivedAgainstStatic([measured]);
+    const fourG = derived.cells.fourG.throughput;
+    expect(fourG.steady.animation.deltaVmaf).toBeCloseTo(92 - 96, 9);
+    expect(fourG.steady.dynamic.deltaVmaf).toBeCloseTo(94 - 96, 9);
+    // Static holds 432p (0.8 Mb/s) for 6 s of 24 on both protocols, the animation-optimised ladder
+    // 1080p (2 Mb/s) throughout, and the data is read over the whole session in either span.
+    const staticRate = (0.8 * 6 + 8 * 18) / 24;
+    expect(fourG.steady.animation.dataSavedPercent).toBeCloseTo((1 - 2 / staticRate) * 100, 6);
+    expect(fourG.whole.animation.dataSavedPercent).toBeCloseTo(
+      fourG.steady.animation.dataSavedPercent ?? 0,
+      9,
+    );
+  });
+
   describe("per-ladder delivery", () => {
     const fourG = ladderDeliveryRows([measured]).find((item) => item.profile === "fourG");
 
@@ -993,17 +1008,25 @@ describe("from ladder to setup", () => {
     expect(mean?.variable.vsStatic.vmaf).toBeCloseTo(52, 9);
   });
 
-  it("has no mean without videos", () => {
-    expect(recommendedSetupRows([]).mean).toBeNull();
+  it("sets each derived ladder against static, quality gained and data saved", () => {
+    const [row] = derivedAgainstStatic(videos);
+    expect(row.cells.fourG.throughput.whole.animation).toEqual({
+      vmaf: 94,
+      bitrateBps: 2e6,
+      staticVmaf: 90,
+      staticBitrateBps: 8e6,
+      deltaVmaf: 4,
+      dataSavedPercent: 75,
+    });
+    // On 3G the throughput rule holds 360p: 60 at 0.5 Mb/s against static's 40 at 1 Mb/s.
+    expect(row.cells.threeG.throughput.whole.animation.deltaVmaf).toBeCloseTo(20, 9);
+    expect(row.cells.threeG.throughput.whole.animation.dataSavedPercent).toBeCloseTo(50, 9);
+    // Under the hybrid rule both hold 1080p on 3G, content-adaptive at 4 Mb/s against static's 8.
+    expect(row.cells.threeG.hybrid.whole.dynamic.dataSavedPercent).toBeCloseTo(50, 9);
   });
 
-  it("draws each ladder's rungs by bitrate, with the session it delivered", () => {
-    const [panel] = rateQualityPanels(videos);
-    expect(panel.curves.static.map((point) => point.label)).toEqual(["360p", "1080p"]);
-    expect(panel.curves.animation).toEqual([{ label: "1080p", bitrateBps: 2e6, vmaf: 94 }]);
-    expect(panel.curves.dynamic).toEqual([]);
-    expect(panel.sessions.variable.hybrid.animation).toEqual({ bitrateBps: 2e6, vmaf: 94 });
-    expect(panel.sessions.threeG.throughput.static).toEqual({ bitrateBps: 1e6, vmaf: 40 });
+  it("has no mean without videos", () => {
+    expect(recommendedSetupRows([]).mean).toBeNull();
   });
 });
 

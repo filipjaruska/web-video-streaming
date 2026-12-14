@@ -644,8 +644,17 @@
   "ResultsCharts": {
     "liveAction": "Live action (P.910)",
     "saving": "Bitrate saving (%)",
-    "rung": "Packaged rung",
-    "session": "Delivered session"
+    "span": "Part of the session",
+    "spans": {
+      "whole": "Whole session",
+      "steady": "Steady state"
+    },
+    "vmafAgainstStatic": "VMAF against static (points)",
+    "dataSavedAgainstStatic": "Data saved against static",
+    "derivedNote": {
+      "whole": "Points of time-weighted harmonic VMAF over the whole session, data as time-weighted bitrate. Both protocols and all repetitions averaged.",
+      "steady": "Points of time-weighted harmonic VMAF in steady state, without the first 6 s segment, data as time-weighted bitrate over the whole session. Both protocols and all repetitions averaged."
+    }
   },
   "Results": {
     "section": {
@@ -742,9 +751,8 @@
       "firstTitle": "First segment by ladder",
       "firstDescription": "The rung each ladder opens on and its measured quality, on 4G with the throughput rule.",
       "firstNote": "Height / harmonic VMAF of the opening rung, both protocols averaged. Two heights mean the runs opened on different rungs. Players start from a 2 Mb/s estimate and take the highest rung declaring at most 90 % of it, so a ladder with high peaks on its low rungs opens lower.",
-      "rateTitle": "Rate and quality of every ladder, with the sessions it delivered",
-      "rateDescription": "Each ladder's packaged rungs as a curve of harmonic VMAF against bitrate, and as a larger marker the session it delivered on the chosen network under the chosen rule.",
-      "rateNote": "A switching session sits a little below its curve, because harmonic VMAF weighs the lower rung more. Session values are time-weighted, both protocols and all repetitions averaged."
+      "derivedTitle": "Derived ladders against static, quality and data",
+      "derivedDescription": "Each derived ladder against the static one on the same network and rule, how much quality it gives up or gains, and how much less data it streams for it."
     },
     "variable": {
       "title": "Hybrid against throughput and buffer over 4G, 3G and back to 4G",

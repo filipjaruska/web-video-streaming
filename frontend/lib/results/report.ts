@@ -767,76 +767,86 @@ export function ladderPlaybackRows(videos: VideoData[]): LadderPlaybackRow[] {
   );
 }
 
-/** The networks the setup comparisons and the rate–quality panels cover. */
+/** The networks the setup comparisons and the derived-ladder chart cover. */
 export const SETUP_PROFILES = ["fourG", "threeG", "variable"] as const;
 export type SetupProfile = (typeof SETUP_PROFILES)[number];
-/** The rules a session marker can be shown for: an ordinary player, and the optimised one. */
+/** The rules a session is compared under: an ordinary player, and the optimised one. */
 export const SESSION_RULES = ["throughput", "hybrid"] as const;
 export type SessionRule = (typeof SESSION_RULES)[number];
 
-export interface RatePoint {
-  label: string;
-  bitrateBps: number;
-  vmaf: number;
-}
+/** Over the whole session, or in steady state after the first segment. */
+export const SPANS = ["whole", "steady"] as const;
+export type Span = (typeof SPANS)[number];
 
-export interface SessionPoint {
-  /** Time-weighted bitrate over the session, both protocols averaged. */
-  bitrateBps: Num;
-  /** Time-weighted harmonic VMAF over the session, both protocols averaged. */
+/** A derived ladder against the static one in one cell: same network, rule and span. */
+export interface DerivedCell {
   vmaf: Num;
+  /** Time-weighted bitrate over the whole session, whatever the span. */
+  bitrateBps: Num;
+  staticVmaf: Num;
+  staticBitrateBps: Num;
+  /** VMAF points against static. */
+  deltaVmaf: Num;
+  /** Data saved against static, percent. Negative where the ladder streamed more. */
+  dataSavedPercent: Num;
 }
 
-export interface RateQualityPanel {
+export interface DerivedAgainstStaticRow {
   routeId: string;
   title: string;
-  /** Each ladder's packaged rungs, by bitrate. */
-  curves: Record<Ladder, RatePoint[]>;
-  /** What each ladder delivered, per network and rule. */
-  sessions: Record<SetupProfile, Record<SessionRule, Record<Ladder, SessionPoint>>>;
+  cells: Record<
+    SetupProfile,
+    Record<SessionRule, Record<Span, Record<DerivedLadder, DerivedCell>>>
+  >;
+}
+
+/** A record with a value for every key, in the keys' order. */
+function byKey<K extends string, V>(keys: readonly K[], value: (key: K) => V): Record<K, V> {
+  return Object.fromEntries(keys.map((key) => [key, value(key)])) as Record<K, V>;
 }
 
 /**
- * Per video, every ladder's packaged rungs as a rate–quality curve, and on it the session each
- * ladder delivered on each network under each rule. A session sits on or near its own curve, so
- * where it lands shows both what the ladder offers and what the player made of it.
+ * Per video, each derived ladder against the static one on every network, rule and span: the
+ * quality it gives up or gains, and the data it saves for it.
  */
-export function rateQualityPanels(videos: VideoData[]): RateQualityPanel[] {
+export function derivedAgainstStatic(videos: VideoData[]): DerivedAgainstStaticRow[] {
   return videos.map((video) => {
-    const comparison = video.analysis
-      ? pickStaticTranscode(video.analysis.targets)?.series.ladderComparison
-      : undefined;
-    const points = (ladder: Ladder) =>
-      (ladder === "static"
-        ? (comparison?.staticPoints ?? [])
-        : (comparison?.ladders.find((entry) => entry.ladderKind === ladder)?.points ?? [])
-      )
-        .map((point) => ({
-          label: point.label,
-          bitrateBps: point.bitrateBps,
-          vmaf: point.vmafHarmonicMean,
-        }))
-        .toSorted((a, b) => a.bitrateBps - b.bitrateBps);
-    const session = (profile: SetupProfile, rule: SessionRule) =>
-      Object.fromEntries(
-        LADDERS.map((ladder) => [
-          ladder,
-          {
-            bitrateBps: streamedBps(video, profile, ladder, rule),
-            vmaf: sessionVmaf(video, profile, ladder, rule),
-          },
-        ]),
-      ) as Record<Ladder, SessionPoint>;
+    const derivedCell = (
+      profile: SetupProfile,
+      rule: SessionRule,
+      span: Span,
+      ladder: DerivedLadder,
+    ): DerivedCell => {
+      const vmafOf = (of: Ladder) =>
+        span === "whole"
+          ? sessionVmaf(video, profile, of, rule)
+          : steadyState(video, profile, of, rule);
+      const vmaf = vmafOf(ladder);
+      const staticVmaf = vmafOf("static");
+      const bitrateBps = streamedBps(video, profile, ladder, rule);
+      const staticBitrateBps = streamedBps(video, profile, "static", rule);
+      const change = percentChange(bitrateBps, staticBitrateBps);
+      return {
+        vmaf,
+        bitrateBps,
+        staticVmaf,
+        staticBitrateBps,
+        deltaVmaf: difference(vmaf, staticVmaf),
+        dataSavedPercent: change === null ? null : -change,
+      };
+    };
     return {
       routeId: video.routeId,
       title: video.title,
-      curves: perLadderOf(points),
-      sessions: Object.fromEntries(
-        SETUP_PROFILES.map((profile) => [
-          profile,
-          { throughput: session(profile, "throughput"), hybrid: session(profile, "hybrid") },
-        ]),
-      ) as RateQualityPanel["sessions"],
+      cells: byKey(SETUP_PROFILES, (profile) =>
+        byKey(SESSION_RULES, (rule) =>
+          byKey(SPANS, (span) =>
+            byKey(["dynamic", "animation"] as const, (ladder) =>
+              derivedCell(profile, rule, span, ladder),
+            ),
+          ),
+        ),
+      ),
     };
   });
 }
@@ -1362,7 +1372,7 @@ export interface ResultsReport {
   ladderPlayback: LadderPlaybackRow[];
   ladderDelivery: LadderDeliveryRow[];
   firstSegment: FirstSegmentRow[];
-  rateQuality: RateQualityPanel[];
+  derivedAgainstStatic: DerivedAgainstStaticRow[];
   variable: VariableRow[];
   ordinaryPlayer: WithMean<Record<SetupProfile, OrdinaryPlayerFigures>>;
   hybridEffect: WithMean<Record<HybridProfile, Record<Ladder, Versus>>>;
@@ -1394,7 +1404,7 @@ export function buildResultsReport(videos: VideoData[]): ResultsReport {
     ladderPlayback: ladderPlaybackRows(ordered),
     ladderDelivery: ladderDeliveryRows(ordered),
     firstSegment: firstSegmentRows(ordered),
-    rateQuality: rateQualityPanels(ordered),
+    derivedAgainstStatic: derivedAgainstStatic(ordered),
     variable: variableRows(ordered),
     ordinaryPlayer: ordinaryPlayerRows(ordered),
     hybridEffect: hybridEffectRows(ordered),

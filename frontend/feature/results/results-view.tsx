@@ -17,6 +17,7 @@ import {
   PROFILES,
   SESSION_RULES,
   SETUP_PROFILES,
+  SPANS,
   type Delivered,
   type DirectFigures,
   type FirstSegment,
@@ -35,7 +36,7 @@ import { cn } from "@/lib/utils";
 import { LadderDeliveryFigure } from "./ladder-delivery-figure";
 import { Delta, VideoLink } from "./results-cells";
 import {
-  RateQualityPanels,
+  DerivedAgainstStaticChart,
   SavingsChart,
   SiTiPlaneChart,
   TuningByCrfChart,
@@ -889,41 +890,50 @@ function PlaybackSection({ report }: { report: ResultsReport }) {
       </Figure>
 
       <Figure
-        title={t("playback.rateTitle")}
-        description={t("playback.rateDescription")}
-        note={t("playback.rateNote")}
+        title={t("playback.derivedTitle")}
+        description={t("playback.derivedDescription")}
         actions={csv(
-          "rate-quality",
-          ["video", "ladder", "point", "network", "abr_rule", "bitrate_bps", "vmaf_harmonic"],
-          report.rateQuality.flatMap((panel) => [
-            ...LADDERS.flatMap((ladder) =>
-              panel.curves[ladder].map((point) => [
-                panel.title,
-                ladder,
-                point.label,
-                null,
-                null,
-                point.bitrateBps,
-                point.vmaf,
-              ]),
-            ),
-            ...SETUP_PROFILES.flatMap((profile) =>
+          "derived-against-static",
+          [
+            "video",
+            "network",
+            "abr_rule",
+            "span",
+            "ladder",
+            "vmaf",
+            "bitrate_bps",
+            "static_vmaf",
+            "static_bitrate_bps",
+            "vmaf_minus_static",
+            "data_saved_percent",
+          ],
+          report.derivedAgainstStatic.flatMap((row) =>
+            SETUP_PROFILES.flatMap((profile) =>
               SESSION_RULES.flatMap((rule) =>
-                LADDERS.map((ladder) => [
-                  panel.title,
-                  ladder,
-                  "session",
-                  NETWORK_PROFILE_CSV_IDS[profile],
-                  rule,
-                  panel.sessions[profile][rule][ladder].bitrateBps,
-                  panel.sessions[profile][rule][ladder].vmaf,
-                ]),
+                SPANS.flatMap((span) =>
+                  (["dynamic", "animation"] as const).map((ladder) => {
+                    const cell = row.cells[profile][rule][span][ladder];
+                    return [
+                      row.title,
+                      NETWORK_PROFILE_CSV_IDS[profile],
+                      rule,
+                      span,
+                      ladder,
+                      cell.vmaf,
+                      cell.bitrateBps,
+                      cell.staticVmaf,
+                      cell.staticBitrateBps,
+                      cell.deltaVmaf,
+                      cell.dataSavedPercent,
+                    ];
+                  }),
+                ),
               ),
             ),
-          ]),
+          ),
         )}
       >
-        <RateQualityPanels panels={report.rateQuality} />
+        <DerivedAgainstStaticChart rows={report.derivedAgainstStatic} />
       </Figure>
     </Section>
   );
