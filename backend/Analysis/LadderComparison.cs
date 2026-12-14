@@ -37,6 +37,8 @@ public static class LadderComparison {
                 document.Ladders.Add(BuildEntry(kind, document.StaticPoints, points));
             }
 
+            document.AnimationAgainstDynamic = AnimationAgainstDynamic(document);
+
             await job.Store.MergeSeriesAsync(
                 AnalysisOwner.Transcode,
                 staticTranscodeId,
@@ -64,6 +66,14 @@ public static class LadderComparison {
                 }
             }
 
+            if (document.AnimationAgainstDynamic is { Error: null } direct) {
+                Log(job).LogInformation(
+                    "Animation-optimised BD-rate vs content-adaptive: {BdRate:0.##}% over VMAF [{Low:0.#}, {High:0.#}]",
+                    direct.BdRatePercent,
+                    direct.OverlapLowVmaf,
+                    direct.OverlapHighVmaf);
+            }
+
             return document;
         } catch (Exception ex) {
             Log(job).LogWarning(ex, "Ladder comparison failed for {TranscodeId}", staticTranscodeId);
@@ -71,9 +81,26 @@ public static class LadderComparison {
         }
     }
 
+    /// <summary>
+    /// The animation-optimised ladder scored with the content-adaptive one as its reference: the
+    /// same BD-rate, high band and interpolation rules as against static. Null when either ladder
+    /// is missing or has no measured points.
+    /// </summary>
+    internal static LadderComparisonEntry? AnimationAgainstDynamic(LadderComparisonDocument document) {
+        var dynamic = document.Ladders.FirstOrDefault(entry =>
+            entry.LadderKind == AnalysisTargetBuilder.LadderToken(LadderKind.Dynamic));
+        var animation = document.Ladders.FirstOrDefault(entry =>
+            entry.LadderKind == AnalysisTargetBuilder.LadderToken(LadderKind.AnimationTuned));
+
+        return dynamic is { Points.Count: > 0 } && animation is { Points.Count: > 0 }
+            ? BuildEntry(LadderKind.AnimationTuned, dynamic.Points, animation.Points)
+            : null;
+    }
+
+    /// <param name="referencePoints">The ladder the entry is scored against: static, or for the direct comparison the content-adaptive one.</param>
     internal static LadderComparisonEntry BuildEntry(
         LadderKind kind,
-        List<LadderComparisonPoint> staticPoints,
+        List<LadderComparisonPoint> referencePoints,
         List<LadderComparisonPoint> points) {
         var entry = new LadderComparisonEntry {
             LadderKind = AnalysisTargetBuilder.LadderToken(kind),
@@ -81,7 +108,7 @@ public static class LadderComparison {
             Points = points
         };
 
-        var reference = staticPoints.Select(ToRateQuality).ToList();
+        var reference = referencePoints.Select(ToRateQuality).ToList();
         var test = points.Select(ToRateQuality).ToList();
 
         var result = BdRate.Compute(reference, test);
@@ -170,6 +197,27 @@ public static class LadderComparison {
                 entry.VmafGainAtEqualBitrate is { } gain
                     ? gain.ToString("+0.##;-0.##;0", CultureInfo.InvariantCulture)
                     : "—"));
+        }
+
+        if (document.AnimationAgainstDynamic is { } direct) {
+            const string id = "ladderComparison.animationAgainstDynamic";
+            const string label = "Animation-optimised against content-adaptive";
+            if (direct.Error != null) {
+                children.Add(Leaf(id, label, direct.Error));
+            } else {
+                children.Add(Leaf(
+                    $"{id}.bdRate",
+                    $"{label} — BD-rate",
+                    $"{Percent(direct.BdRatePercent)} ({direct.BdRateInterpolation})"));
+                children.Add(Leaf(
+                    $"{id}.overlap",
+                    $"{label} — measured over harmonic VMAF",
+                    $"{Number(direct.OverlapLowVmaf)} – {Number(direct.OverlapHighVmaf)}"));
+                children.Add(Leaf(
+                    $"{id}.bdRateHigh",
+                    $"{label} — BD-rate at VMAF ≥ {Number(HighBandFloorVmaf)}",
+                    direct.BdRateHighBandPercent is { } high ? $"{Percent(high)} ({direct.BdRateHighBandInterpolation})" : "—"));
+            }
         }
 
         var anyOk = document.Ladders.Any(entry => entry.Error == null);

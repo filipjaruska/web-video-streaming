@@ -394,23 +394,24 @@ const comparisonPoint = z.object({
   cambi: finite.nullish().transform(absent),
 });
 
+const comparisonEntry = z.object({
+  ladderKind: z.string(),
+  label: z.string(),
+  bdRatePercent: z.number(),
+  overlapLowVmaf: z.number(),
+  overlapHighVmaf: z.number(),
+  bdRateHighBandPercent: z.number().nullish().transform(absent),
+  bitrateSavingPercent: z.number().nullish().transform(absent),
+  vmafGainAtEqualBitrate: z.number().nullish().transform(absent),
+  bdVmaf: z.number().nullish().transform(absent),
+  points: z.array(comparisonPoint),
+  error: z.string().nullish().transform(absent),
+});
+
 const ladderComparison = z.object({
-  ladders: z.array(
-    z.object({
-      ladderKind: z.string(),
-      label: z.string(),
-      bdRatePercent: z.number(),
-      overlapLowVmaf: z.number(),
-      overlapHighVmaf: z.number(),
-      bdRateHighBandPercent: z.number().nullish().transform(absent),
-      bitrateSavingPercent: z.number().nullish().transform(absent),
-      vmafGainAtEqualBitrate: z.number().nullish().transform(absent),
-      bdVmaf: z.number().nullish().transform(absent),
-      points: z.array(comparisonPoint),
-      error: z.string().nullish().transform(absent),
-    }),
-  ),
+  ladders: z.array(comparisonEntry),
   staticPoints: z.array(comparisonPoint),
+  animationAgainstDynamic: comparisonEntry.nullish().transform(absent),
 }) satisfies z.ZodType<LadderComparisonDocument>;
 
 const tuningComparison = z.object({

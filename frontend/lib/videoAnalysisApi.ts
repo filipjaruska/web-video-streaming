@@ -218,6 +218,11 @@ export interface LadderComparisonEntry {
 export interface LadderComparisonDocument {
   ladders: LadderComparisonEntry[];
   staticPoints: LadderComparisonPoint[];
+  /**
+   * The animation-optimised ladder with the content-adaptive one as its reference, on the same
+   * rules. Two BD-rates against static do not subtract into this, since each has its own overlap.
+   */
+  animationAgainstDynamic?: LadderComparisonEntry;
 }
 
 export interface TuningComparisonPair {

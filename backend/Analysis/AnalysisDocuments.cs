@@ -584,6 +584,15 @@ public sealed class LadderComparisonDocument {
 
     [JsonPropertyName("staticPoints")]
     public List<LadderComparisonPoint> StaticPoints { get; set; } = [];
+
+    /// <summary>
+    /// The animation-optimised ladder against the content-adaptive one, on the same rules as every
+    /// entry against static. Two BD-rates against static do not subtract into this one, since each
+    /// is integrated over its own overlap. Null when either ladder is missing or has no points.
+    /// </summary>
+    [JsonPropertyName("animationAgainstDynamic")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public LadderComparisonEntry? AnimationAgainstDynamic { get; set; }
 }
 
 public sealed class LadderComparisonEntry {

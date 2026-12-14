@@ -112,6 +112,19 @@ export async function checkAnalysis(
     "animation",
     "dynamic",
   ]);
+  // The animation-optimised ladder is also scored against the content-adaptive one directly, on its
+  // own overlap, with the same points as its entry against static.
+  const direct = derived?.ladderComparison?.animationAgainstDynamic;
+  const animation = derived?.ladderComparison?.ladders.find(
+    (ladder) => ladder.ladderKind === "animation",
+  );
+  expect(direct, "animation against content-adaptive").toBeDefined();
+  expect(direct?.ladderKind).toBe("animation");
+  expect(direct?.points).toEqual(animation?.points);
+  if (!direct?.error) {
+    expect(direct?.overlapHighVmaf).toBeGreaterThan(direct?.overlapLowVmaf ?? Infinity);
+    expect(Number.isFinite(direct?.bdRatePercent)).toBe(true);
+  }
   expect(derived?.tuningComparison, "tuning comparison").toBeDefined();
   return body;
 }
