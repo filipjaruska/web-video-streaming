@@ -27,6 +27,8 @@ import {
   type Rule,
   type ScoreMetric,
   type ScoreRow,
+  TIES,
+  verdict,
   type Versus,
   type WithMean,
 } from "@/lib/results/report";
@@ -100,13 +102,15 @@ export function ResultsView({ report }: { report: ResultsReport }) {
 }
 
 /**
- * The ladders whose value is the best in a row, compared at the precision shown. None when all of
- * them read the same, since then no ladder is better.
+ * The ladders whose value is the best in a row, compared at the precision shown, or within the
+ * row's tie band of the best where it has one. None when all of them read the same or all tie,
+ * since then no ladder is better.
  */
 function bestLadders(
   values: Record<(typeof LADDERS)[number], number | null>,
   better: "higher" | "lower",
   shown: (value: number | null) => string,
+  tie?: number,
 ): Set<string> {
   const present = LADDERS.filter((ladder) => values[ladder] != null);
   if (new Set(present.map((ladder) => shown(values[ladder]))).size < 2) {
@@ -114,7 +118,12 @@ function bestLadders(
   }
   const pick = better === "higher" ? Math.max : Math.min;
   const best = pick(...present.map((ladder) => values[ladder] as number));
-  return new Set(present.filter((ladder) => shown(values[ladder]) === shown(best)));
+  const tied = present.filter((ladder) =>
+    tie === undefined
+      ? shown(values[ladder]) === shown(best)
+      : Math.abs((values[ladder] as number) - best) < tie,
+  );
+  return tied.length === present.length ? new Set() : new Set(tied);
 }
 
 /** How each scorecard metric is written; its name is the `Results.metric` message. */
@@ -227,8 +236,11 @@ function SummarySection({ report }: { report: ResultsReport }) {
             >
               {card.rows.map((row, index) => {
                 const best = row.better
-                  ? bestLadders(row.values, row.better, (value) =>
-                      formatScore(row.metric, value, fmt),
+                  ? bestLadders(
+                      row.values,
+                      row.better,
+                      (value) => formatScore(row.metric, value, fmt),
+                      row.tie,
                     )
                   : new Set<string>();
                 return (
@@ -266,7 +278,9 @@ function SummarySection({ report }: { report: ResultsReport }) {
           </Figure>
         ))}
       </div>
-      <p className="text-xs leading-relaxed text-muted-foreground">{t("summary.note")}</p>
+      <p className="text-xs leading-relaxed text-muted-foreground">
+        {t("summary.note", { stall: fmt.fixed(TIES.stallSec, 1) })}
+      </p>
     </Section>
   );
 }
@@ -1068,44 +1082,40 @@ function deliveredText(cell: Delivered, fmt: Format["table"], withStall: boolean
   return withStall ? `${text} · ${fmt.fixed(cell.stallSec, 1)} s` : text;
 }
 
-/** VMAF points and the change in data, as "+1.2 / −7 %". */
-function VersusText({ value }: { value: Versus }) {
+const VERDICT_TONE = { better: "text-success", worse: "text-destructive" } as const;
+
+/**
+ * VMAF points and the change in data, as "+1.2 / −7 %", and the change in stalls after them where
+ * `withStall`. Coloured as a whole by its {@link verdict} on that network.
+ */
+function VersusText({
+  value,
+  profile,
+  withStall = false,
+}: {
+  value: Versus;
+  profile: NetworkProfile;
+  withStall?: boolean;
+}) {
   const fmt = useFormat().table;
+  const tone = verdict(value, profile);
   return (
-    <>
-      <Delta value={value.vmaf} better="higher" digits={1} /> /{" "}
-      {percentText(value.dataPercent, fmt)}
-    </>
+    <span className={tone ? VERDICT_TONE[tone] : undefined}>
+      {fmt.signed(value.vmaf, 1)} / {percentText(value.dataPercent, fmt)}
+      {withStall && ` · ${fmt.signed(value.stallSec, 1)} s`}
+    </span>
   );
 }
 
-/** A setup table's body: a row per video, then the mean over them when there is more than one. */
-function RowsWithMean<T>({
-  data,
-  cells,
-}: {
-  data: WithMean<T>;
-  cells: (figures: T) => ReactNode[];
-}) {
-  const common = useTranslations("Common");
-  return (
-    <>
-      {data.rows.map((row) => (
-        <DataRow key={row.routeId}>
-          <DataCell mono={false}>
-            <VideoLink routeId={row.routeId} title={row.title} />
-          </DataCell>
-          {cells(row.figures)}
-        </DataRow>
-      ))}
-      {data.mean && data.rows.length > 1 && (
-        <DataRow className="border-t border-t-foreground/20 font-semibold">
-          <DataCell mono={false}>{common("mean")}</DataCell>
-          {cells(data.mean)}
-        </DataRow>
-      )}
-    </>
-  );
+/** The footnote's rule for colouring a difference, with the tie bands as the report sets them. */
+function useVerdictNote(): string {
+  const t = useTranslations("Results");
+  const fmt = useFormat().table;
+  return t("setup.verdict", {
+    vmaf: fmt.fixed(TIES.vmaf, 1),
+    data: fmt.fixed(TIES.dataPercent, 0),
+    stall: fmt.fixed(TIES.stallSec, 1),
+  });
 }
 
 /**
@@ -1186,11 +1196,12 @@ function deliveredCsv(cell: Delivered): Array<number | null> {
 }
 
 function versusCsv(value: Versus): Array<number | null> {
-  return [value.vmaf, value.dataPercent];
+  return [value.vmaf, value.dataPercent, value.stallSec];
 }
 
 function SetupSection({ report }: { report: ResultsReport }) {
   const t = useTranslations("Results");
+  const verdictNote = useVerdictNote();
   const common = useTranslations("Common");
   const fmt = useFormat().table;
   const labels = useLabels();
@@ -1199,7 +1210,7 @@ function SetupSection({ report }: { report: ResultsReport }) {
       <Figure
         title={t("setup.ordinaryTitle")}
         description={t("setup.ordinaryDescription")}
-        note={t("setup.ordinaryNote")}
+        note={`${t("setup.ordinaryNote")} ${verdictNote}`}
         actions={csv(
           "ordinary-player",
           [
@@ -1212,8 +1223,10 @@ function SetupSection({ report }: { report: ResultsReport }) {
             ]),
             "ao_minus_ca_vmaf",
             "ao_vs_ca_data_percent",
+            "ao_minus_ca_stall_s",
             "ao_minus_static_vmaf",
             "ao_vs_static_data_percent",
+            "ao_minus_static_stall_s",
           ],
           csvWithMean(report.ordinaryPlayer, SETUP_PROFILES, (figures) => [
             ...LADDERS.flatMap((ladder) => deliveredCsv(figures.ladders[ladder])),
@@ -1251,10 +1264,18 @@ function SetupSection({ report }: { report: ResultsReport }) {
                 </DataCell>
               )),
               <DataCell key="vs-dynamic" numeric>
-                <VersusText value={figures.animationVsDynamic} />
+                <VersusText
+                  value={figures.animationVsDynamic}
+                  profile={profile}
+                  withStall={profile === "variable"}
+                />
               </DataCell>,
               <DataCell key="vs-static" numeric>
-                <VersusText value={figures.animationVsStatic} />
+                <VersusText
+                  value={figures.animationVsStatic}
+                  profile={profile}
+                  withStall={profile === "variable"}
+                />
               </DataCell>,
             ]}
           />
@@ -1264,7 +1285,7 @@ function SetupSection({ report }: { report: ResultsReport }) {
       <Figure
         title={t("setup.hybridTitle")}
         description={t("setup.hybridDescription")}
-        note={t("setup.hybridNote")}
+        note={`${t("setup.hybridNote")} ${verdictNote}`}
         actions={csv(
           "hybrid-effect",
           [
@@ -1273,6 +1294,7 @@ function SetupSection({ report }: { report: ResultsReport }) {
             ...LADDERS.flatMap((ladder) => [
               `${ladder}_hybrid_minus_throughput_vmaf`,
               `${ladder}_hybrid_vs_throughput_data_percent`,
+              `${ladder}_hybrid_minus_throughput_stall_s`,
             ]),
           ],
           csvWithMean(report.hybridEffect, HYBRID_PROFILES, (figures) =>
@@ -1281,39 +1303,27 @@ function SetupSection({ report }: { report: ResultsReport }) {
         )}
       >
         <DataTable
-          className={TIGHT}
           head={
-            <>
-              <tr>
-                <DataHead rowSpan={2}>{common("video")}</DataHead>
-                {HYBRID_PROFILES.map((profile) => (
-                  <DataHead key={profile} colSpan={LADDERS.length} className="border-b text-center">
-                    {labels.profile(profile)}
-                  </DataHead>
-                ))}
-              </tr>
-              <tr className="border-b border-foreground/20">
-                {HYBRID_PROFILES.flatMap((profile) =>
-                  LADDERS.map((ladder) => (
-                    <DataHead key={`${profile}-${ladder}`} numeric className="whitespace-normal">
-                      {labels.ladder(ladder)}
-                    </DataHead>
-                  )),
-                )}
-              </tr>
-            </>
+            <tr className="border-b border-foreground/20">
+              <DataHead>{common("network")}</DataHead>
+              <DataHead>{common("video")}</DataHead>
+              {LADDERS.map((ladder) => (
+                <DataHead key={ladder} numeric className="whitespace-normal">
+                  {labels.ladder(ladder)}
+                </DataHead>
+              ))}
+            </tr>
           }
         >
-          <RowsWithMean
+          <NetworkRows
             data={report.hybridEffect}
-            cells={(figures) =>
-              HYBRID_PROFILES.flatMap((profile) =>
-                LADDERS.map((ladder) => (
-                  <DataCell key={`${profile}-${ladder}`} numeric>
-                    <VersusText value={figures[profile][ladder]} />
-                  </DataCell>
-                )),
-              )
+            profiles={HYBRID_PROFILES}
+            cells={(figures, profile) =>
+              LADDERS.map((ladder) => (
+                <DataCell key={ladder} numeric>
+                  <VersusText value={figures[ladder]} profile={profile} withStall />
+                </DataCell>
+              ))
             }
           />
         </DataTable>
@@ -1322,7 +1332,7 @@ function SetupSection({ report }: { report: ResultsReport }) {
       <Figure
         title={t("setup.recommendedTitle")}
         description={t("setup.recommendedDescription")}
-        note={t("setup.recommendedNote")}
+        note={`${t("setup.recommendedNote")} ${verdictNote}`}
         actions={csv(
           "recommended-setup",
           [
@@ -1339,8 +1349,10 @@ function SetupSection({ report }: { report: ResultsReport }) {
             "ao_hybrid_stall_s",
             "vs_static_throughput_vmaf",
             "vs_static_throughput_data_percent",
+            "vs_static_throughput_stall_s",
             "vs_ca_throughput_vmaf",
             "vs_ca_throughput_data_percent",
+            "vs_ca_throughput_stall_s",
           ],
           csvWithMean(report.recommendedSetup, SETUP_PROFILES, (figures) => [
             ...deliveredCsv(figures.staticThroughput),
@@ -1367,7 +1379,7 @@ function SetupSection({ report }: { report: ResultsReport }) {
           <NetworkRows
             data={report.recommendedSetup}
             profiles={SETUP_PROFILES}
-            cells={(figures) => [
+            cells={(figures, profile) => [
               ...(["staticThroughput", "dynamicThroughput", "animationHybrid"] as const).map(
                 (setup) => (
                   <DataCell key={setup} numeric>
@@ -1376,10 +1388,18 @@ function SetupSection({ report }: { report: ResultsReport }) {
                 ),
               ),
               <DataCell key="vs-static" numeric>
-                <VersusText value={figures.vsStatic} />
+                <VersusText
+                  value={figures.vsStatic}
+                  profile={profile}
+                  withStall={profile === "variable"}
+                />
               </DataCell>,
               <DataCell key="vs-dynamic" numeric>
-                <VersusText value={figures.vsDynamic} />
+                <VersusText
+                  value={figures.vsDynamic}
+                  profile={profile}
+                  withStall={profile === "variable"}
+                />
               </DataCell>,
             ]}
           />

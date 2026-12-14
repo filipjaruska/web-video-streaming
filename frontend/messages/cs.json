@@ -687,7 +687,7 @@
     },
     "summary": {
       "description": "Tři žebříčky každého videa vedle sebe. Náklad při stejné kvalitě, nejvyšší příčka, co divák dostane na omezené a proměnné síti s běžným přehrávačem a náklad výroby. Zeleně je nejlepší hodnota v řádcích, kde je jeden směr jednoznačně lepší, jako BD-rate, zastavení a náklad. Kvalita a objem dat na síti jdou proti sobě, a proto je u každé kvality uvedeno, kolik dat stála proti statickému žebříčku.",
-      "note": "Nejvyšší příčky jsou měřeny po zabalení. Řádky přehrávání používají pravidlo throughput a VMAF i datový tok jsou časově vážené přes celou relaci. Běh, který čeká na samém konci videa, když je už celé přehrané nebo v zásobníku, tam končí a zastavení se nepočítá. Náklad obsahově adaptivního žebříčku je jeho vlastní grid a kódování, u animačně optimalizovaného produkční cesta a pod ní odhad bez výchozího gridu. Průměr obou protokolů a všech opakování. Pomlčka znamená, že hodnota nebyla změřena.",
+      "note": "Nejvyšší příčky jsou měřeny po zabalení. Řádky přehrávání používají pravidlo throughput a VMAF i datový tok jsou časově vážené přes celou relaci. Běh, který čeká na samém konci videa, když je už celé přehrané nebo v zásobníku, tam končí a zastavení se nepočítá, a stejně tak běh, ve kterém přehrávač pustí video znovu od začátku. Zastavení do {stall} s od nejlepšího se počítají jako shoda. Náklad obsahově adaptivního žebříčku je jeho vlastní grid a kódování, u animačně optimalizovaného produkční cesta a pod ní odhad bez výchozího gridu. Průměr obou protokolů a všech opakování. Pomlčka znamená, že hodnota nebyla změřena.",
       "dataVsStatic": "{value} dat",
       "withoutDefaultGrid": "{value} bez výchozího gridu, odhad"
     },
@@ -745,7 +745,7 @@
     "playback": {
       "runs": "{total, plural, one {# běh přehrávání} few {# běhy přehrávání} other {# běhů přehrávání}} přes všechna videa{failed, plural, =0 {} one {. # se nespustil a není započten do průměrů} few {. # se nespustily a nejsou započteny do průměrů} other {. # se nespustilo a nejsou započteny do průměrů}}.",
       "protocolsTitle": "Doručená kvalita, HLS proti DASH",
-      "protocolsDescription": "Zda protokol mění doručenou kvalitu, když jsou žebříček, pravidlo i síť stejné. Blízko nuly přehrávají oba protokoly žebříček stejně.",
+      "protocolsDescription": "Zda protokol mění doručenou kvalitu, když jsou žebříček, pravidlo i síť stejné. Na ustálených sítích je rozdíl blízko nuly a oba protokoly přehrávají žebříček stejně. Na proměnné síti dojde během DASH na žebříčcích s těžkými nejvyššími příčkami zásobník asi 10 s po přechodu na 3G a přehrávání stojí, dokud se spojení nezotaví, zatímco běhy HLS se zastavují méně nebo vůbec.",
       "protocolsNote": "Body časově váženého harmonického VMAF za relaci.",
       "protocolsHead": "HLS − DASH (throughput / hybrid)",
       "firstTitle": "První segment podle žebříčku",
@@ -768,22 +768,23 @@
       "description": "Animačně optimalizovaný žebříček od samotného žebříčku po celé nasazení. Nejprve co žebříček udělá s běžným přehrávačem, pak co ke každému žebříčku přidá pravidlo hybrid a nakonec doporučené nasazení proti nasazením, která se běžně používají.",
       "ordinaryTitle": "Žebříčky s běžným přehrávačem",
       "ordinaryDescription": "Každý žebříček s pravidlem throughput, jednoduchým pravidlem běžného přehrávače, a animačně optimalizovaný žebříček proti oběma ostatním. Rozdíl tu dělá jen žebříček.",
-      "ordinaryNote": "Buňky jsou harmonické VMAF @ Mb/s, obojí časově vážené přes celou relaci, a na proměnné síti za nimi sekundy zastavení. Rozdíly jsou body VMAF / změna přenesených dat. Průměr obou protokolů a všech opakování, řádek průměru přes videa.",
+      "ordinaryNote": "Buňky jsou harmonické VMAF @ Mb/s, obojí časově vážené přes celou relaci, a na proměnné síti za nimi sekundy zastavení. Rozdíly jsou body VMAF / změna přenesených dat a na proměnné síti za nimi změna sekund zastavení. Průměr obou protokolů a všech opakování, řádek průměru přes videa.",
       "againstDynamic": "Proti obsahově adaptivnímu",
       "againstStatic": "Proti statickému",
       "hybridTitle": "Co přidává pravidlo hybrid",
-      "hybridDescription": "Pravidlo hybrid proti pravidlu throughput na stejném žebříčku, na dvou sítích, kde má pravidlo prostor jednat. Pravidlo čte jen velikosti segmentů a změřenou průměrnou propustnost, takže funguje s jakýmkoli žebříčkem.",
-      "hybridNote": "Body VMAF / změna přenesených dat, časově vážené přes celou relaci. Průměr obou protokolů a všech opakování, řádek průměru přes videa.",
+      "hybridDescription": "Pravidlo hybrid proti pravidlu throughput na stejném žebříčku, na dvou sítích, kde má pravidlo prostor jednat. Pravidlo čte jen velikosti segmentů a změřenou průměrnou propustnost, takže funguje s jakýmkoli žebříčkem. Kvalitu zvedá na každém žebříčku, ale na statickém za to platí zastaveními.",
+      "hybridNote": "Body VMAF / změna přenesených dat · změna sekund zastavení, časově vážené přes celou relaci. Průměr obou protokolů a všech opakování, řádek průměru přes videa.",
       "recommendedTitle": "Doporučené nasazení proti běžným",
       "recommendedDescription": "Animačně optimalizovaný žebříček s pravidlem hybrid proti statickému a obsahově adaptivnímu žebříčku, oba s pravidlem throughput běžného přehrávače.",
-      "recommendedNote": "Buňky jsou harmonické VMAF @ Mb/s, obojí časově vážené přes celou relaci, a za nimi sekundy zastavení. Rozdíly jsou body VMAF / změna přenesených dat. Průměr obou protokolů a všech opakování, řádek průměru přes videa.",
+      "recommendedNote": "Buňky jsou harmonické VMAF @ Mb/s, obojí časově vážené přes celou relaci, a za nimi sekundy zastavení. Rozdíly jsou body VMAF / změna přenesených dat a na proměnné síti za nimi změna sekund zastavení. Průměr obou protokolů a všech opakování, řádek průměru přes videa.",
       "column": {
         "staticThroughput": "Statický, throughput",
         "dynamicThroughput": "Obsahově adaptivní, throughput",
         "animationHybrid": "Animačně optimalizovaný, hybrid",
         "vsStatic": "Proti statickému s throughput",
         "vsDynamic": "Proti obsahově adaptivnímu s throughput"
-      }
+      },
+      "verdict": "Rozdíl je zelený, když je lepší v jedné z měr, které na dané síti něco stojí, a v žádné horší, červený, když je v jedné horší a v žádné lepší, a jinak bez barvy. Na standardní síti a 4G jsou těmi měrami VMAF a přenesená data. Na 3G a proměnné síti, kde rozpočet určuje spojení, jsou to VMAF a zastavení a data se jen uvádějí. Rozdíly do {vmaf} VMAF, {data} % dat nebo {stall} s zastavení se počítají jako shoda."
     }
   },
   "Browser": {

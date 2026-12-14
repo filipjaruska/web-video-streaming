@@ -19,6 +19,7 @@ import {
   scorecards,
   tuningByCrf,
   variableRows,
+  verdict,
   type ScoreGroup,
   type ScoreMetric,
   type VideoData,
@@ -752,6 +753,9 @@ describe("which ladder wins where", () => {
       expect(row("variable", "stall")?.better).toBe("lower");
       expect(row("cost", "cost")?.better).toBe("lower");
       expect(row("topRung", "vmaf")?.better).toBeNull();
+      // The top rung's bitrate buys its quality, so neither row has a best value.
+      expect(row("topRung", "bitrate")?.better).toBeNull();
+      expect(row("variable", "stall")?.tie).toBe(0.3);
       expect(row("fourG", "vmaf")?.better).toBeNull();
       expect(row("fourG", "bitrate")?.better).toBeNull();
     });
@@ -1005,6 +1009,9 @@ describe("from ladder to setup", () => {
     expect(variable.vsStatic.dataPercent).toBeCloseTo(100, 9);
     expect(variable.vsDynamic.vmaf).toBeCloseTo(44, 9);
     expect(variable.vsDynamic.dataPercent).toBeCloseTo(150, 9);
+    // Static stalls 1.5 s under the throughput rule, the animation-optimised ladder not at all.
+    expect(variable.vsStatic.stallSec).toBeCloseTo(-1.5, 9);
+    expect(variable.vsDynamic.stallSec).toBeCloseTo(0, 9);
     expect(mean?.variable.vsStatic.vmaf).toBeCloseTo(52, 9);
   });
 
@@ -1083,6 +1090,42 @@ describe("a run that waits at the end of the video", () => {
 
   it("keeps the stall when the video's length is unknown", () => {
     expect(stalled([transcode("static", {})])).toBeCloseTo(73.5, 9);
+  });
+});
+
+describe("judging a difference", () => {
+  const versus = (vmaf: number | null, dataPercent: number | null, stallSec: number | null) => ({
+    vmaf,
+    dataPercent,
+    stallSec,
+  });
+
+  it("weighs quality against data where the link is not the limit", () => {
+    // A tie on quality and a third less data is better, and so is more quality for less data.
+    expect(verdict(versus(-0.2, -33, 0), "fourG")).toBe("better");
+    expect(verdict(versus(6, -56, 0), "standard")).toBe("better");
+    // Quality given up for data saved is neither.
+    expect(verdict(versus(-1.2, -73, 0), "fourG")).toBeNull();
+    expect(verdict(versus(-1.2, 3, 0), "fourG")).toBe("worse");
+  });
+
+  it("weighs quality against stalls where the link sets the budget, and leaves data out", () => {
+    expect(verdict(versus(-0.8, -15, 0.1), "threeG")).toBe("worse");
+    expect(verdict(versus(6.1, -46, -2.1), "variable")).toBe("better");
+    // More quality bought with stalls is neither; data streamed does not count on these networks.
+    expect(verdict(versus(4, 30, 0.6), "variable")).toBeNull();
+    expect(verdict(versus(0.2, 300, 0), "threeG")).toBeNull();
+  });
+
+  it("reads differences inside the tie bands as ties", () => {
+    expect(verdict(versus(0.4, -4, 0), "fourG")).toBeNull();
+    expect(verdict(versus(0.4, 0, -0.2), "variable")).toBeNull();
+    expect(verdict(versus(0.5, 0, 0), "variable")).toBe("better");
+  });
+
+  it("judges nothing it cannot read", () => {
+    expect(verdict(versus(null, -50, 0), "fourG")).toBeNull();
+    expect(verdict(versus(3, -50, null), "variable")).toBeNull();
   });
 });
 

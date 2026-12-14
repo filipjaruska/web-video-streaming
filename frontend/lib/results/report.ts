@@ -1031,6 +1031,8 @@ export interface ScoreRow {
    * costs, so no value is best on its own.
    */
   better: Better | null;
+  /** Values this close to the best count as tied with it, where a row has a tie band. */
+  tie?: number;
   values: LadderValues;
   secondary?: { kind: ScoreSecondary; values: LadderValues };
 }
@@ -1163,14 +1165,18 @@ export function scorecards(videos: VideoData[]): Scorecard[] {
         row("equalQuality", "bdRateVsDynamic", "lower", (ladder) =>
           ladder === "animation" ? (animationVsDynamic?.bdRate ?? null) : null,
         ),
-        row("topRung", "bitrate", "lower", (ladder) => tops[ladder].bitrateBps),
+        // The top rung's bitrate buys its quality, the row below, so neither is best on its own.
+        row("topRung", "bitrate", null, (ladder) => tops[ladder].bitrateBps),
         row("topRung", "vmaf", null, (ladder) => tops[ladder].vmaf),
         row("topRung", "cambi", "lower", (ladder) => tops[ladder].cambi),
         ...playback("fourG", "fourG"),
         ...playback("threeG", "threeG"),
-        row("variable", "stall", "lower", (ladder) =>
-          stalledSec(video, "variable", ladder, "throughput"),
-        ),
+        {
+          ...row("variable", "stall", "lower", (ladder) =>
+            stalledSec(video, "variable", ladder, "throughput"),
+          ),
+          tie: TIES.stallSec,
+        },
         ...playback("variable", "variable"),
         row("cost", "cost", "lower", (ladder) => costs[ladder], {
           kind: "withoutDefaultGrid",
@@ -1191,10 +1197,53 @@ export interface Delivered {
   stallSec: Num;
 }
 
-/** One setup against another: VMAF points and the change in data streamed, percent. */
+/** One setup against another: VMAF points, the change in data streamed and in stalled seconds. */
 export interface Versus {
   vmaf: Num;
   dataPercent: Num;
+  stallSec: Num;
+}
+
+/** Differences smaller than these read as ties: VMAF points, percent of data, stalled seconds. */
+export const TIES = { vmaf: 0.5, dataPercent: 5, stallSec: 0.3 } as const;
+
+export type Verdict = "better" | "worse" | null;
+
+/** +1 when a difference is better beyond its tie band, −1 when worse, 0 when tied. */
+function direction(value: number, tie: number, better: Better): number {
+  if (Math.abs(value) < tie) {
+    return 0;
+  }
+  return value > 0 === (better === "higher") ? 1 : -1;
+}
+
+/**
+ * Whether a setup is better or worse than the one it is set against, judged on every measure that
+ * costs on that network. Where the link is not the limit, on the standard network and 4G, that is
+ * quality and the data streamed for it. Where the link sets the budget, on 3G and the variable
+ * network, it is quality and stalls, and the data is only what the link allowed. Better is better or
+ * tied on all of them and better on one, worse the other way round, and anything else is neither.
+ */
+export function verdict(value: Versus, profile: NetworkProfile): Verdict {
+  const second =
+    profile === "standard" || profile === "fourG"
+      ? value.dataPercent === null
+        ? null
+        : direction(value.dataPercent, TIES.dataPercent, "lower")
+      : value.stallSec === null
+        ? null
+        : direction(value.stallSec, TIES.stallSec, "lower");
+  if (value.vmaf === null || second === null) {
+    return null;
+  }
+  const directions = [direction(value.vmaf, TIES.vmaf, "higher"), second];
+  if (directions.every((item) => item >= 0) && directions.some((item) => item > 0)) {
+    return "better";
+  }
+  if (directions.every((item) => item <= 0) && directions.some((item) => item < 0)) {
+    return "worse";
+  }
+  return null;
 }
 
 function delivered(
@@ -1214,6 +1263,7 @@ function versus(setup: Delivered, reference: Delivered): Versus {
   return {
     vmaf: difference(setup.vmaf, reference.vmaf),
     dataPercent: percentChange(setup.bitrateBps, reference.bitrateBps),
+    stallSec: difference(setup.stallSec, reference.stallSec),
   };
 }
 

@@ -687,7 +687,7 @@
     },
     "summary": {
       "description": "Each video's three ladders side by side. Cost at equal quality, the top rung, what viewers receive on constrained and variable networks with an ordinary player, and the cost to produce. Green marks the best value in rows where one direction is plainly better, such as BD-rate, stalls and cost. Quality and data on a network trade off against each other, so beside each quality stands the data it took against the static ladder.",
-      "note": "Top rungs are measured as packaged. Playback rows use the throughput rule, with VMAF and bitrate time-weighted over the whole session. A run that waits at the very end of the video, with all of it played or buffered, ends there and counts no stall. Content-adaptive cost is its own grid and encode, animation-optimised the production path, with an estimate without the default grid under it. Both protocols and all repetitions averaged. A dash means not measured.",
+      "note": "Top rungs are measured as packaged. Playback rows use the throughput rule, with VMAF and bitrate time-weighted over the whole session. A run that waits at the very end of the video, with all of it played or buffered, ends there and counts no stall, and so does a run where the player starts the video over. Stalls within {stall} s of the best count as tied. Content-adaptive cost is its own grid and encode, animation-optimised the production path, with an estimate without the default grid under it. Both protocols and all repetitions averaged. A dash means not measured.",
       "dataVsStatic": "{value} data",
       "withoutDefaultGrid": "{value} without the default grid, estimated"
     },
@@ -745,7 +745,7 @@
     "playback": {
       "runs": "{total, plural, one {# playback run} other {# playback runs}} over all videos.{failed, plural, =0 {} other { # did not start and are left out of the means.}}",
       "protocolsTitle": "Delivered quality, HLS against DASH",
-      "protocolsDescription": "Whether the protocol changes the quality delivered when ladder, rule and network are the same. Near zero, both protocols play the ladder alike.",
+      "protocolsDescription": "Whether the protocol changes the quality delivered when ladder, rule and network are the same. On the steady networks the difference is near zero, and both protocols play the ladder alike. On the variable network, DASH runs on ladders with heavy top rungs run out of buffer about 10 s into the 3G phase and stall until the link recovers, while HLS runs stall less or not at all.",
       "protocolsNote": "Points of time-weighted harmonic VMAF over the session.",
       "protocolsHead": "HLS − DASH (throughput / hybrid)",
       "firstTitle": "First segment by ladder",
@@ -768,22 +768,23 @@
       "description": "The animation-optimised ladder carried from the ladder to a whole setup. First what the ladder does with an ordinary player, then what the hybrid rule adds to each ladder, and last the recommended setup against the setups usually run.",
       "ordinaryTitle": "Ladders under an ordinary player",
       "ordinaryDescription": "Every ladder under the throughput rule, the plain rule of an ordinary player, and the animation-optimised ladder against each of the other two. Here only the ladder makes the difference.",
-      "ordinaryNote": "Cells are harmonic VMAF @ Mb/s, both time-weighted over the whole session, and on the variable network the stalled seconds after them. Differences are VMAF points / change in data streamed. Both protocols and all repetitions averaged, the mean row over the videos.",
+      "ordinaryNote": "Cells are harmonic VMAF @ Mb/s, both time-weighted over the whole session, and on the variable network the stalled seconds after them. Differences are VMAF points / change in data streamed, and on the variable network the change in stalled seconds after them. Both protocols and all repetitions averaged, the mean row over the videos.",
       "againstDynamic": "Against content-adaptive",
       "againstStatic": "Against static",
       "hybridTitle": "What the hybrid rule adds",
-      "hybridDescription": "The hybrid rule against the throughput rule on the same ladder, on the two networks where the rule has room to act. The rule reads only segment sizes and the measured average throughput, so it works with any ladder.",
-      "hybridNote": "VMAF points / change in data streamed, time-weighted over the whole session. Both protocols and all repetitions averaged, the mean row over the videos.",
+      "hybridDescription": "The hybrid rule against the throughput rule on the same ladder, on the two networks where the rule has room to act. The rule reads only segment sizes and the measured average throughput, so it works with any ladder. It raises quality on every ladder, but on static it pays for it with stalls.",
+      "hybridNote": "VMAF points / change in data streamed · change in stalled seconds, time-weighted over the whole session. Both protocols and all repetitions averaged, the mean row over the videos.",
       "recommendedTitle": "Recommended setup against the usual ones",
       "recommendedDescription": "The animation-optimised ladder under the hybrid rule against a static and a content-adaptive ladder, both under the throughput rule of an ordinary player.",
-      "recommendedNote": "Cells are harmonic VMAF @ Mb/s, both time-weighted over the whole session, with the stalled seconds after them. Differences are VMAF points / change in data streamed. Both protocols and all repetitions averaged, the mean row over the videos.",
+      "recommendedNote": "Cells are harmonic VMAF @ Mb/s, both time-weighted over the whole session, with the stalled seconds after them. Differences are VMAF points / change in data streamed, and on the variable network the change in stalled seconds after them. Both protocols and all repetitions averaged, the mean row over the videos.",
       "column": {
         "staticThroughput": "Static, throughput",
         "dynamicThroughput": "Content-adaptive, throughput",
         "animationHybrid": "Animation-optimised, hybrid",
         "vsStatic": "Against static, throughput",
         "vsDynamic": "Against content-adaptive, throughput"
-      }
+      },
+      "verdict": "A difference is green when it is better on one measure that costs on that network and worse on none, red when it is worse on one and better on none, and plain otherwise. On the standard network and 4G those measures are VMAF and the data streamed. On 3G and the variable network, where the link sets the budget, they are VMAF and stalls, and the data is shown but not judged. Differences within {vmaf} VMAF, {data} % of data or {stall} s of stalls count as ties."
     }
   },
   "Browser": {
