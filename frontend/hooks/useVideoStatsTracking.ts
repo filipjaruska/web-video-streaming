@@ -3,7 +3,13 @@ import type Hls from "hls.js";
 import type { StreamingMethod, CurrentStats, PlaybackEvent, VideoQuality } from "@/types/streaming";
 import { formatQualityLabel } from "@/hooks/useVideoStats";
 import { dashAudioBandwidth } from "@/lib/abr/driver";
-import { bufferedByRung, recordSegment, type BufferedSegment } from "@/lib/bufferedRungs";
+import {
+  bufferedByRung,
+  reachedEndOfMedia,
+  recordSegment,
+  type BufferedSegment,
+} from "@/lib/bufferedRungs";
+import { SEGMENT_SEC } from "@/lib/streamingConfig";
 
 interface UseVideoStatsTrackingProps {
   videoElement: HTMLVideoElement | null;
@@ -14,9 +20,6 @@ interface UseVideoStatsTrackingProps {
   /** Stall and lifecycle edges the 1 Hz sampler cannot see. See {@link PlaybackEvent}. */
   onPlaybackEvent?: (event: PlaybackEvent) => void;
 }
-
-/** How close to the end of the media a "waiting" counts as the end of playback, seconds — six frames. */
-const END_OF_MEDIA_TOLERANCE_SEC = 0.25;
 
 interface HttpRangeThroughputState {
   /** Furthest buffered media time at the previous sample, seconds. */
@@ -116,9 +119,20 @@ export function useVideoStatsTracking({
       // ten dash.js never signalled end of stream although the whole video was buffered, so the
       // element fired "waiting" at the end instead of "ended" — and the run was recorded as a
       // minute-long stall until the runner's timeout. The cause inside dash.js was not found.
+      const buffered = videoElement.buffered;
+      const bufferedEndSec = buffered.length > 0 ? buffered.end(buffered.length - 1) : 0;
+      const segments = segmentsRef.current;
       if (
-        Number.isFinite(videoElement.duration) &&
-        videoElement.duration - videoElement.currentTime <= END_OF_MEDIA_TOLERANCE_SEC
+        reachedEndOfMedia({
+          currentSec: videoElement.currentTime,
+          bufferedEndSec,
+          lastSegmentEndSec:
+            segments.length > 0
+              ? Math.max(...segments.map((segment) => segment.endSec))
+              : bufferedEndSec,
+          durationSec: videoElement.duration,
+          segmentSec: segments.length > 0 ? SEGMENT_SEC : 0,
+        })
       ) {
         emit("ended");
         return;

@@ -29,6 +29,68 @@ const RECOVERY_DWELL_SAMPLES = 3;
 /** Longest media-time step credited to one sample; a larger jump is a seek, not playback. */
 const MAX_SAMPLE_STEP_SEC = 5;
 
+/**
+ * How close to the end of the video the last sample must have played and buffered for a wait that
+ * follows it to be the end of the video, seconds.
+ */
+export const END_OF_MEDIA_SLACK_SEC = 1;
+
+/**
+ * When a run's final wait was the end of the video rather than a stall, the moment it began; null
+ * when it was a stall or the run ended normally.
+ *
+ * About one DASH run in ten never received "ended": the whole video had played or was buffered, the
+ * buffer drained in the last second, the element fired "waiting", and the runner waited until its
+ * timeout. Recorded as a stall, that wait is a minute the viewer never sat through. It is told apart
+ * from a real stall by three things together: it is still open when the run ends, the run has no
+ * "ended" event, and the last sample before it had played and buffered the media to within
+ * {@link END_OF_MEDIA_SLACK_SEC} of the video's end.
+ *
+ * @param mediaEndSec The video's length. Without it no wait is reclassified.
+ */
+export function endOfMediaAt(trace: BenchmarkTrace, mediaEndSec?: number | null): number | null {
+  if (mediaEndSec == null || !Number.isFinite(mediaEndSec)) {
+    return null;
+  }
+  if (trace.events.some((event) => event.kind === "ended")) {
+    return null;
+  }
+
+  let openedAt: number | null = null;
+  for (const event of trace.events) {
+    if (event.kind === "rebufferStart" && openedAt === null) {
+      openedAt = event.atMs;
+    } else if (event.kind === "rebufferEnd") {
+      openedAt = null;
+    }
+  }
+  if (openedAt === null) {
+    return null;
+  }
+
+  const before = trace.samples.filter((sample) => sample.atMs <= openedAt);
+  const last = before[before.length - 1];
+  return last && last.playbackSec + last.bufferSec >= mediaEndSec - END_OF_MEDIA_SLACK_SEC
+    ? openedAt
+    : null;
+}
+
+/**
+ * The trace as it should have ended: when its final wait was the end of the video, the run ends
+ * where that wait began and the wait is dropped. Otherwise the trace as recorded.
+ */
+function endedAtMedia(trace: BenchmarkTrace, mediaEndSec?: number | null): BenchmarkTrace {
+  const endAt = endOfMediaAt(trace, mediaEndSec);
+  if (endAt === null) {
+    return trace;
+  }
+  return {
+    samples: trace.samples.filter((sample) => sample.atMs <= endAt),
+    events: trace.events.filter((event) => event.atMs < endAt || event.kind !== "rebufferStart"),
+    durationMs: endAt,
+  };
+}
+
 function firstEvent<K extends BenchmarkEvent["kind"]>(
   events: BenchmarkEvent[],
   kind: K,
@@ -387,9 +449,15 @@ function measureRecovery(samples: BenchmarkSample[], events: BenchmarkEvent[]): 
 /**
  * @param ladder Top rung and measured VMAF of the ladder that was played. Without it the resolution
  * share is still reported, but the top-rung share and the delivered VMAF cannot be.
+ * @param mediaEndSec The video's length. With it, a final wait that was the end of the video ends
+ * the run where it began, for every metric (see {@link endOfMediaAt}).
  */
-export function computeMetrics(trace: BenchmarkTrace, ladder?: LadderQuality): BenchmarkMetrics {
-  const { samples, events, durationMs } = trace;
+export function computeMetrics(
+  trace: BenchmarkTrace,
+  ladder?: LadderQuality,
+  mediaEndSec?: number | null,
+): BenchmarkMetrics {
+  const { samples, events, durationMs } = endedAtMedia(trace, mediaEndSec);
   const startup = firstEvent(events, "startup");
   const startupMs = startup?.atMs ?? null;
 

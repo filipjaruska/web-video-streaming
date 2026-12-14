@@ -1,6 +1,48 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { bufferedByRung, recordSegment, type BufferedSegment } from "@/lib/bufferedRungs";
+import {
+  bufferedByRung,
+  reachedEndOfMedia,
+  recordSegment,
+  type BufferedSegment,
+} from "@/lib/bufferedRungs";
+
+describe("the end of the video", () => {
+  // Violet over DASH: 31.16 s of media buffered, a reported duration of 31.6 s.
+  const atEnd = {
+    bufferedEndSec: 31.16,
+    lastSegmentEndSec: 31.16,
+    durationSec: 31.6,
+    segmentSec: 6,
+  };
+
+  it("is reached when the last segment is in and the playhead is at the buffered end", () => {
+    expect(reachedEndOfMedia({ ...atEnd, currentSec: 31.15 })).toBe(true);
+  });
+
+  it("is not reached while buffered media is still ahead of the playhead", () => {
+    expect(reachedEndOfMedia({ ...atEnd, currentSec: 30 })).toBe(false);
+  });
+
+  it("is not reached while a segment is still to come", () => {
+    expect(
+      reachedEndOfMedia({ ...atEnd, bufferedEndSec: 24, lastSegmentEndSec: 24, currentSec: 24 }),
+    ).toBe(false);
+  });
+
+  it("needs the source file's buffer to reach the duration itself", () => {
+    const source = { segmentSec: 0, durationSec: 31.6, currentSec: 31 };
+    expect(reachedEndOfMedia({ ...source, bufferedEndSec: 31, lastSegmentEndSec: 31 })).toBe(false);
+    expect(
+      reachedEndOfMedia({
+        ...source,
+        bufferedEndSec: 31.5,
+        lastSegmentEndSec: 31.5,
+        currentSec: 31.45,
+      }),
+    ).toBe(true);
+  });
+});
 
 const segment = (startSec: number, bitrate: number, label: string): BufferedSegment => ({
   startSec,

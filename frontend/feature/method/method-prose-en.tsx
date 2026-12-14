@@ -277,7 +277,10 @@ export function methodProseEn({
           300 playbacks per video. Every run carries a unique token, so nothing is served from the
           browser's cache, and the player is mounted again for every run. A run that has not started
           within 20 s is recorded as failed, and a run ends after three times the length of the
-          video, but not before 60 s.
+          video, but not before 60 s. A DASH player can report a video slightly longer than its last
+          segment and then wait for media that does not exist. A run that waits like this with the
+          whole video played or buffered ends where the wait began, and the wait does not count as a
+          stall.
         </p>
         <p>
           The player is sampled once a second and the session is summarised from that trace{" "}

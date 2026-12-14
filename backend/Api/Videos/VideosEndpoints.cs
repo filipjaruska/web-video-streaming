@@ -106,6 +106,11 @@ public static class VideosEndpoints {
             .Produces(StatusCodes.Status200OK)
             .Produces(StatusCodes.Status400BadRequest);
 
+        group.MapPost("{routeId}/benchmarks/rescore-end-of-media", RescoreEndOfMediaAsync)
+            .RequireActionPassword()
+            .Produces<EndOfMediaRescoreResult>()
+            .Produces(StatusCodes.Status404NotFound);
+
         group.MapDelete("{routeId}", DeleteVideoAsync)
             .RequireActionPassword()
             .Produces(StatusCodes.Status200OK)
@@ -346,6 +351,15 @@ public static class VideosEndpoints {
         return result.Success
             ? Results.Ok(new { routeId })
             : Results.BadRequest(new { message = result.ErrorMessage });
+    }
+
+    /// <summary>
+    /// Scores again the stored runs whose final wait was the end of the video rather than a stall
+    /// (see <see cref="BenchmarkEndOfMedia"/>). Nothing is played; the traces stay as recorded.
+    /// </summary>
+    private static async Task<IResult> RescoreEndOfMediaAsync(string routeId, Job job, CancellationToken cancellationToken) {
+        var result = await BenchmarkEndOfMedia.RescoreAsync(job, routeId, cancellationToken);
+        return result == null ? Results.NotFound(new { message = "Video not found" }) : Results.Ok(result);
     }
 
     private static LadderKind? DerivedLadderKind(string token) => token.ToLowerInvariant() switch {

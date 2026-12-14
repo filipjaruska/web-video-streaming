@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { computeMetrics, steadyStateVmaf, summarize } from "@/lib/benchmark/metrics";
+import { computeMetrics, endOfMediaAt, steadyStateVmaf, summarize } from "@/lib/benchmark/metrics";
 import type {
   BenchmarkEvent,
   BenchmarkSample,
@@ -85,6 +85,61 @@ describe("rebuffering", () => {
     const result = computeMetrics(trace([sample(1000, 2)], events, 11_000));
     expect(result.rebufferCount).toBe(1);
     expect(result.rebufferMs).toBe(5000);
+  });
+});
+
+describe("the end of the video", () => {
+  // A 31.2 s video played to 30.5 s with 0.65 s still buffered, then a wait until the runner's
+  // timeout, with no "ended": the dash.js case the rule exists for.
+  const atEnd = (overrides: Partial<BenchmarkSample> = {}): BenchmarkSample => ({
+    ...sample(31_000, 2, 4_000_000),
+    playbackSec: 30.5,
+    bufferSec: 0.65,
+    ...overrides,
+  });
+  const waited = (lastSample: BenchmarkSample, extra: BenchmarkEvent[] = []) =>
+    trace(
+      [sample(1000, 0, 1_000_000), lastSample],
+      [started, ...extra, { kind: "rebufferStart", atMs: 31_700 }],
+      94_300,
+    );
+
+  it("ends the run where the final wait began, for every metric", () => {
+    const result = computeMetrics(waited(atEnd()), undefined, 31.2);
+    expect(endOfMediaAt(waited(atEnd()), 31.2)).toBe(31_700);
+    expect(result.rebufferCount).toBe(0);
+    expect(result.rebufferMs).toBe(0);
+    expect(result.bufferingRatio).toBe(0);
+    expect(result.sessionMs).toBe(31_700);
+    // 1 Mb/s for 30 s, then 4 Mb/s for the last 0.7 s, not for the 63 s the runner waited.
+    expect(result.timeWeightedBitrateBps).toBeCloseTo((1e6 * 30_000 + 4e6 * 700) / 30_700, 3);
+  });
+
+  it("keeps a wait that began more than a second before the end as a stall", () => {
+    // 29.5 s played and buffered: 1.7 s of the video still to come, so the wait is a stall.
+    const result = computeMetrics(
+      waited(atEnd({ playbackSec: 29, bufferSec: 0.5 })),
+      undefined,
+      31.2,
+    );
+    expect(result.rebufferCount).toBe(1);
+    expect(result.rebufferMs).toBe(94_300 - 31_700);
+  });
+
+  it("keeps the stall when the run did end, or when the video's length is not known", () => {
+    const ended: BenchmarkEvent = { kind: "ended", atMs: 31_500 };
+    expect(endOfMediaAt(waited(atEnd(), [ended]), 31.2)).toBeNull();
+    expect(computeMetrics(waited(atEnd())).rebufferCount).toBe(1);
+  });
+
+  it("does not touch a stall that ended", () => {
+    const recovered = trace(
+      [atEnd()],
+      [started, { kind: "rebufferStart", atMs: 31_700 }, { kind: "rebufferEnd", atMs: 32_000 }],
+      33_000,
+    );
+    expect(endOfMediaAt(recovered, 31.2)).toBeNull();
+    expect(computeMetrics(recovered, undefined, 31.2).rebufferMs).toBe(300);
   });
 });
 

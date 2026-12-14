@@ -269,7 +269,10 @@ export function methodProseCs({
           profilu. Každá buňka se přehraje třikrát, což dává 300 přehrání na video. Každý běh nese
           jedinečný token, takže nic není servírováno z mezipaměti prohlížeče, a přehrávač se pro
           každý běh připojí znovu. Běh, který se nespustí do 20 s, je zaznamenán jako neúspěšný, a
-          běh končí po trojnásobku délky videa, nejdříve však po 60 s.
+          běh končí po trojnásobku délky videa, nejdříve však po 60 s. Přehrávač DASH může hlásit
+          video o něco delší, než je jeho poslední segment, a pak čekat na data, která neexistují.
+          Běh, který takto čeká s celým videem přehraným nebo v zásobníku, končí tam, kde čekání
+          začalo, a čekání se nepočítá jako zastavení.
         </p>
         <p>
           Přehrávač je vzorkován jednou za sekundu a relace je shrnuta z tohoto záznamu{" "}
