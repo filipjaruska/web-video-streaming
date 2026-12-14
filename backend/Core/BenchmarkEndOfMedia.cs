@@ -16,7 +16,8 @@ public sealed class EndOfMediaRescoreResult {
 }
 
 /// <summary>
-/// Scores stored runs again where their final wait was the end of the video rather than a stall.
+/// Scores stored runs again where their final wait was the end of the video rather than a stall, or
+/// where the player started the video over after reaching its end.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -32,6 +33,11 @@ public sealed class EndOfMediaRescoreResult {
 /// <see cref="SlackSec"/> of the video's end. Such a run ends where that wait began, and its stalls,
 /// buffering ratio, time-weighted bitrate and session length are computed again from the trace up
 /// to there, the way the runner computed them. The trace itself is kept as recorded.
+/// </para>
+/// <para>
+/// Some DASH runs reached the end, jumped back to the start and played the video again, two or three
+/// times. Such a trace is first cut at the jump (<c>restartAt</c> in the frontend), and the rule above
+/// then applies to what is left.
 /// </para>
 /// <para>
 /// Every value is computed from the trace, never from the stored one, so running it twice changes
@@ -64,8 +70,15 @@ public static class BenchmarkEndOfMedia {
         var rescored = 0;
 
         foreach (var row in rows) {
-            var trace = Trace.Parse(row.TraceJson);
-            if (trace == null || mediaEndSec == null || EndAt(trace, mediaEndSec.Value) is not { } endAt) {
+            var recorded = Trace.Parse(row.TraceJson);
+            if (recorded == null || mediaEndSec is not { } end) {
+                continue;
+            }
+
+            var restart = RestartAt(recorded, end);
+            var trace = restart is { } cutAt ? recorded.CutAt(cutAt) : recorded;
+            var endAt = EndAt(trace, end);
+            if (restart == null && endAt == null) {
                 continue;
             }
 
@@ -77,7 +90,7 @@ public static class BenchmarkEndOfMedia {
                 }
             }
 
-            var ended = trace.EndedAt(endAt);
+            var ended = endAt is { } waitAt ? trace.EndedAt(waitAt) : trace;
             var (count, stalledMs) = Rebuffering(ended);
             var startup = ended.Startup ?? 0;
             var window = Math.Max(0, ended.DurationMs - startup);
@@ -92,7 +105,7 @@ public static class BenchmarkEndOfMedia {
 
         await job.Db.SaveChangesAsync(cancellationToken);
         Log(job).LogInformation(
-            "Rescored {Rescored} of {Checked} runs of {RouteId} whose final wait was the end of the video",
+            "Rescored {Rescored} of {Checked} runs of {RouteId} that waited at the end of the video or started it over",
             rescored,
             rows.Count,
             routeId);
@@ -108,6 +121,24 @@ public static class BenchmarkEndOfMedia {
 
         var frame = (frameTimes[^1] - frameTimes[0]) / (frameTimes.Count - 1);
         return frameTimes[^1] + frame;
+    }
+
+    /// <summary>Matches <c>RESTART_BELOW_SEC</c> in the frontend.</summary>
+    internal const double RestartBelowSec = 1;
+
+    /// <summary>
+    /// When the run started the video over after reaching its end, the moment of the first sample
+    /// after the jump; otherwise null. As the frontend's <c>restartAt</c>: a sample whose position
+    /// falls from within <see cref="SlackSec"/> of the end to below <see cref="RestartBelowSec"/>.
+    /// </summary>
+    internal static double? RestartAt(Trace trace, double mediaEndSec) {
+        for (var i = 1; i < trace.Samples.Count; i++) {
+            if (trace.Samples[i - 1].PlaybackSec >= mediaEndSec - SlackSec && trace.Samples[i].PlaybackSec < RestartBelowSec) {
+                return trace.Samples[i].AtMs;
+            }
+        }
+
+        return null;
     }
 
     /// <summary>When the final wait was the end of the video, the moment it began; otherwise null.</summary>
@@ -265,6 +296,20 @@ public static class BenchmarkEndOfMedia {
     /// <summary>The parts of a stored trace the scores are computed from.</summary>
     internal sealed record Trace(List<Sample> Samples, List<Event> Events, double DurationMs) {
         public double? Startup => Events.FirstOrDefault(item => item.Kind == "startup")?.AtMs;
+
+        /// <summary>
+        /// The trace up to a jump back to the start, as the frontend's <c>cutAtRestart</c>: samples
+        /// and events from the jump on are dropped, and so is the end of a stall that only the jump
+        /// ended, which leaves a wait at the end of the video open for <see cref="EndAt"/>.
+        /// </summary>
+        public Trace CutAt(double cutAt) {
+            var samples = Samples.Where(sample => sample.AtMs < cutAt).ToList();
+            var lastSampleAt = samples.Count > 0 ? samples[^1].AtMs : 0;
+            return new Trace(
+                samples,
+                Events.Where(item => item.AtMs < cutAt && !(item.Kind == "rebufferEnd" && item.AtMs > lastSampleAt)).ToList(),
+                cutAt);
+        }
 
         /// <summary>The trace ending where the final wait began, without that wait.</summary>
         public Trace EndedAt(double endAt) => new(

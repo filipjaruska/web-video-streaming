@@ -178,6 +178,7 @@ export const VideoPlayer = forwardRef<VideoPlayerHandle, VideoPlayerProps>(funct
     dashInstance,
     onStatsUpdate,
     onPlaybackEvent,
+    stopAtEnd: benchmarkRun,
   });
 
   useImperativeHandle(

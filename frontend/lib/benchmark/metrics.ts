@@ -75,11 +75,63 @@ export function endOfMediaAt(trace: BenchmarkTrace, mediaEndSec?: number | null)
     : null;
 }
 
+/** Below this position, seconds, a jump from the end of the video is a jump back to its start. */
+export const RESTART_BELOW_SEC = 1;
+
 /**
- * The trace as it should have ended: when its final wait was the end of the video, the run ends
- * where that wait began and the wait is dropped. Otherwise the trace as recorded.
+ * When a run played the video again from the start after reaching its end, the moment of the first
+ * sample after the jump; null when it did not.
+ *
+ * In some DASH runs the player reached the end, jumped back to the start and played the video
+ * again, two or three times before the run ended. dash.js seeks to the end of the stream when
+ * playback stalls just before it, and the player library takes a seek that lands there for a
+ * request to play, which on media at its end starts it over. A jump is a sample whose position
+ * falls from within {@link END_OF_MEDIA_SLACK_SEC} of the video's end to below
+ * {@link RESTART_BELOW_SEC}.
+ *
+ * @param mediaEndSec The video's length. Without it no run is cut.
  */
-function endedAtMedia(trace: BenchmarkTrace, mediaEndSec?: number | null): BenchmarkTrace {
+export function restartAt(trace: BenchmarkTrace, mediaEndSec?: number | null): number | null {
+  if (mediaEndSec == null || !Number.isFinite(mediaEndSec)) {
+    return null;
+  }
+  const jump = trace.samples.findIndex(
+    (sample, index) =>
+      index > 0 &&
+      trace.samples[index - 1].playbackSec >= mediaEndSec - END_OF_MEDIA_SLACK_SEC &&
+      sample.playbackSec < RESTART_BELOW_SEC,
+  );
+  return jump < 0 ? null : trace.samples[jump].atMs;
+}
+
+/**
+ * The trace up to a jump back to the start, when there was one. Samples and events from the jump on
+ * are dropped, and so is the end of a stall that only the jump ended: a wait at the end of the video
+ * then reads as one still open, which {@link endOfMediaAt} takes for the end of the video.
+ */
+function cutAtRestart(trace: BenchmarkTrace, mediaEndSec?: number | null): BenchmarkTrace {
+  const cutAt = restartAt(trace, mediaEndSec);
+  if (cutAt === null) {
+    return trace;
+  }
+  const samples = trace.samples.filter((sample) => sample.atMs < cutAt);
+  const lastSampleAt = samples.at(-1)?.atMs ?? 0;
+  return {
+    samples,
+    events: trace.events.filter(
+      (event) => event.atMs < cutAt && !(event.kind === "rebufferEnd" && event.atMs > lastSampleAt),
+    ),
+    durationMs: cutAt,
+  };
+}
+
+/**
+ * The trace as it should have ended. A run that started the video over is cut where it did, and
+ * when its final wait was the end of the video, the run ends where that wait began and the wait is
+ * dropped. Otherwise the trace as recorded.
+ */
+function endedAtMedia(recorded: BenchmarkTrace, mediaEndSec?: number | null): BenchmarkTrace {
+  const trace = cutAtRestart(recorded, mediaEndSec);
   const endAt = endOfMediaAt(trace, mediaEndSec);
   if (endAt === null) {
     return trace;

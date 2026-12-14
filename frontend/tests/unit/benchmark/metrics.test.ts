@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { computeMetrics, endOfMediaAt, steadyStateVmaf, summarize } from "@/lib/benchmark/metrics";
+import {
+  computeMetrics,
+  endOfMediaAt,
+  restartAt,
+  steadyStateVmaf,
+  summarize,
+} from "@/lib/benchmark/metrics";
 import type {
   BenchmarkEvent,
   BenchmarkSample,
@@ -140,6 +146,68 @@ describe("the end of the video", () => {
     );
     expect(endOfMediaAt(recovered, 31.2)).toBeNull();
     expect(computeMetrics(recovered, undefined, 31.2).rebufferMs).toBe(300);
+  });
+});
+
+describe("a run that starts the video over", () => {
+  // A 31.2 s video played to its end at 1 Mb/s, a wait in its last 0.1 s that ends only when the
+  // player jumps back to the start, and the whole video played again at 4 Mb/s, as dash.js did.
+  const at = (atMs: number, playbackSec: number, bitrateBps: number, bufferSec = 10) => ({
+    ...sample(atMs, 0, bitrateBps),
+    playbackSec,
+    bufferSec,
+  });
+  const replayed = (end: BenchmarkEvent[], durationMs: number) =>
+    trace(
+      [
+        at(1000, 0, 1e6),
+        at(31_000, 30.5, 1e6, 0.1),
+        at(31_200, 0, 4e6, 31),
+        at(32_000, 0.8, 4e6),
+        at(61_000, 30.5, 4e6, 0.1),
+      ],
+      [
+        started,
+        { kind: "rebufferStart", atMs: 31_100 },
+        { kind: "rebufferEnd", atMs: 31_190 },
+        { kind: "rebufferStart", atMs: 31_210 },
+        { kind: "rebufferEnd", atMs: 31_250 },
+        ...end,
+      ],
+      durationMs,
+    );
+
+  it("ends the run at the first end of the video, when the replay ended", () => {
+    const run = replayed([{ kind: "ended", atMs: 62_000 }], 62_000);
+    expect(restartAt(run, 31.2)).toBe(31_200);
+    const result = computeMetrics(run, undefined, 31.2);
+    // The wait in the last 0.1 s is the end of the video, so the run ends where it began.
+    expect(result.sessionMs).toBe(31_100);
+    expect(result.rebufferCount).toBe(0);
+    expect(result.rebufferMs).toBe(0);
+    expect(result.timeWeightedBitrateBps).toBeCloseTo(1e6, 3);
+  });
+
+  it("ends the run at the first end of the video, when the replay ran into the timeout", () => {
+    const run = replayed([{ kind: "rebufferStart", atMs: 61_100 }], 94_300);
+    const result = computeMetrics(run, undefined, 31.2);
+    expect(result.sessionMs).toBe(31_100);
+    expect(result.rebufferMs).toBe(0);
+    expect(result.timeWeightedBitrateBps).toBeCloseTo(1e6, 3);
+  });
+
+  it("leaves a jump back from the middle of the video alone", () => {
+    const seekBack = trace(
+      [at(1000, 0, 1e6), at(11_000, 10, 1e6), at(12_000, 0.2, 1e6), at(43_000, 31, 1e6)],
+      [started, { kind: "ended", atMs: 44_000 }],
+      44_000,
+    );
+    expect(restartAt(seekBack, 31.2)).toBeNull();
+    expect(computeMetrics(seekBack, undefined, 31.2).sessionMs).toBe(44_000);
+  });
+
+  it("leaves the run alone when the video's length is not known", () => {
+    expect(restartAt(replayed([], 62_000))).toBeNull();
   });
 });
 

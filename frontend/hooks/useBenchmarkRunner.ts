@@ -232,8 +232,11 @@ export function useBenchmarkRunner({
       playerRef.current?.pause();
 
       const durationMs = endedAt ?? performance.now() - runStartRef.current;
-      const samples = toSamples(getSnapshots(), runStartWallRef.current);
-      const events = [...eventsRef.current];
+      // Nothing after the end belongs to the run, should the player have gone on before it paused.
+      const samples = toSamples(getSnapshots(), runStartWallRef.current).filter(
+        (sample) => sample.atMs <= durationMs,
+      );
+      const events = eventsRef.current.filter((event) => event.atMs <= durationMs);
       runStartRef.current = 0;
 
       const errored = events.find((event) => event.kind === "error");

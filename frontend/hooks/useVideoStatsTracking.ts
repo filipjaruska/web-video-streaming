@@ -9,6 +9,7 @@ import {
   recordSegment,
   type BufferedSegment,
 } from "@/lib/bufferedRungs";
+import { END_OF_MEDIA_SLACK_SEC, RESTART_BELOW_SEC } from "@/lib/benchmark/metrics";
 import { SEGMENT_SEC } from "@/lib/streamingConfig";
 
 interface UseVideoStatsTrackingProps {
@@ -19,6 +20,12 @@ interface UseVideoStatsTrackingProps {
   onStatsUpdate?: (stats: Partial<CurrentStats>) => void;
   /** Stall and lifecycle edges the 1 Hz sampler cannot see. See {@link PlaybackEvent}. */
   onPlaybackEvent?: (event: PlaybackEvent) => void;
+  /**
+   * End the session the first time playback reaches the end of the video: emit "ended" once and
+   * then neither sample nor emit, whatever the player does next. Set for a measured run, where
+   * dash.js can start the video over by itself; a viewer may replay, so the Watch tab leaves it off.
+   */
+  stopAtEnd?: boolean;
 }
 
 interface HttpRangeThroughputState {
@@ -52,9 +59,14 @@ export function useVideoStatsTracking({
   dashInstance,
   onStatsUpdate,
   onPlaybackEvent,
+  stopAtEnd = false,
 }: UseVideoStatsTrackingProps) {
   const hasStartedPlayingRef = useRef(false);
   const stalledSinceRef = useRef<number | null>(null);
+  /** Whether "ended" has been emitted for this session. */
+  const endedRef = useRef(false);
+  /** The furthest position played so far, seconds, to tell a jump back to the start. */
+  const furthestRef = useRef(0);
 
   // Held in refs so an inline callback from a parent does not tear down and rebuild the sampling
   // interval on every render, which would reset the cadence a measurement depends on.
@@ -78,6 +90,8 @@ export function useVideoStatsTracking({
   useEffect(() => {
     hasStartedPlayingRef.current = false;
     stalledSinceRef.current = null;
+    endedRef.current = false;
+    furthestRef.current = 0;
     throughputStateRef.current = {
       lastBufferedEnd: 0,
       lastTimestampMs: 0,
@@ -91,7 +105,11 @@ export function useVideoStatsTracking({
   useEffect(() => {
     if (!videoElement) return;
 
+    // Past the end of a measured session nothing more is reported: a replay is not the run.
+    const over = () => stopAtEnd && endedRef.current;
     const emit = (kind: PlaybackEvent["kind"], message?: string) => {
+      if (over() || (kind === "ended" && endedRef.current)) return;
+      if (kind === "ended") endedRef.current = true;
       eventCallbackRef.current?.({ kind, atMs: performance.now(), message });
     };
 
@@ -143,12 +161,31 @@ export function useVideoStatsTracking({
     };
 
     const handleEnded = () => emit("ended");
+
+    // dash.js seeks to the end of the stream when playback stalls just before it, and the player
+    // library takes a seek that lands there for a request to play, which on media at its end seeks
+    // back to the start: the video plays again unasked. A jump to the start from its last second is
+    // that, and ends the session where it happened.
+    const handleTimeUpdate = () => {
+      furthestRef.current = Math.max(furthestRef.current, videoElement.currentTime);
+    };
+    const handleSeeking = () => {
+      const durationSec = videoElement.duration;
+      if (
+        hasStartedPlayingRef.current &&
+        Number.isFinite(durationSec) &&
+        videoElement.currentTime < RESTART_BELOW_SEC &&
+        furthestRef.current >= durationSec - END_OF_MEDIA_SLACK_SEC
+      ) {
+        emit("ended");
+      }
+    };
     const handleError = () => emit("error", videoElement.error?.message ?? "playback error");
 
     const sample = () => {
       // Paused and stalled time is not playback. Sampling through it would drag every average
       // toward whatever the player happened to be sitting at while nothing was being watched.
-      if (!hasStartedPlayingRef.current || videoElement.paused) return;
+      if (!hasStartedPlayingRef.current || videoElement.paused || over()) return;
 
       const stats = collectStats(
         videoElement,
@@ -257,6 +294,8 @@ export function useVideoStatsTracking({
     videoElement.addEventListener("stalled", handleStall);
     videoElement.addEventListener("ended", handleEnded);
     videoElement.addEventListener("error", handleError);
+    videoElement.addEventListener("timeupdate", handleTimeUpdate);
+    videoElement.addEventListener("seeking", handleSeeking);
     if (videoElement.readyState >= 1) {
       handleMetadata();
     }
@@ -272,14 +311,18 @@ export function useVideoStatsTracking({
       videoElement.removeEventListener("stalled", handleStall);
       videoElement.removeEventListener("ended", handleEnded);
       videoElement.removeEventListener("error", handleError);
+      videoElement.removeEventListener("timeupdate", handleTimeUpdate);
+      videoElement.removeEventListener("seeking", handleSeeking);
       dashInstance?.off?.("qualityChangeRendered", handleDashRendered);
       hlsInstance?.off?.("hlsFragBuffered" as never, handleHlsFragment as never);
       dashInstance?.off?.("fragmentLoadingCompleted", handleDashFragment);
       clearInterval(interval);
       hasStartedPlayingRef.current = false;
       stalledSinceRef.current = null;
+      endedRef.current = false;
+      furthestRef.current = 0;
     };
-  }, [videoElement, streamingMethod, hlsInstance, dashInstance]);
+  }, [videoElement, streamingMethod, hlsInstance, dashInstance, stopAtEnd]);
 }
 
 function collectStats(
